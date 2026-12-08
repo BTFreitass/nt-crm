@@ -136,6 +136,8 @@ const EQUIPE_REAL: Array<{ nome: string; slug: string; perfil: "CORRETOR" | "GES
   { nome: "Nayra", slug: "nayra", perfil: "CORRETOR" },
   { nome: "Adail", slug: "adail", perfil: "CORRETOR" },
   { nome: "Jorge", slug: "jorge", perfil: "CORRETOR" },
+  { nome: "Samuel", slug: "samuel", perfil: "CORRETOR" },
+  { nome: "Yasmin", slug: "yasmin", perfil: "CORRETOR" },
   { nome: "Andrea", slug: "andrea", perfil: "GESTOR" },
   { nome: "Wesley", slug: "wesley", perfil: "GESTOR" },
 ];
