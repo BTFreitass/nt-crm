@@ -17,6 +17,7 @@ import {
 } from "@/modules/auth/auth.service";
 import { ErroNegocio, executar, falha, type Resultado } from "@/lib/result";
 import { trocarSenha } from "@/modules/usuarios/usuarios.service";
+import { registrarLogSistema } from "@/modules/auditoria/auditoria.service";
 
 /** Faz login e devolve para onde o usuário deve ir (ou solicita o código 2FA). */
 export async function loginAction(
@@ -29,8 +30,30 @@ export async function loginAction(
   const usuario = await verificarCredenciais(parsed.data.email, parsed.data.senha, parsed.data.codigoTotp, {
     consumirCodigoRecuperacao: false,
   });
-  if (!usuario) return falha(parsed.data.codigoTotp ? "Código de autenticação inválido." : "E-mail ou senha incorretos.");
+  if (!usuario) {
+    await registrarLogSistema({
+      usuarioNome: parsed.data.email,
+      nivel: "WARN",
+      categoria: "SEGURANCA",
+      modulo: "Auth",
+      acao: "login_falha",
+      mensagem: `Tentativa de login falhou para ${parsed.data.email}`,
+      rota: "/login",
+    });
+    return falha(parsed.data.codigoTotp ? "Código de autenticação inválido." : "E-mail ou senha incorretos.");
+  }
   if (usuario.bloqueado) {
+    await registrarLogSistema({
+      empresaId: usuario.empresaId,
+      usuarioId: usuario.id,
+      usuarioNome: `${usuario.nome} (${usuario.email})`,
+      nivel: "WARN",
+      categoria: "SEGURANCA",
+      modulo: "Auth",
+      acao: "login_bloqueado",
+      mensagem: `Login bloqueado por excesso de tentativas (${usuario.email})`,
+      rota: "/login",
+    });
     return falha(`Muitas tentativas sem sucesso. Por segurança, o acesso foi bloqueado por ${MINUTOS_BLOQUEIO_LOGIN} minutos.`);
   }
   if (usuario.exigeTotp) return { ok: true, data: { exigeTotp: true } };
@@ -42,9 +65,34 @@ export async function loginAction(
       redirect: false,
     });
   } catch (e) {
-    if (e instanceof AuthError) return falha("E-mail, senha ou código 2FA incorretos.");
+    if (e instanceof AuthError) {
+      await registrarLogSistema({
+        empresaId: usuario.empresaId,
+        usuarioId: usuario.id,
+        usuarioNome: `${usuario.nome} (${usuario.email})`,
+        nivel: "WARN",
+        categoria: "SEGURANCA",
+        modulo: "Auth",
+        acao: "login_falha",
+        mensagem: `Falha de autenticação no login (${usuario.email})`,
+        rota: "/login",
+      });
+      return falha("E-mail, senha ou código 2FA incorretos.");
+    }
     throw e;
   }
+  await registrarLogSistema({
+    empresaId: usuario.empresaId,
+    usuarioId: usuario.id,
+    usuarioNome: `${usuario.nome} (${usuario.email})`,
+    perfil: usuario.superAdmin ? "SUPER_ADMIN" : usuario.perfis[0] ?? null,
+    nivel: "INFO",
+    categoria: "SEGURANCA",
+    modulo: "Auth",
+    acao: "login_sucesso",
+    mensagem: `Login realizado com sucesso (${usuario.email})`,
+    rota: "/login",
+  });
   if (usuario.deveTrocarSenha) return { ok: true, data: { destino: ROTA_TROCAR_SENHA } };
   if (usuario.superAdmin) return { ok: true, data: { destino: "/super-admin" } };
   if (usuario.perfis.length === 0) return falha("Seu usuário ainda não tem nenhum perfil de acesso.");
@@ -67,6 +115,16 @@ export async function confirmar2faAction(codigo: string): Promise<Resultado<{ co
     const session = await auth();
     if (!session?.user?.id) throw new ErroNegocio("Sessão expirada.");
     const r = await confirmarAtivacaoTotp(session.user.id, codigo);
+    await registrarLogSistema({
+      empresaId: session.user.empresaId,
+      usuarioId: session.user.id,
+      usuarioNome: `${session.user.name} (${session.user.email})`,
+      nivel: "INFO",
+      categoria: "SEGURANCA",
+      modulo: "Auth",
+      acao: "2fa_ativado",
+      mensagem: "Autenticação em duas etapas (2FA) ativada",
+    });
     revalidatePath("/", "layout");
     return r;
   });
@@ -77,6 +135,16 @@ export async function desativar2faAction(senhaAtual: string): Promise<Resultado<
     const session = await auth();
     if (!session?.user?.id) throw new ErroNegocio("Sessão expirada.");
     await desativarTotp(session.user.id, senhaAtual);
+    await registrarLogSistema({
+      empresaId: session.user.empresaId,
+      usuarioId: session.user.id,
+      usuarioNome: `${session.user.name} (${session.user.email})`,
+      nivel: "WARN",
+      categoria: "SEGURANCA",
+      modulo: "Auth",
+      acao: "2fa_desativado",
+      mensagem: "Autenticação em duas etapas (2FA) desativada",
+    });
     revalidatePath("/", "layout");
     return undefined;
   });

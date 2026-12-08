@@ -211,6 +211,7 @@ Todas as páginas públicas são isoladas por `slug` da empresa:
   - **Troca de senha obrigatória** (`/trocar-senha`) no primeiro acesso, quando o gestor define a senha de alguém ou quando a pessoa entra com a senha padrão de demonstração. Até trocar, nenhum painel abre.
   - Desativar um usuário (ou a empresa) **corta o acesso na hora**, mesmo de quem já estava logado.
   - Registro imutável em **Histórico** (quem alterou, campo, valor anterior, novo valor e data/hora) para toda entidade de negócio.
+  - **Central de Logs & Auditoria (`/super-admin/logs` — Exclusivo Super-Admin):** reúne em uma única tela com filtros (Empresa, Usuário, Módulo, Nível `INFO/WARN/ERROR`, Período e Busca) e **exportação CSV** (`/api/logs/exportar`) todas as alterações `antes → depois`, eventos de login/2FA/segurança (com IP e dispositivo), integrações/webhooks e **captura automática de qualquer erro no servidor ou navegador** (`src/app/error.tsx`).
   - Conformidade LGPD (mascaramento de CPF, Modo Privacidade na barra superior, páginas `/privacidade` e `/termos`).
 
 ---
@@ -229,3 +230,5 @@ Todas as páginas públicas são isoladas por `slug` da empresa:
 | 04/12/2026 | Revisão de segurança | Upload público de documentos gravado no armazenamento (e documentos antigos voltam a abrir), códigos de recuperação do 2FA corrigidos, bloqueio por tentativas, troca de senha obrigatória, sessão cortada ao desativar usuário, permissões e histórico em Locações e Consórcios, token obrigatório no webhook do Asaas, seed fora do deploy e sem apagar dados. |
 | 04/12/2026 | `aa1cd14` | Criação do 8º painel exclusivo: **Painel Consórcio (`/consorcio`)** com perfil próprio `CONSORCIO`, menu dedicado (Cotas, Simulador Virtus, Kanban, Leads, Agenda, Mensagens) e Barra Mobile PWA. |
 | 04/12/2026 | Atual | Painel Consórcio: cadastro de leads liberado (empreendimento opcional, lead fica com o próprio consultor), lista de empreendimentos ativos disponível, `/consorcio` incluído na proteção de rotas (volta para a página pedida após o login) e testes do perfil `CONSORCIO`. |
+
+| 08/12/2026 | Atual | Criação da **Central de Logs & Auditoria (`/super-admin/logs`)** exclusiva do Super-Admin: unifica alterações `antes → depois`, eventos de login/2FA/segurança (IP + dispositivo), captura automática de erros de servidor e navegador (`error.tsx`), integrações/webhooks e exportação CSV (`/api/logs/exportar`). |

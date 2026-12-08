@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { Shield } from "lucide-react";
+import { FileSearch, Shield } from "lucide-react";
 import { auth } from "@/lib/auth";
 import { sairAction } from "@/app/actions/shell";
 import { formatarMoeda } from "@/lib/format";
@@ -32,6 +32,11 @@ export default async function SuperAdminPage() {
             </span>
           </div>
           <div className="flex items-center gap-2">
+            <Button asChild size="sm" variant="outline">
+              <Link href="/super-admin/logs">
+                <FileSearch className="size-3.5 text-primary" /> Logs & Auditoria
+              </Link>
+            </Button>
             {session.user.perfis.includes("GESTOR") && (
               <Button asChild size="sm" variant="outline">
                 <Link href="/gestor">Abrir painel da empresa</Link>

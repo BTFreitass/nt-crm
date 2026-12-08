@@ -603,6 +603,8 @@ model Historico {
   usuario Usuario? @relation(fields: [usuarioId], references: [id])
 
   @@index([entidade, entidadeId])
+  @@index([empresaId, criadoEm])
+  @@index([empresaId, usuarioId])
 }
 
 model Notificacao {
@@ -1583,4 +1585,31 @@ model ConsorcioCota {
 
   @@index([empresaId, status])
   @@index([empresaId, corretorId])
+}
+
+/// Central de Logs & Auditoria (exclusivo Super-Admin): ações, segurança, erros de servidor e erros de tela.
+model LogSistema {
+  id          String   @id @default(cuid())
+  empresaId   String?
+  usuarioId   String?
+  usuarioNome String?
+  perfil      String?
+  nivel       String   @default("INFO")
+  categoria   String   @default("ACAO")
+  modulo      String
+  acao        String
+  entidade    String?
+  entidadeId  String?
+  mensagem    String
+  detalhes    String?
+  rota        String?
+  ip          String?
+  userAgent   String?
+  criadoEm    DateTime @default(now())
+
+  @@index([empresaId, criadoEm])
+  @@index([nivel, criadoEm])
+  @@index([usuarioId, criadoEm])
+  @@index([categoria, criadoEm])
+  @@index([criadoEm])
 }
