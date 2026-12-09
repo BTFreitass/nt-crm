@@ -115,15 +115,15 @@ function Cartao({
       ref={setNodeRef}
       data-kanban-card="true"
       className={cn(
-        "rounded-md border bg-card p-2.5 text-sm shadow-xs transition-shadow hover:border-primary/40",
+        "w-full min-w-0 overflow-hidden rounded-md border bg-card p-2.5 text-sm shadow-xs transition-shadow hover:border-primary/40",
         isDragging && !arrastando && "opacity-35",
         arrastando && "rotate-1 scale-[1.02] border-primary shadow-xl ring-2 ring-primary/30",
       )}
       data-testid={`card-${card.titulo}`}
     >
-      <div className="flex items-start gap-1">
+      <div className="flex w-full min-w-0 items-start gap-1">
         <div
-          className="mt-0.5 cursor-grab text-muted-foreground/50 hover:text-primary active:cursor-grabbing touch-none"
+          className="mt-0.5 shrink-0 cursor-grab text-muted-foreground/50 hover:text-primary active:cursor-grabbing touch-none"
           title="Segure e arraste para mover de coluna"
           {...listeners}
           {...attributes}
@@ -131,11 +131,11 @@ function Cartao({
           <GripVertical className="size-3.5" />
         </div>
         <div className="min-w-0 flex-1 cursor-grab touch-none active:cursor-grabbing" {...listeners} {...attributes}>
-          <Link href={href} className="font-medium hover:underline" onPointerDown={(e) => e.stopPropagation()}>
+          <Link href={href} className="block truncate font-medium hover:underline" title={card.titulo} onPointerDown={(e) => e.stopPropagation()}>
             {card.titulo}
           </Link>
           {card.linhas.filter(Boolean).map((l, i) => (
-            <p key={i} className="truncate text-xs text-muted-foreground">
+            <p key={i} className="truncate text-xs text-muted-foreground" title={l}>
               {l}
             </p>
           ))}
@@ -168,7 +168,7 @@ function Cartao({
             )}
           </div>
         </div>
-        <div className="flex flex-col items-center gap-0.5">
+        <div className="flex shrink-0 flex-col items-center gap-0.5">
           {onAbrirChat && !arrastando && (
             <Button
               type="button"
@@ -278,7 +278,7 @@ function Coluna({
     <section
       ref={setNodeRef}
       style={{ width: `${largura}px` }}
-      className={cn("relative flex shrink-0 flex-col rounded-lg border bg-muted/40", isOver && "ring-2 ring-primary")}
+      className={cn("relative flex min-w-0 shrink-0 flex-col overflow-hidden rounded-lg border bg-muted/40", isOver && "ring-2 ring-primary")}
       aria-label={`Coluna ${coluna.nome}`}
       data-testid={`coluna-${coluna.nome}`}
     >
@@ -324,8 +324,8 @@ function Coluna({
       <div
         data-kanban-body="true"
         className={cn(
-          "flex min-h-24 flex-1 flex-col gap-2 p-2",
-          alturaCustom ? "overflow-y-auto" : alturaLivre ? "overflow-y-visible" : "overflow-y-auto",
+          "flex min-h-24 w-full min-w-0 flex-1 flex-col gap-2 overflow-x-hidden p-2",
+          alturaCustom ? "overflow-y-auto" : alturaLivre ? "overflow-y-clip" : "overflow-y-auto",
         )}
         style={
           alturaCustom
@@ -849,7 +849,7 @@ export function QuadroKanban({
                   grupos.map(([mesChave, grupo]) => {
                     const mesAntigo = mesMaisRecente && mesChave < mesMaisRecente && !c.cancela;
                     return (
-                      <div key={mesChave} className="grid gap-1.5">
+                      <div key={mesChave} className="grid w-full min-w-0 gap-1.5">
                         <div className="flex items-center justify-between px-1 pt-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
                           <span className={mesAntigo ? "text-amber-500" : ""}>
                             {grupo.rotulo} ({grupo.itens.length})
