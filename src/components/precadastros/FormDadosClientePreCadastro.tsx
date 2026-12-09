@@ -168,12 +168,15 @@ export function FormDadosClientePreCadastro({
               </div>
               {campo("profissao", "Profissão", { placeholder: "Ex.: Autônomo, Vendedor…" })}
 
-              <div className="sm:col-span-2">
-                {campo("ocupacao", ehAutonomo ? "Ocupação / Atividade exercida *" : "Ocupação / Atividade exercida", {
-                  placeholder: ehAutonomo ? "Obrigatório p/ Autônomo (ex.: Motorista de app, Comerciante)" : "Detalhe da ocupação",
-                  className: ehAutonomo ? "border-amber-500/70" : undefined,
-                })}
-              </div>
+              {ehAutonomo && (
+                <div className="sm:col-span-2 lg:col-span-4">
+                  {campo("ocupacao", "O que a pessoa faz? (Ocupação / Atividade do Autônomo) *", {
+                    placeholder: "Descreva a atividade exercida (ex.: Motorista de app, Comerciante, Cabeleireira, Eletricista…)",
+                    required: true,
+                    className: "border-amber-500 ring-1 ring-amber-500/30",
+                  })}
+                </div>
+              )}
               {campo("empresaTrabalho", "Empresa onde trabalha")}
               {campo("dataAdmissao", "Data de admissão / início", { type: "date" })}
 

@@ -248,10 +248,16 @@ export function FormLead({
             </select>
           </div>
           {campo("profissao", "Profissão", { placeholder: "Ex.: Autônomo, Vendedor, Engenheiro…" })}
-          {campo("ocupacao", ehAutonomo ? "Ocupação / Atividade exercida *" : "Ocupação / Atividade exercida", {
-            placeholder: ehAutonomo ? "Obrigatório p/ Autônomo (ex.: Motorista de app, Comerciante)" : "Detalhe da ocupação",
-            className: ehAutonomo ? "border-amber-500/70" : undefined,
-          })}
+          {ehAutonomo && (
+            <div className="sm:col-span-3">
+              {campo("ocupacao", "O que a pessoa faz? (Ocupação / Atividade do Autônomo) *", {
+                placeholder: "Descreva a atividade exercida (ex.: Motorista de app, Comerciante, Cabeleireira, Eletricista…)",
+                required: true,
+                autoFocus: true,
+                className: "border-amber-500 ring-1 ring-amber-500/30",
+              })}
+            </div>
+          )}
           {campo("empresaTrabalho", "Empresa onde trabalha", { placeholder: "Nome da empresa ou empregador" })}
           {campo("dataAdmissao", "Data de admissão / início", { type: "date" })}
           {campo("rendaFamiliar", "Renda familiar (R$)", { inputMode: "decimal", placeholder: "5.000,00" })}
