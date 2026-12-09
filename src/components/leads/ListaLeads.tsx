@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Columns3, Plus } from "lucide-react";
+import { Columns3, Plus, Upload } from "lucide-react";
 import type { Perfil } from "@/generated/prisma/enums";
 import { exigirContexto } from "@/lib/auth";
 import { diasDesde } from "@/lib/format";
@@ -23,7 +23,14 @@ export async function ListaLeads({ perfil, searchParams }: { perfil: Perfil; sea
     <div className="grid gap-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h1 className="text-2xl font-semibold">Gestão de leads</h1>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
+          {perfil === "GESTOR" && (
+            <Button variant="outline" asChild>
+              <Link href="/gestor/leads/importar">
+                <Upload /> Importar planilha
+              </Link>
+            </Button>
+          )}
           <Button variant="outline" asChild>
             <Link href={`${base}/leads/kanban${qs ? `?${qs}` : ""}`}>
               <Columns3 /> Kanban

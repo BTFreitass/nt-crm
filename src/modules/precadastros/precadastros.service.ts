@@ -71,14 +71,16 @@ export async function opcoesCorrespondentes(ctx: Contexto, empreendimentoId?: st
 }
 
 export async function criarPreCadastro(ctx: Contexto, dados: unknown) {
-  if (!["GESTOR", "IMOBILIARIA", "CORRETOR"].includes(ctx.perfil)) throw new ErroNegocio("Seu perfil não cria pré-cadastros.");
+  if (!["GESTOR", "COORDENADOR", "IMOBILIARIA", "CORRETOR"].includes(ctx.perfil)) throw new ErroNegocio("Seu perfil não cria pré-cadastros.");
   const d = novoPreCadastroSchema.parse(dados);
   const lead = await prisma.lead.findFirst({ where: { AND: [escopoLead(ctx), { id: d.leadId }] }, include: { pessoa: true } });
   if (!lead) throw new ErroNegocio("Lead não encontrado ou sem permissão.");
   if (!lead.pessoa.cpf && !lead.pessoa.cnpj) {
     throw new ErroNegocio("Preencha o CPF (PF) ou CNPJ (PJ) do cliente na aba Dados do lead antes de criar o pré-cadastro.");
   }
-  if (!lead.corretorId) throw new ErroNegocio("O lead precisa ter um corretor responsável.");
+  const corretorResponsavelId =
+    lead.corretorId ?? (ctx.perfil === "GESTOR" || ctx.perfil === "COORDENADOR" ? ctx.usuarioId : null);
+  if (!corretorResponsavelId) throw new ErroNegocio("O lead precisa ter um corretor responsável.");
   const empreendimentoId = d.empreendimentoId || lead.empreendimentoId;
   if (!empreendimentoId || !(await opcoesEmpreendimentos(ctx)).some((e) => e.id === empreendimentoId)) throw new ErroNegocio("Escolha um empreendimento válido.");
   const aberto = await prisma.preCadastro.findFirst({ where: { leadId: lead.id, situacao: { finaliza: false, cancela: false } } });
@@ -99,7 +101,7 @@ export async function criarPreCadastro(ctx: Contexto, dados: unknown) {
         pessoaId: lead.pessoaId,
         leadId: lead.id,
         empreendimentoId,
-        corretorId: lead.corretorId!,
+        corretorId: corretorResponsavelId,
         correspondenteId,
         situacaoId: primeira.id,
         rendaComprovada: d.rendaComprovada,
@@ -109,12 +111,15 @@ export async function criarPreCadastro(ctx: Contexto, dados: unknown) {
         observacoes: d.observacoes ?? null,
       },
     });
+    if (!lead.corretorId) {
+      await tx.lead.update({ where: { id: lead.id }, data: { corretorId: corretorResponsavelId } });
+    }
     if (!lead.pessoa.rendaFamiliar) await tx.pessoa.update({ where: { id: lead.pessoaId }, data: { rendaFamiliar: d.rendaComprovada } });
     await registrarHistorico(tx, ctx, "PreCadastro", pc.id, "criado", null, primeira.nome);
     await registrarHistorico(tx, ctx, "Lead", lead.id, "pré-cadastro criado", null, primeira.nome);
     await sincronizarLead(tx, ctx, lead.id, { nome: "Pré-cadastro" });
-    if (lead.corretorId !== ctx.usuarioId) {
-      await notificar(tx, { empresaId: ctx.empresaId, usuarioId: lead.corretorId!, titulo: "Pré-cadastro criado", texto: lead.pessoa.nome, link: `${PAINEIS.CORRETOR.rota}/pre-cadastros/${pc.id}` });
+    if (corretorResponsavelId !== ctx.usuarioId) {
+      await notificar(tx, { empresaId: ctx.empresaId, usuarioId: corretorResponsavelId, titulo: "Pré-cadastro criado", texto: lead.pessoa.nome, link: `${PAINEIS.CORRETOR.rota}/pre-cadastros/${pc.id}` });
     }
     return pc.id;
   });

@@ -103,10 +103,14 @@ export async function opcoesLeads(ctx: Contexto) {
   return { situacoes, empreendimentos, origens: origens.map((o) => o.origem), corretores };
 }
 
-/** Corretores ativos que o perfil enxerga (transferência, filtro, responsável). */
+/** Corretores (e gestores/coordenadores) ativos que o perfil enxerga (transferência, filtro, responsável). */
 export async function listarCorretores(ctx: Contexto) {
   return prisma.usuario.findMany({
-    where: { ...escopoUsuario(ctx), ativo: true, perfis: { some: { perfil: "CORRETOR" } } },
+    where: {
+      ...escopoUsuario(ctx),
+      ativo: true,
+      perfis: { some: { perfil: { in: ["CORRETOR", "GESTOR", "COORDENADOR"] } } },
+    },
     select: { id: true, nome: true, imobiliariaId: true },
     orderBy: { nome: "asc" },
   });
