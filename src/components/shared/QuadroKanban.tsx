@@ -17,10 +17,35 @@ import {
   type DragEndEvent,
   type DragStartEvent,
 } from "@dnd-kit/core";
-import { AlarmClock, Calendar, FileWarning, GripVertical, Layers, Loader2, Maximize2, MessageSquare, Minimize2, MoreVertical, RotateCcw } from "lucide-react";
+import {
+  AlarmClock,
+  ArrowLeft,
+  ArrowRight,
+  Calendar,
+  FileWarning,
+  GripVertical,
+  Layers,
+  Loader2,
+  Maximize2,
+  MessageSquare,
+  Minimize2,
+  MoreVertical,
+  Pencil,
+  Plus,
+  RotateCcw,
+  SlidersHorizontal,
+  Trash2,
+} from "lucide-react";
 import { toast } from "sonner";
 import type { Perfil } from "@/generated/prisma/enums";
-import { cancelarAction, moverAction } from "@/app/actions/workflow";
+import {
+  cancelarAction,
+  criarColunaKanbanAction,
+  excluirColunaKanbanAction,
+  moverAction,
+  renomearColunaKanbanAction,
+  reordenarColunasKanbanAction,
+} from "@/app/actions/workflow";
 import { listarMensagensAction, type MensagemChat } from "@/app/actions/mensagens";
 import type { EntidadeWorkflow } from "@/modules/workflow/workflow.service";
 import { Chat } from "@/components/shared/Chat";
@@ -29,8 +54,11 @@ import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+
+const CORES_COLUNA = ["#0ea5e9", "#3b82f6", "#6366f1", "#8b5cf6", "#14b8a6", "#16a34a", "#eab308", "#f59e0b", "#f97316", "#dc2626", "#ec4899", "#64748b"];
 
 export type CardKanban = {
   id: string;
@@ -187,6 +215,12 @@ function Coluna({
   somaValor,
   tamanho,
   alturaLivre,
+  personalizando,
+  podeMoverEsq,
+  podeMoverDir,
+  onEditarColuna,
+  onMoverColuna,
+  onExcluirColuna,
   onRedimensionar,
   onResetarColuna,
   children,
@@ -196,6 +230,12 @@ function Coluna({
   somaValor: number;
   tamanho?: TamanhoColuna;
   alturaLivre: boolean;
+  personalizando: boolean;
+  podeMoverEsq: boolean;
+  podeMoverDir: boolean;
+  onEditarColuna: () => void;
+  onMoverColuna: (dir: -1 | 1) => void;
+  onExcluirColuna: () => void;
   onRedimensionar: (novo: TamanhoColuna) => void;
   onResetarColuna: () => void;
   children: React.ReactNode;
@@ -246,12 +286,35 @@ function Coluna({
         className="flex flex-col gap-1 border-b px-3 py-2"
         style={{ borderTop: `3px solid ${coluna.cor}`, borderRadius: "0.5rem 0.5rem 0 0" }}
       >
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5">
           <span className="flex-1 truncate text-sm font-medium">{coluna.nome}</span>
           <span className="rounded-full bg-background px-2 text-xs font-semibold tabular-nums" data-testid="contador">
             {qtdVisivel}
           </span>
         </div>
+        {personalizando && (
+          <div className="mt-1 flex items-center gap-1 border-t pt-1.5" onMouseDown={(e) => e.stopPropagation()} onPointerDown={(e) => e.stopPropagation()}>
+            <Button type="button" variant="ghost" size="icon" className="size-6" title="Editar nome e cor" onClick={onEditarColuna}>
+              <Pencil className="size-3.5" />
+            </Button>
+            <Button type="button" variant="ghost" size="icon" className="size-6" title="Mover coluna para a esquerda" disabled={!podeMoverEsq} onClick={() => onMoverColuna(-1)}>
+              <ArrowLeft className="size-3.5" />
+            </Button>
+            <Button type="button" variant="ghost" size="icon" className="size-6" title="Mover coluna para a direita" disabled={!podeMoverDir} onClick={() => onMoverColuna(1)}>
+              <ArrowRight className="size-3.5" />
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="ml-auto size-6 text-destructive hover:text-destructive"
+              title="Excluir coluna (precisa estar vazia)"
+              onClick={onExcluirColuna}
+            >
+              <Trash2 className="size-3.5" />
+            </Button>
+          </div>
+        )}
         {somaValor > 0 && (
           <p className="text-[11px] font-medium text-emerald-600 dark:text-emerald-400 tabular-nums">
             Total: {formatarCompacto(somaValor)}
@@ -344,6 +407,75 @@ export function QuadroKanban({
   const chaveTamanhos = `ntcrm_kanban_tamanhos_${entidade}`;
   const [tamanhos, setTamanhos] = useState<Record<string, TamanhoColuna>>({});
   const [alturaLivre, setAlturaLivre] = useState<boolean>(true);
+  const podePersonalizar =
+    perfil === "GESTOR" || (perfil === "CORRESPONDENTE" && (entidade === "PreCadastro" || entidade === "Repasse"));
+  const [personalizando, setPersonalizando] = useState(false);
+  const [modalColuna, setModalColuna] = useState<{ modo: "criar" } | { modo: "editar"; id: string } | null>(null);
+  const [nomeColuna, setNomeColuna] = useState("");
+  const [corColuna, setCorColuna] = useState("#3b82f6");
+  const [salvandoColuna, startSalvarColuna] = useTransition();
+
+  function abrirCriarColuna() {
+    setNomeColuna("");
+    setCorColuna("#3b82f6");
+    setModalColuna({ modo: "criar" });
+  }
+
+  function abrirEditarColuna(c: ColunaKanban) {
+    setNomeColuna(c.nome);
+    setCorColuna(c.cor);
+    setModalColuna({ modo: "editar", id: c.id });
+  }
+
+  function salvarModalColuna() {
+    if (!modalColuna || nomeColuna.trim().length < 2) return;
+    startSalvarColuna(async () => {
+      if (modalColuna.modo === "criar") {
+        const r = await criarColunaKanbanAction(perfil, entidade, nomeColuna.trim(), corColuna);
+        if (!r.ok) return void toast.error(r.erro);
+        setColunas((prev) => [...prev, { id: r.data.id, nome: r.data.nome, cor: r.data.cor, cancela: false, total: 0, itens: [] }]);
+        toast.success(`Coluna "${r.data.nome}" criada.`);
+      } else {
+        const idEdit = modalColuna.id;
+        const r = await renomearColunaKanbanAction(perfil, idEdit, nomeColuna.trim(), corColuna);
+        if (!r.ok) return void toast.error(r.erro);
+        setColunas((prev) => prev.map((c) => (c.id === idEdit ? { ...c, nome: nomeColuna.trim(), cor: corColuna } : c)));
+        toast.success("Coluna atualizada.");
+      }
+      setModalColuna(null);
+      router.refresh();
+    });
+  }
+
+  function moverOrdemColuna(index: number, dir: -1 | 1) {
+    const alvo = index + dir;
+    if (alvo < 0 || alvo >= colunas.length) return;
+    const nova = [...colunas];
+    const [item] = nova.splice(index, 1);
+    nova.splice(alvo, 0, item);
+    const anterior = colunas;
+    setColunas(nova);
+    startSalvarColuna(async () => {
+      const r = await reordenarColunasKanbanAction(perfil, entidade, nova.map((c) => c.id));
+      if (!r.ok) {
+        setColunas(anterior);
+        return void toast.error(r.erro);
+      }
+      toast.success("Ordem das colunas salva.");
+      router.refresh();
+    });
+  }
+
+  function excluirColuna(c: ColunaKanban) {
+    if (!confirm(`Excluir a coluna "${c.nome}"?`)) return;
+    startSalvarColuna(async () => {
+      const r = await excluirColunaKanbanAction(perfil, c.id);
+      if (!r.ok) return void toast.error(r.erro);
+      setColunas((prev) => prev.filter((x) => x.id !== c.id));
+      toast.success(`Coluna "${c.nome}" excluída.`);
+      router.refresh();
+    });
+  }
 
   useEffect(() => {
     const id = window.requestAnimationFrame(() => {
@@ -549,6 +681,30 @@ export function QuadroKanban({
           )}
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          {podePersonalizar && (
+            <>
+              <button
+                type="button"
+                onClick={() => setPersonalizando((v) => !v)}
+                className={cn(
+                  "inline-flex items-center gap-1 rounded-md border px-2.5 py-1 text-[11px] font-medium transition-colors",
+                  personalizando ? "border-primary bg-primary text-primary-foreground" : "border-primary/40 bg-primary/10 text-primary hover:bg-primary/20",
+                )}
+              >
+                <SlidersHorizontal className="size-3" />
+                {personalizando ? "Concluir personalização" : "Personalizar Kanban"}
+              </button>
+              {personalizando && (
+                <button
+                  type="button"
+                  onClick={abrirCriarColuna}
+                  className="inline-flex items-center gap-1 rounded-md border border-emerald-500/40 bg-emerald-500/10 px-2.5 py-1 text-[11px] font-medium text-emerald-600 transition-colors hover:bg-emerald-500/20 dark:text-emerald-400"
+                >
+                  <Plus className="size-3" /> Nova coluna
+                </button>
+              )}
+            </>
+          )}
           <button
             type="button"
             onClick={() => salvarPreferencias(tamanhos, !alturaLivre)}
@@ -646,7 +802,7 @@ export function QuadroKanban({
             deslizandoQuadro ? "cursor-grabbing" : "cursor-grab",
           )}
         >
-          {colunas.map((c) => {
+          {colunas.map((c, idx) => {
             const itensFiltrados =
               mesFiltro === "TODOS" ? c.itens : c.itens.filter((it) => it.mesChave === mesFiltro);
             const somaValor = itensFiltrados.reduce((acc, it) => acc + (it.valorImovel ?? 0), 0);
@@ -674,6 +830,12 @@ export function QuadroKanban({
                 somaValor={somaValor}
                 tamanho={tamanhos[c.id]}
                 alturaLivre={alturaLivre}
+                personalizando={personalizando}
+                podeMoverEsq={idx > 0}
+                podeMoverDir={idx < colunas.length - 1}
+                onEditarColuna={() => abrirEditarColuna(c)}
+                onMoverColuna={(dir) => moverOrdemColuna(idx, dir)}
+                onExcluirColuna={() => excluirColuna(c)}
                 onRedimensionar={(novo) => salvarPreferencias({ ...tamanhos, [c.id]: novo }, alturaLivre)}
                 onResetarColuna={() => {
                   const copia = { ...tamanhos };
@@ -722,6 +884,17 @@ export function QuadroKanban({
               </Coluna>
             );
           })}
+          {personalizando && (
+            <button
+              type="button"
+              onMouseDown={(e) => e.stopPropagation()}
+              onClick={abrirCriarColuna}
+              className="flex min-h-40 w-60 shrink-0 flex-col items-center justify-center gap-2 rounded-lg border-2 border-dashed border-primary/40 bg-primary/5 p-4 text-sm font-medium text-primary transition-colors hover:bg-primary/10"
+            >
+              <Plus className="size-6" />
+              <span>Criar nova coluna</span>
+            </button>
+          )}
         </div>
         <DragOverlay>
           {ativo && <Cartao card={ativo} href="#" colunas={colunas} onMover={() => {}} arrastando />}
@@ -752,6 +925,62 @@ export function QuadroKanban({
               />
             )
           )}
+        </DialogContent>
+      </Dialog>
+
+      {/* Modal para criar ou editar nome/cor de coluna do Kanban */}
+      <Dialog open={!!modalColuna} onOpenChange={(o) => !o && setModalColuna(null)}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>{modalColuna?.modo === "criar" ? "Criar nova coluna no Kanban" : "Editar coluna do Kanban"}</DialogTitle>
+          </DialogHeader>
+          <div className="grid gap-4">
+            <div className="grid gap-1.5">
+              <Label htmlFor="kanban-col-nome">Nome da coluna *</Label>
+              <Input
+                id="kanban-col-nome"
+                autoFocus
+                value={nomeColuna}
+                onChange={(e) => setNomeColuna(e.target.value)}
+                placeholder="Ex.: Em análise bancária, Aguardando vistoria…"
+                onKeyDown={(e) => e.key === "Enter" && salvarModalColuna()}
+              />
+            </div>
+            <div className="grid gap-1.5">
+              <Label>Cor da faixa</Label>
+              <div className="flex flex-wrap items-center gap-2">
+                {CORES_COLUNA.map((hex) => (
+                  <button
+                    key={hex}
+                    type="button"
+                    aria-label={`Cor ${hex}`}
+                    onClick={() => setCorColuna(hex)}
+                    className={cn(
+                      "size-6 rounded-full border-2 transition-transform hover:scale-110",
+                      corColuna === hex ? "scale-110 border-foreground ring-2 ring-primary/40" : "border-transparent",
+                    )}
+                    style={{ backgroundColor: hex }}
+                  />
+                ))}
+                <input
+                  type="color"
+                  aria-label="Escolher outra cor"
+                  value={corColuna}
+                  onChange={(e) => setCorColuna(e.target.value)}
+                  className="h-6 w-8 cursor-pointer rounded border bg-transparent"
+                />
+              </div>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => setModalColuna(null)}>
+              Cancelar
+            </Button>
+            <Button type="button" disabled={salvandoColuna || nomeColuna.trim().length < 2} onClick={salvarModalColuna}>
+              {salvandoColuna && <Loader2 className="size-4 animate-spin" />}
+              {modalColuna?.modo === "criar" ? "Criar coluna" : "Salvar alterações"}
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
 

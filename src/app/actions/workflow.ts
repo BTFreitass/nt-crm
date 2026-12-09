@@ -7,9 +7,13 @@ import { executar, type Resultado } from "@/lib/result";
 import { PAINEIS } from "@/lib/paineis";
 import {
   atualizarSituacao,
+  criarColunaRapida,
   criarSituacao,
+  excluirColunaRapida,
   excluirSituacao,
   mover,
+  renomearColunaRapida,
+  reordenarColunasRapido,
   reordenarSituacoes,
   type EntidadeWorkflow,
 } from "@/modules/workflow/workflow.service";
@@ -43,6 +47,42 @@ export async function reordenarSituacoesAction(processo: Processo, ids: string[]
 export async function excluirSituacaoAction(id: string): Promise<Resultado<undefined>> {
   return executar(async () => {
     await excluirSituacao(await exigirContexto("GESTOR"), id);
+    revalidar();
+    return undefined;
+  });
+}
+
+export async function criarColunaKanbanAction(perfil: Perfil, entidade: EntidadeWorkflow, nome: string, cor: string): Promise<Resultado<{ id: string; nome: string; cor: string }>> {
+  return executar(async () => {
+    const s = await criarColunaRapida(await exigirContexto(perfil), entidade, nome, cor);
+    revalidatePath(PAINEIS[perfil].rota, "layout");
+    revalidar();
+    return { id: s.id, nome: s.nome, cor: s.cor };
+  });
+}
+
+export async function renomearColunaKanbanAction(perfil: Perfil, id: string, nome: string, cor: string): Promise<Resultado<undefined>> {
+  return executar(async () => {
+    await renomearColunaRapida(await exigirContexto(perfil), id, nome, cor);
+    revalidatePath(PAINEIS[perfil].rota, "layout");
+    revalidar();
+    return undefined;
+  });
+}
+
+export async function excluirColunaKanbanAction(perfil: Perfil, id: string): Promise<Resultado<undefined>> {
+  return executar(async () => {
+    await excluirColunaRapida(await exigirContexto(perfil), id);
+    revalidatePath(PAINEIS[perfil].rota, "layout");
+    revalidar();
+    return undefined;
+  });
+}
+
+export async function reordenarColunasKanbanAction(perfil: Perfil, entidade: EntidadeWorkflow, ids: string[]): Promise<Resultado<undefined>> {
+  return executar(async () => {
+    await reordenarColunasRapido(await exigirContexto(perfil), entidade, ids);
+    revalidatePath(PAINEIS[perfil].rota, "layout");
     revalidar();
     return undefined;
   });

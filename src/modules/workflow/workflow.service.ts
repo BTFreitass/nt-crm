@@ -32,6 +32,83 @@ function exigirGestor(ctx: Contexto) {
   if (!podeConfigurarWorkflow(ctx)) throw new ErroNegocio("Somente o gestor pode configurar o workflow.");
 }
 
+function exigirPersonalizacaoKanban(ctx: Contexto, processo: Processo) {
+  const permitido =
+    podeConfigurarWorkflow(ctx) ||
+    (ctx.perfil === "CORRESPONDENTE" && (processo === "PRECADASTRO" || processo === "REPASSE"));
+  if (!permitido) throw new ErroNegocio("Seu perfil não pode personalizar colunas neste quadro.");
+}
+
+export async function criarColunaRapida(ctx: Contexto, entidade: EntidadeWorkflow, nome: string, cor: string) {
+  const processo = PROCESSO_DA_ENTIDADE[entidade];
+  exigirPersonalizacaoKanban(ctx, processo);
+  const nomeLimpo = nome.trim();
+  if (nomeLimpo.length < 2) throw new ErroNegocio("Informe o nome da coluna (mín. 2 caracteres).");
+  const corLimpa = /^#[0-9a-fA-F]{6}$/.test(cor) ? cor : "#3b82f6";
+  const ultima = await prisma.workflowSituacao.findFirst({
+    where: { empresaId: ctx.empresaId, processo },
+    orderBy: { ordem: "desc" },
+  });
+  return prisma.$transaction(async (tx) => {
+    const s = await tx.workflowSituacao.create({
+      data: {
+        empresaId: ctx.empresaId,
+        processo,
+        nome: nomeLimpo.slice(0, 60),
+        cor: corLimpa,
+        ordem: (ultima?.ordem ?? -1) + 1,
+        ativa: true,
+        finaliza: false,
+        cancela: false,
+        camposObrigatorios: [],
+        documentosObrigatorios: [],
+        perfisPermitidos: [],
+      },
+    });
+    await registrarHistorico(tx, ctx, "WorkflowSituacao", s.id, "criada", null, s.nome);
+    return s;
+  });
+}
+
+export async function renomearColunaRapida(ctx: Contexto, id: string, nome: string, cor: string) {
+  const atual = await prisma.workflowSituacao.findFirst({ where: { id, empresaId: ctx.empresaId } });
+  if (!atual) throw new ErroNegocio("Coluna não encontrada.");
+  exigirPersonalizacaoKanban(ctx, atual.processo);
+  const nomeLimpo = nome.trim();
+  if (nomeLimpo.length < 2) throw new ErroNegocio("Informe o nome da coluna (mín. 2 caracteres).");
+  const corLimpa = /^#[0-9a-fA-F]{6}$/.test(cor) ? cor : atual.cor;
+  await prisma.$transaction(async (tx) => {
+    await tx.workflowSituacao.update({ where: { id }, data: { nome: nomeLimpo.slice(0, 60), cor: corLimpa } });
+    await registrarDiferencas(tx, ctx, "WorkflowSituacao", id, { nome: atual.nome, cor: atual.cor }, { nome: nomeLimpo.slice(0, 60), cor: corLimpa });
+  });
+}
+
+export async function excluirColunaRapida(ctx: Contexto, id: string) {
+  const s = await prisma.workflowSituacao.findFirst({
+    where: { id, empresaId: ctx.empresaId },
+    include: { _count: { select: { leads: true, preCadastros: true, reservas: true, repasses: true, comissoes: true } } },
+  });
+  if (!s) throw new ErroNegocio("Coluna não encontrada.");
+  exigirPersonalizacaoKanban(ctx, s.processo);
+  const emUso = s._count.leads + s._count.preCadastros + s._count.reservas + s._count.repasses + s._count.comissoes;
+  if (emUso > 0) {
+    throw new ErroNegocio(`Não dá para excluir "${s.nome}": ${emUso} card(s) estão nela. Mova-os antes.`);
+  }
+  await prisma.$transaction(async (tx) => {
+    await tx.workflowSituacao.delete({ where: { id } });
+    await registrarHistorico(tx, ctx, "WorkflowSituacao", id, "excluida", s.nome, null);
+  });
+}
+
+export async function reordenarColunasRapido(ctx: Contexto, entidade: EntidadeWorkflow, ids: string[]) {
+  const processo = PROCESSO_DA_ENTIDADE[entidade];
+  exigirPersonalizacaoKanban(ctx, processo);
+  const existentes = await prisma.workflowSituacao.findMany({ where: { empresaId: ctx.empresaId, processo }, select: { id: true } });
+  const validos = new Set(existentes.map((s) => s.id));
+  if (ids.some((id) => !validos.has(id))) throw new ErroNegocio("Lista de colunas inválida.");
+  await prisma.$transaction(ids.map((id, ordem) => prisma.workflowSituacao.update({ where: { id }, data: { ordem } })));
+}
+
 export async function criarSituacao(ctx: Contexto, dados: SituacaoInput) {
   exigirGestor(ctx);
   const d = situacaoSchema.parse(dados);
