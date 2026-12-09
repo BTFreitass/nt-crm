@@ -2,7 +2,7 @@
 
 import { useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Building2, Check, CircleAlert, Download, ExternalLink, Eye, FileText, FileUp, Loader2, RotateCw, Trash2, User, X, ZoomIn, ZoomOut } from "lucide-react";
+import { Building2, Check, CircleAlert, Download, ExternalLink, Eye, FileText, FileUp, Loader2, RotateCcw, RotateCw, Trash2, User, X, ZoomIn, ZoomOut } from "lucide-react";
 import { toast } from "sonner";
 import type { Perfil } from "@/generated/prisma/enums";
 import { avaliarDocumentoAction, enviarDocumentoAction, excluirDocumentoAction } from "@/app/actions/documentos";
@@ -286,14 +286,32 @@ export function PainelDocumentos({
                   </a>
                 </Button>
                 {podeAvaliar && d.status !== "OK" && (
-                  <Button variant="ghost" size="icon" aria-label={`Aprovar ${d.tipo}`} disabled={pendente} onClick={() => rodar(() => avaliarDocumentoAction(perfil, d.id, "OK"), "Documento aprovado.")}>
+                  <Button variant="ghost" size="icon" title="Aprovar documento" aria-label={`Aprovar ${d.tipo}`} disabled={pendente} onClick={() => rodar(() => avaliarDocumentoAction(perfil, d.id, "OK"), "Documento aprovado.")}>
                     <Check className="text-green-600" />
+                  </Button>
+                )}
+                {podeAvaliar && d.status !== "PENDENTE" && (
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    title={d.status === "OK" ? "Tirar aprovação (voltar para análise)" : "Voltar para análise"}
+                    aria-label={d.status === "OK" ? `Tirar aprovação de ${d.tipo}` : `Voltar ${d.tipo} para análise`}
+                    disabled={pendente}
+                    onClick={() =>
+                      rodar(
+                        () => avaliarDocumentoAction(perfil, d.id, "PENDENTE"),
+                        d.status === "OK" ? "Aprovação removida (documento voltou para análise)." : "Documento voltou para análise.",
+                      )
+                    }
+                  >
+                    <RotateCcw className="size-4 text-amber-500" />
                   </Button>
                 )}
                 {podeAvaliar && d.status !== "RECUSADO" && (
                   <Button
                     variant="ghost"
                     size="icon"
+                    title="Recusar documento"
                     aria-label={`Recusar ${d.tipo}`}
                     disabled={pendente}
                     onClick={() => {
@@ -415,6 +433,22 @@ export function PainelDocumentos({
                         }
                       >
                         <Check className="size-3.5" /> Aprovar documento
+                      </Button>
+                    )}
+                    {visualizando.status !== "PENDENTE" && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={pendente}
+                        onClick={() =>
+                          rodar(
+                            () => avaliarDocumentoAction(perfil, visualizando.id, "PENDENTE"),
+                            visualizando.status === "OK" ? "Aprovação removida (voltou para análise)." : "Documento voltou para análise.",
+                            () => setVisualizando(null),
+                          )
+                        }
+                      >
+                        <RotateCcw className="size-3.5 text-amber-500" /> {visualizando.status === "OK" ? "Tirar aprovação" : "Voltar para análise"}
                       </Button>
                     )}
                     {visualizando.status !== "RECUSADO" && (
