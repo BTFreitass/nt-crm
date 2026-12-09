@@ -3,11 +3,11 @@
 import Link from "next/link";
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { AlarmClock, ArrowRightLeft, FolderOpen, ListChecks, Mail, MessageCircle, Phone, ThumbsDown } from "lucide-react";
+import { AlarmClock, ArrowRightLeft, FolderOpen, ListChecks, Mail, MessageCircle, Phone, ThumbsDown, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import type { Perfil } from "@/generated/prisma/enums";
 import { moverLeadAction } from "@/app/actions/workflow";
-import { marcarPerdidoAction, transferirLeadAction } from "@/app/actions/leads";
+import { excluirLeadAction, marcarPerdidoAction, transferirLeadAction } from "@/app/actions/leads";
 import { gerarCadenciaLeadAction } from "@/app/actions/cadencia";
 import { formatarData, formatarDataHora, formatarTelefone, linkWhatsApp } from "@/lib/format";
 import { StatusBadge } from "@/components/shared/StatusBadge";
@@ -49,19 +49,21 @@ export function CabecalhoLead({
   base,
   renda,
   preCadastroId,
+  podeExcluir = false,
 }: {
   perfil: Perfil;
   agora: number;
   base: string;
   renda: string;
   preCadastroId?: string | null;
+  podeExcluir?: boolean;
   lead: Lead;
   situacoes: { id: string; nome: string; cor: string; cancela: boolean }[];
   corretores: { id: string; nome: string }[] | null;
 }) {
   const router = useRouter();
   const [pendente, startTransition] = useTransition();
-  const [dialogo, setDialogo] = useState<"perdido" | "transferir" | null>(null);
+  const [dialogo, setDialogo] = useState<"perdido" | "transferir" | "excluir" | null>(null);
   const [motivo, setMotivo] = useState("");
   const [novoCorretor, setNovoCorretor] = useState("");
   const wa = linkWhatsApp(lead.telefone, `Olá, ${lead.nome.split(" ")[0]}!`);
@@ -215,8 +217,49 @@ export function CabecalhoLead({
           >
             <ThumbsDown /> Marcar como perdido
           </Button>
+          {podeExcluir && (
+            <Button
+              variant="destructive"
+              size="sm"
+              className="ml-auto"
+              onClick={() => setDialogo("excluir")}
+            >
+              <Trash2 className="size-4" /> Excluir lead
+            </Button>
+          )}
         </div>
       </CardContent>
+
+      <Dialog open={dialogo === "excluir"} onOpenChange={(o) => !o && setDialogo(null)}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Excluir lead definitivamente?</DialogTitle>
+          </DialogHeader>
+          <p className="text-sm text-muted-foreground">
+            Esta ação apagará o lead <strong className="text-foreground">{lead.nome}</strong>, suas tarefas, interações e pré-cadastros sem reserva. Não pode ser desfeita.
+          </p>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setDialogo(null)}>
+              Cancelar
+            </Button>
+            <Button
+              variant="destructive"
+              disabled={pendente}
+              onClick={() =>
+                startTransition(async () => {
+                  const r = await excluirLeadAction(perfil, lead.id);
+                  if (!r.ok) return void toast.error(r.erro);
+                  toast.success("Lead excluído.");
+                  setDialogo(null);
+                  router.push(`${base}/leads`);
+                })
+              }
+            >
+              Confirmar exclusão
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={dialogo === "perdido"} onOpenChange={(o) => !o && setDialogo(null)}>
         <DialogContent className="sm:max-w-md">

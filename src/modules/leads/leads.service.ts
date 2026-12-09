@@ -518,3 +518,35 @@ export async function marcarPerdido(ctx: Contexto, id: string, motivo: string) {
     await moverLeadNaTransacao(tx, ctx, id, perdido.id);
   });
 }
+
+/** Exclui definitivamente um lead (somente Gestor ou Super-Admin). Bloqueia se houver reserva vinculada. */
+export async function excluirLead(ctx: Contexto, id: string) {
+  if (ctx.perfil !== "GESTOR" && !ctx.superAdmin) {
+    throw new ErroNegocio("Somente Gestor ou Super-Admin podem excluir leads.");
+  }
+  return prisma.$transaction(async (tx) => {
+    const lead = await tx.lead.findFirst({
+      where: { id, empresaId: ctx.empresaId },
+      include: {
+        pessoa: { select: { nome: true } },
+        reservas: { select: { id: true }, take: 1 },
+        preCadastros: { select: { id: true } },
+      },
+    });
+    if (!lead) throw new ErroNegocio("Lead não encontrado.");
+    if (lead.reservas.length > 0) {
+      throw new ErroNegocio("Este lead possui reserva vinculada e não pode ser excluído.");
+    }
+    const pcIds = lead.preCadastros.map((p) => p.id);
+    if (pcIds.length > 0) {
+      await tx.documento.deleteMany({ where: { empresaId: ctx.empresaId, entidade: "PreCadastro", entidadeId: { in: pcIds } } });
+      await tx.mensagem.deleteMany({ where: { empresaId: ctx.empresaId, entidade: "PreCadastro", entidadeId: { in: pcIds } } });
+      await tx.preCadastro.deleteMany({ where: { id: { in: pcIds } } });
+    }
+    await tx.documento.deleteMany({ where: { empresaId: ctx.empresaId, entidade: "Lead", entidadeId: id } });
+    await tx.interacao.deleteMany({ where: { empresaId: ctx.empresaId, leadId: id } });
+    await tx.tarefa.deleteMany({ where: { empresaId: ctx.empresaId, leadId: id } });
+    await tx.lead.delete({ where: { id } });
+    await registrarHistorico(tx, ctx, "Lead", id, "excluido", lead.pessoa.nome, null);
+  });
+}

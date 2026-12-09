@@ -64,6 +64,7 @@ export async function KanbanLeads({
         rota="leads"
         entidade="Lead"
         usuarioId={ctx.usuarioId}
+        superAdmin={Boolean(ctx.superAdmin)}
         colunas={colunas.map((c) => ({
           id: c.situacao.id,
           nome: c.situacao.nome,

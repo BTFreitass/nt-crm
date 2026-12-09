@@ -52,6 +52,7 @@ export async function FichaLead({ perfil, id, aba }: { perfil: Perfil; id: strin
         base={base}
         renda={formatarNumeroInput(p.rendaFamiliar)}
         preCadastroId={pastaExistente?.id ?? null}
+        podeExcluir={perfil === "GESTOR" || Boolean(ctx.superAdmin)}
         lead={{
           id: lead.id,
           nome: p.nome,

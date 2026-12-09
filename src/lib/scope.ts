@@ -10,6 +10,7 @@ export type Contexto = {
   perfil: Perfil;
   imobiliariaId: string | null;
   correspondenteId: string | null;
+  superAdmin?: boolean;
 };
 
 /** Filtro que nunca retorna linhas (perfil sem acesso ao recurso). */

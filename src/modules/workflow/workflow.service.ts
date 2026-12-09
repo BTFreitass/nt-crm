@@ -34,6 +34,7 @@ function exigirGestor(ctx: Contexto) {
 
 function exigirPersonalizacaoKanban(ctx: Contexto, processo: Processo) {
   const permitido =
+    Boolean(ctx.superAdmin) ||
     podeConfigurarWorkflow(ctx) ||
     (ctx.perfil === "CORRESPONDENTE" && (processo === "PRECADASTRO" || processo === "REPASSE"));
   if (!permitido) throw new ErroNegocio("Seu perfil não pode personalizar colunas neste quadro.");
@@ -84,12 +85,14 @@ export async function renomearColunaRapida(ctx: Contexto, id: string, nome: stri
 }
 
 export async function excluirColunaRapida(ctx: Contexto, id: string) {
+  if (ctx.perfil !== "GESTOR" && !ctx.superAdmin) {
+    throw new ErroNegocio("Somente Gestor ou Super-Admin podem excluir colunas do Kanban.");
+  }
   const s = await prisma.workflowSituacao.findFirst({
     where: { id, empresaId: ctx.empresaId },
     include: { _count: { select: { leads: true, preCadastros: true, reservas: true, repasses: true, comissoes: true } } },
   });
   if (!s) throw new ErroNegocio("Coluna não encontrada.");
-  exigirPersonalizacaoKanban(ctx, s.processo);
   const emUso = s._count.leads + s._count.preCadastros + s._count.reservas + s._count.repasses + s._count.comissoes;
   if (emUso > 0) {
     throw new ErroNegocio(`Não dá para excluir "${s.nome}": ${emUso} card(s) estão nela. Mova-os antes.`);

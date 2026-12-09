@@ -167,6 +167,7 @@ async function Quadro({ ctx, base, perfil, filtro }: { ctx: Awaited<ReturnType<t
       rota="pre-cadastros"
       entidade="PreCadastro"
       usuarioId={ctx.usuarioId}
+      superAdmin={Boolean(ctx.superAdmin)}
       colunas={colunas.map((c) => ({
         id: c.situacao.id,
         nome: c.situacao.nome,

@@ -8,6 +8,7 @@ import { PAINEIS } from "@/lib/paineis";
 import {
   atualizarDadosLead,
   criarLead,
+  excluirLead,
   marcarPerdido,
   registrarInteracao,
   transferirLead,
@@ -43,6 +44,9 @@ export async function transferirLeadAction(perfil: Perfil, id: string, corretorI
 }
 export async function marcarPerdidoAction(perfil: Perfil, id: string, motivo: string) {
   return comPerfil(perfil, (ctx) => marcarPerdido(ctx, id, motivo));
+}
+export async function excluirLeadAction(perfil: Perfil, id: string) {
+  return comPerfil(perfil, (ctx) => excluirLead(ctx, id));
 }
 export async function verificarDuplicidadeAction(perfil: Perfil, dados: { cpf?: string; cnpj?: string; telefone?: string; email?: string }) {
   return executar(async () => verificarDuplicidade(await exigirContexto(perfil), dados));

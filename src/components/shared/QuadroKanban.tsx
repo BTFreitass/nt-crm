@@ -38,14 +38,8 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import type { Perfil } from "@/generated/prisma/enums";
-import {
-  cancelarAction,
-  criarColunaKanbanAction,
-  excluirColunaKanbanAction,
-  moverAction,
-  renomearColunaKanbanAction,
-  reordenarColunasKanbanAction,
-} from "@/app/actions/workflow";
+import { cancelarAction, criarColunaKanbanAction, excluirColunaKanbanAction, moverAction, renomearColunaKanbanAction, reordenarColunasKanbanAction } from "@/app/actions/workflow";
+import { excluirLeadAction } from "@/app/actions/leads";
 import { listarMensagensAction, type MensagemChat } from "@/app/actions/mensagens";
 import type { EntidadeWorkflow } from "@/modules/workflow/workflow.service";
 import { Chat } from "@/components/shared/Chat";
@@ -100,6 +94,7 @@ function Cartao({
   colunas,
   onMover,
   onAbrirChat,
+  onExcluirCard,
   arrastando,
 }: {
   card: CardKanban;
@@ -107,6 +102,7 @@ function Cartao({
   colunas: ColunaKanban[];
   onMover: (para: string) => void;
   onAbrirChat?: () => void;
+  onExcluirCard?: () => void;
   arrastando?: boolean;
 }) {
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({ id: card.id });
@@ -199,6 +195,11 @@ function Cartao({
                 <span className="size-2 rounded-full" style={{ background: c.cor }} /> {c.nome}
               </DropdownMenuItem>
             ))}
+            {onExcluirCard && (
+              <DropdownMenuItem className="mt-1 border-t pt-2 text-destructive focus:text-destructive" onSelect={onExcluirCard}>
+                <Trash2 className="size-3.5" /> Excluir lead
+              </DropdownMenuItem>
+            )}
           </DropdownMenuContent>
         </DropdownMenu>
         </div>
@@ -216,6 +217,7 @@ function Coluna({
   tamanho,
   alturaLivre,
   personalizando,
+  podeExcluirColuna,
   podeMoverEsq,
   podeMoverDir,
   onEditarColuna,
@@ -231,6 +233,7 @@ function Coluna({
   tamanho?: TamanhoColuna;
   alturaLivre: boolean;
   personalizando: boolean;
+  podeExcluirColuna: boolean;
   podeMoverEsq: boolean;
   podeMoverDir: boolean;
   onEditarColuna: () => void;
@@ -303,16 +306,18 @@ function Coluna({
             <Button type="button" variant="ghost" size="icon" className="size-6" title="Mover coluna para a direita" disabled={!podeMoverDir} onClick={() => onMoverColuna(1)}>
               <ArrowRight className="size-3.5" />
             </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              className="ml-auto size-6 text-destructive hover:text-destructive"
-              title="Excluir coluna (precisa estar vazia)"
-              onClick={onExcluirColuna}
-            >
-              <Trash2 className="size-3.5" />
-            </Button>
+            {podeExcluirColuna && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                className="ml-auto size-6 text-destructive hover:text-destructive"
+                title="Excluir coluna (precisa estar vazia)"
+                onClick={onExcluirColuna}
+              >
+                <Trash2 className="size-3.5" />
+              </Button>
+            )}
           </div>
         )}
         {somaValor > 0 && (
@@ -386,6 +391,7 @@ export function QuadroKanban({
   rota,
   entidade,
   usuarioId,
+  superAdmin = false,
   colunas: inicial,
 }: {
   perfil: Perfil;
@@ -393,6 +399,7 @@ export function QuadroKanban({
   rota: string;
   entidade: EntidadeWorkflow;
   usuarioId?: string;
+  superAdmin?: boolean;
   colunas: ColunaKanban[];
 }) {
   const router = useRouter();
@@ -407,8 +414,9 @@ export function QuadroKanban({
   const chaveTamanhos = `ntcrm_kanban_tamanhos_${entidade}`;
   const [tamanhos, setTamanhos] = useState<Record<string, TamanhoColuna>>({});
   const [alturaLivre, setAlturaLivre] = useState<boolean>(true);
+  const podeExcluir = perfil === "GESTOR" || superAdmin;
   const podePersonalizar =
-    perfil === "GESTOR" || (perfil === "CORRESPONDENTE" && (entidade === "PreCadastro" || entidade === "Repasse"));
+    podeExcluir || (perfil === "CORRESPONDENTE" && (entidade === "PreCadastro" || entidade === "Repasse"));
   const [personalizando, setPersonalizando] = useState(false);
   const [modalColuna, setModalColuna] = useState<{ modo: "criar" } | { modo: "editar"; id: string } | null>(null);
   const [nomeColuna, setNomeColuna] = useState("");
@@ -462,6 +470,23 @@ export function QuadroKanban({
         return void toast.error(r.erro);
       }
       toast.success("Ordem das colunas salva.");
+      router.refresh();
+    });
+  }
+
+  function excluirCardLead(card: CardKanban, colunaId: string) {
+    if (!confirm(`Excluir definitivamente o lead "${card.titulo}"?`)) return;
+    startSalvarColuna(async () => {
+      const r = await excluirLeadAction(perfil, card.id);
+      if (!r.ok) return void toast.error(r.erro);
+      setColunas((prev) =>
+        prev.map((col) =>
+          col.id === colunaId
+            ? { ...col, total: Math.max(0, col.total - 1), itens: col.itens.filter((i) => i.id !== card.id) }
+            : col,
+        ),
+      );
+      toast.success(`Lead "${card.titulo}" excluído.`);
       router.refresh();
     });
   }
@@ -831,6 +856,7 @@ export function QuadroKanban({
                 tamanho={tamanhos[c.id]}
                 alturaLivre={alturaLivre}
                 personalizando={personalizando}
+                podeExcluirColuna={podeExcluir}
                 podeMoverEsq={idx > 0}
                 podeMoverDir={idx < colunas.length - 1}
                 onEditarColuna={() => abrirEditarColuna(c)}
@@ -864,6 +890,7 @@ export function QuadroKanban({
                             colunas={colunas}
                             onMover={(para) => mover(card.id, para)}
                             onAbrirChat={usuarioId && resolverAlvoChat(card) ? () => abrirChatRapido(card) : undefined}
+                            onExcluirCard={entidade === "Lead" && podeExcluir ? () => excluirCardLead(card, c.id) : undefined}
                           />
                         ))}
                       </div>
@@ -878,6 +905,7 @@ export function QuadroKanban({
                       colunas={colunas}
                       onMover={(para) => mover(card.id, para)}
                       onAbrirChat={usuarioId && resolverAlvoChat(card) ? () => abrirChatRapido(card) : undefined}
+                      onExcluirCard={entidade === "Lead" && podeExcluir ? () => excluirCardLead(card, c.id) : undefined}
                     />
                   ))
                 )}

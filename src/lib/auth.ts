@@ -116,6 +116,7 @@ export async function exigirContexto(perfil: Perfil): Promise<Contexto & { nome:
     perfil,
     imobiliariaId,
     correspondenteId,
+    superAdmin: ehSuperAdmin,
     nome: u.name,
     email: u.email,
   };
@@ -132,6 +133,7 @@ export async function contextoAtual(): Promise<Contexto | null> {
     perfil: u.perfilAtivo,
     imobiliariaId: u.imobiliariaId,
     correspondenteId: u.correspondenteId,
+    superAdmin: Boolean(u.superAdmin),
   };
 }
 
