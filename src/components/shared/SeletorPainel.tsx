@@ -17,7 +17,7 @@ import {
 
 /**
  * Botão no topo para alternar rapidamente entre painéis sem precisar fazer login novamente.
- * Para administradores (GESTOR), exibe todos os 6 painéis do sistema.
+ * Para Super-Admin, exibe todos os 8 painéis do sistema.
  */
 export function SeletorPainel({
   perfilAtual,
@@ -65,7 +65,7 @@ export function SeletorPainel({
         <DropdownMenuLabel className="flex items-center gap-1.5 text-xs text-muted-foreground">
           {ehAdmin ? (
             <>
-              <Shield className="size-3.5 text-primary" /> Administrador · Alternar painel
+              <Shield className="size-3.5 text-primary" /> Super-Admin · Alternar painel
             </>
           ) : (
             "Alternar painel"

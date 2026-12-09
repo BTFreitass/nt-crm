@@ -7,7 +7,7 @@ const TIPOS_VALIDOS = new Set<TipoRelatorioCsv>(["leads", "vendas", "comissoes",
 export async function GET(request: Request) {
   const session = await auth();
   const u = session?.user;
-  if (!u?.id || !u.perfis.includes("GESTOR")) {
+  if (!u?.id || (!u.superAdmin && !u.perfis.includes("GESTOR"))) {
     return NextResponse.json({ ok: false, erro: "Acesso restrito ao gestor." }, { status: 403 });
   }
 

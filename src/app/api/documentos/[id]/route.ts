@@ -10,12 +10,12 @@ export async function GET(req: NextRequest, { params }: RouteContext<"/api/docum
   const session = await auth();
   const u = session?.user;
   if (!u?.id) return NextResponse.json({ erro: "Faça login." }, { status: 401 });
-  const ehAdmin = u.perfis.includes("GESTOR");
+  const ehSuperAdmin = Boolean(u.superAdmin);
   const perfilSolicitado = (req.nextUrl.searchParams.get("perfil") as Perfil | null) ?? u.perfilAtivo ?? u.perfis[0];
-  if (!perfilSolicitado || (!u.perfis.includes(perfilSolicitado) && !ehAdmin)) {
+  if (!perfilSolicitado || (!u.perfis.includes(perfilSolicitado) && !ehSuperAdmin)) {
     return NextResponse.json({ erro: "Sem permissão." }, { status: 403 });
   }
-  const perfilEfetivo: Perfil = ehAdmin && !u.perfis.includes(perfilSolicitado) ? "GESTOR" : perfilSolicitado;
+  const perfilEfetivo: Perfil = ehSuperAdmin ? "GESTOR" : perfilSolicitado;
   const forcarDownload = req.nextUrl.searchParams.get("baixar") === "1";
   try {
     const d = await documentoParaDownload(

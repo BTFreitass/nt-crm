@@ -60,6 +60,7 @@ export async function auth() {
   const estado = await estadoDoUsuario(session.user.id);
   if (!estado || !estado.ativo || !estado.empresa.ativa) return null;
   session.user.deveTrocarSenha = estado.deveTrocarSenha;
+  session.user.superAdmin = estado.superAdmin;
   return session;
 }
 
@@ -67,7 +68,7 @@ export async function auth() {
 const estadoDoUsuario = cache((usuarioId: string) =>
   prisma.usuario.findUnique({
     where: { id: usuarioId },
-    select: { ativo: true, deveTrocarSenha: true, empresa: { select: { ativa: true } } },
+    select: { ativo: true, deveTrocarSenha: true, superAdmin: true, empresa: { select: { ativa: true } } },
   }),
 );
 
@@ -77,22 +78,22 @@ export const ROTA_TROCAR_SENHA = "/trocar-senha";
 /**
  * Garante sessão com o perfil exigido e devolve o Contexto para os services.
  * Sem sessão → /login. Sem o perfil → /escolher-painel.
- * Usuários com perfil GESTOR (administrador) podem acessar qualquer um dos 6 painéis.
+ * Somente usuários Super-Admin podem acessar qualquer um dos 8 painéis sem ter o perfil atribuído.
  */
 export async function exigirContexto(perfil: Perfil): Promise<Contexto & { nome: string; email: string }> {
   const session = await auth();
   if (!session?.user?.id) redirect("/login");
   const u = session.user;
   if (u.deveTrocarSenha) redirect(ROTA_TROCAR_SENHA);
-  const ehAdmin = u.perfis.includes("GESTOR");
-  if (!u.perfis.includes(perfil) && !ehAdmin) redirect("/escolher-painel");
+  const ehSuperAdmin = Boolean(u.superAdmin);
+  if (!u.perfis.includes(perfil) && !ehSuperAdmin) redirect("/escolher-painel");
 
   let imobiliariaId = u.imobiliariaId;
   let correspondenteId = u.correspondenteId;
 
-  // Quando o administrador visualiza o painel de Imobiliária ou Correspondente sem vínculo próprio,
+  // Quando o Super-Admin visualiza o painel de Imobiliária ou Correspondente sem vínculo próprio,
   // assume a primeira imobiliária/correspondente ativa da empresa para pré-visualização real.
-  if (ehAdmin && perfil === "IMOBILIARIA" && !imobiliariaId) {
+  if (ehSuperAdmin && perfil === "IMOBILIARIA" && !imobiliariaId) {
     const imob = await prisma.imobiliaria.findFirst({
       where: { empresaId: u.empresaId, ativa: true },
       select: { id: true },
@@ -100,7 +101,7 @@ export async function exigirContexto(perfil: Perfil): Promise<Contexto & { nome:
     });
     imobiliariaId = imob?.id ?? null;
   }
-  if (ehAdmin && perfil === "CORRESPONDENTE" && !correspondenteId) {
+  if (ehSuperAdmin && perfil === "CORRESPONDENTE" && !correspondenteId) {
     const corr = await prisma.correspondente.findFirst({
       where: { empresaId: u.empresaId, ativo: true },
       select: { id: true },

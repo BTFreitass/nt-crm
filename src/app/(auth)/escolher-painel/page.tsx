@@ -15,7 +15,7 @@ export default async function EscolherPainelPage({ searchParams }: PageProps<"/e
   if (!session?.user?.id) redirect("/login");
   if (session.user.deveTrocarSenha) redirect("/trocar-senha");
   const { negado } = await searchParams;
-  const perfis = perfisAcessiveis(session.user.perfis);
+  const perfis = perfisAcessiveis(session.user.perfis, Boolean(session.user.superAdmin));
 
   return (
     <Card>

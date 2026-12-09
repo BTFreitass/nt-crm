@@ -37,11 +37,9 @@ export default async function SuperAdminPage() {
                 <FileSearch className="size-3.5 text-primary" /> Logs & Auditoria
               </Link>
             </Button>
-            {session.user.perfis.includes("GESTOR") && (
-              <Button asChild size="sm" variant="outline">
-                <Link href="/gestor">Abrir painel da empresa</Link>
-              </Button>
-            )}
+            <Button asChild size="sm" variant="outline">
+              <Link href="/gestor">Abrir painel da empresa</Link>
+            </Button>
             <form action={sairAction}>
               <Button type="submit" size="sm" variant="ghost">
                 Sair

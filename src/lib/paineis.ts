@@ -11,9 +11,9 @@ export const TODOS_OS_PERFIS: Perfil[] = [
   "CLIENTE",
 ];
 
-/** Perfis que o usuário pode abrir. GESTOR (administrador) acessa todos os 7 painéis. */
-export function perfisAcessiveis(perfis: Perfil[]): Perfil[] {
-  return perfis.includes("GESTOR") ? TODOS_OS_PERFIS : perfis;
+/** Perfis que o usuário pode abrir. Somente o Super-Admin acessa todos os 8 painéis livremente. */
+export function perfisAcessiveis(perfis: Perfil[], superAdmin = false): Perfil[] {
+  return superAdmin ? TODOS_OS_PERFIS : perfis;
 }
 
 /** Rota base e nome de cada painel. */

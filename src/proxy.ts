@@ -20,7 +20,7 @@ export default auth((req) => {
     url.searchParams.set("voltar", pathname);
     return NextResponse.redirect(url);
   }
-  const temAcesso = user.perfis?.includes(perfil) || user.perfis?.includes("GESTOR");
+  const temAcesso = Boolean(user.superAdmin) || Boolean(user.perfis?.includes(perfil));
   if (!temAcesso) {
     return NextResponse.redirect(new URL("/escolher-painel?negado=1", req.nextUrl));
   }

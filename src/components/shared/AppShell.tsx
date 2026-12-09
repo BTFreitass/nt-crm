@@ -27,8 +27,8 @@ export async function AppShell({ perfil, children }: { perfil: Perfil; children:
     prisma.empresa.findUnique({ where: { id: ctx.empresaId }, select: { nome: true, logoUrl: true, corPrimaria: true } }),
   ]);
   const perfisUsuario = session?.user.perfis ?? [perfil];
-  const ehAdmin = perfisUsuario.includes("GESTOR");
-  const perfis = perfisAcessiveis(perfisUsuario);
+  const ehSuperAdmin = Boolean(session?.user.superAdmin);
+  const perfis = perfisAcessiveis(perfisUsuario, ehSuperAdmin);
   const painel = PAINEIS[perfil];
   const mensagensNaoLidas = notificacoes.itens.filter(
     (n) => !n.lida && (n.titulo.toLowerCase().includes("mensagem") || n.link?.includes("pre-cadastros") || n.link?.includes("repasses") || n.link?.includes("mensagens")),
@@ -54,7 +54,7 @@ export async function AppShell({ perfil, children }: { perfil: Perfil; children:
               </>
             )}
           </Link>
-          <SeletorPainel perfilAtual={perfil} perfisDisponiveis={perfis} ehAdmin={ehAdmin} />
+          <SeletorPainel perfilAtual={perfil} perfisDisponiveis={perfis} ehAdmin={ehSuperAdmin} />
           <TopMenu itens={menuDoPainel(perfil)} />
           <div className="ml-auto flex items-center gap-1">
             <BuscaGlobal perfil={perfil} />
@@ -103,17 +103,22 @@ export async function AppShell({ perfil, children }: { perfil: Perfil; children:
           </div>
         </div>
       </header>
-      {ehAdmin && perfil !== "GESTOR" && (
+      {ehSuperAdmin && perfil !== "GESTOR" && (
         <div className="no-print border-b bg-primary/5">
           <div className="mx-auto flex max-w-[1600px] items-center justify-between gap-2 px-4 py-1.5 text-xs">
             <span className="text-muted-foreground">
-              Modo administrador: visualizando o painel <strong className="text-foreground">{painel.nome}</strong>.
+              Modo Super-Admin: visualizando o painel <strong className="text-foreground">{painel.nome}</strong>.
             </span>
-            <form action={escolherPainelAction.bind(null, "GESTOR")}>
-              <button type="submit" className="font-medium text-primary hover:underline">
-                Voltar ao painel Gestor →
-              </button>
-            </form>
+            <div className="flex items-center gap-4">
+              <Link href="/super-admin" className="font-medium text-muted-foreground hover:text-foreground hover:underline">
+                Painel Super-Admin
+              </Link>
+              <form action={escolherPainelAction.bind(null, "GESTOR")}>
+                <button type="submit" className="font-medium text-primary hover:underline">
+                  Voltar ao painel Gestor →
+                </button>
+              </form>
+            </div>
           </div>
         </div>
       )}
