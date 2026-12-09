@@ -17,7 +17,7 @@ import {
   type DragEndEvent,
   type DragStartEvent,
 } from "@dnd-kit/core";
-import { AlarmClock, Calendar, FileWarning, GripVertical, Layers, Loader2, MessageSquare, MoreVertical } from "lucide-react";
+import { AlarmClock, Calendar, FileWarning, GripVertical, Layers, Loader2, Maximize2, MessageSquare, Minimize2, MoreVertical, RotateCcw } from "lucide-react";
 import { toast } from "sonner";
 import type { Perfil } from "@/generated/prisma/enums";
 import { cancelarAction, moverAction } from "@/app/actions/workflow";
@@ -179,22 +179,66 @@ function Cartao({
   );
 }
 
+type TamanhoColuna = { largura?: number; altura?: number };
+
 function Coluna({
   coluna,
   qtdVisivel,
   somaValor,
+  tamanho,
+  alturaLivre,
+  onRedimensionar,
+  onResetarColuna,
   children,
 }: {
   coluna: ColunaKanban;
   qtdVisivel: number;
   somaValor: number;
+  tamanho?: TamanhoColuna;
+  alturaLivre: boolean;
+  onRedimensionar: (novo: TamanhoColuna) => void;
+  onResetarColuna: () => void;
   children: React.ReactNode;
 }) {
   const { setNodeRef, isOver } = useDroppable({ id: coluna.id });
+  const largura = tamanho?.largura ?? 280;
+  const alturaCustom = tamanho?.altura;
+
+  function iniciarResize(e: React.MouseEvent, eixo: "x" | "y" | "xy") {
+    e.preventDefault();
+    e.stopPropagation();
+    const startX = e.clientX;
+    const startY = e.clientY;
+    const sec = (e.currentTarget as HTMLElement).closest("section");
+    const corpo = sec?.querySelector("[data-kanban-body]") as HTMLElement | null;
+    const startW = sec?.getBoundingClientRect().width ?? largura;
+    const startH = corpo?.getBoundingClientRect().height ?? (alturaCustom ?? 420);
+
+    function aoMover(ev: MouseEvent) {
+      const next: TamanhoColuna = { ...tamanho };
+      if (eixo === "x" || eixo === "xy") {
+        next.largura = Math.round(Math.min(580, Math.max(220, startW + (ev.clientX - startX))));
+      }
+      if (eixo === "y" || eixo === "xy") {
+        next.altura = Math.round(Math.min(1600, Math.max(180, startH + (ev.clientY - startY))));
+      }
+      onRedimensionar(next);
+    }
+
+    function aoSoltar() {
+      window.removeEventListener("mousemove", aoMover);
+      window.removeEventListener("mouseup", aoSoltar);
+    }
+
+    window.addEventListener("mousemove", aoMover);
+    window.addEventListener("mouseup", aoSoltar);
+  }
+
   return (
     <section
       ref={setNodeRef}
-      className={cn("flex w-68 shrink-0 flex-col rounded-lg border bg-muted/40", isOver && "ring-2 ring-primary")}
+      style={{ width: `${largura}px` }}
+      className={cn("relative flex shrink-0 flex-col rounded-lg border bg-muted/40", isOver && "ring-2 ring-primary")}
       aria-label={`Coluna ${coluna.nome}`}
       data-testid={`coluna-${coluna.nome}`}
     >
@@ -214,9 +258,60 @@ function Coluna({
           </p>
         )}
       </header>
-      <div className="flex min-h-24 flex-1 flex-col gap-2 overflow-y-auto p-2" style={{ maxHeight: "calc(100vh - 17rem)" }}>
+      <div
+        data-kanban-body="true"
+        className={cn(
+          "flex min-h-24 flex-1 flex-col gap-2 p-2",
+          alturaCustom ? "overflow-y-auto" : alturaLivre ? "overflow-y-visible" : "overflow-y-auto",
+        )}
+        style={
+          alturaCustom
+            ? { height: `${alturaCustom}px` }
+            : alturaLivre
+              ? undefined
+              : { maxHeight: "calc(100vh - 17rem)" }
+        }
+      >
         {children}
       </div>
+
+      {/* Alça direita: ajustar largura da coluna */}
+      <div
+        role="separator"
+        aria-orientation="vertical"
+        title="Arraste para alterar a largura · Duplo clique para restaurar"
+        onMouseDown={(e) => iniciarResize(e, "x")}
+        onPointerDown={(e) => e.stopPropagation()}
+        onDoubleClick={(e) => {
+          e.stopPropagation();
+          onResetarColuna();
+        }}
+        className="absolute right-0 top-2 bottom-3 w-1.5 cursor-ew-resize rounded-r transition-colors hover:bg-primary/40"
+      />
+      {/* Alça inferior: ajustar altura da coluna */}
+      <div
+        role="separator"
+        aria-orientation="horizontal"
+        title="Arraste para alterar a altura · Duplo clique para restaurar"
+        onMouseDown={(e) => iniciarResize(e, "y")}
+        onPointerDown={(e) => e.stopPropagation()}
+        onDoubleClick={(e) => {
+          e.stopPropagation();
+          onResetarColuna();
+        }}
+        className="absolute bottom-0 left-2 right-3 h-1.5 cursor-ns-resize rounded-b transition-colors hover:bg-primary/40"
+      />
+      {/* Alça canto inferior direito: largura e altura juntos */}
+      <div
+        title="Arraste para redimensionar largura e altura · Duplo clique para restaurar"
+        onMouseDown={(e) => iniciarResize(e, "xy")}
+        onPointerDown={(e) => e.stopPropagation()}
+        onDoubleClick={(e) => {
+          e.stopPropagation();
+          onResetarColuna();
+        }}
+        className="absolute right-0 bottom-0 size-3.5 cursor-nwse-resize rounded-br transition-colors hover:bg-primary/60"
+      />
     </section>
   );
 }
@@ -246,6 +341,35 @@ export function QuadroKanban({
   }
   const [mesFiltro, setMesFiltro] = useState<string>("TODOS");
   const [agruparPorMes, setAgruparPorMes] = useState<boolean>(true);
+  const chaveTamanhos = `ntcrm_kanban_tamanhos_${entidade}`;
+  const [tamanhos, setTamanhos] = useState<Record<string, TamanhoColuna>>({});
+  const [alturaLivre, setAlturaLivre] = useState<boolean>(true);
+
+  useEffect(() => {
+    const id = window.requestAnimationFrame(() => {
+      try {
+        const salvo = localStorage.getItem(chaveTamanhos);
+        if (salvo) {
+          const parsed = JSON.parse(salvo) as { tamanhos?: Record<string, TamanhoColuna>; alturaLivre?: boolean };
+          if (parsed.tamanhos) setTamanhos(parsed.tamanhos);
+          if (typeof parsed.alturaLivre === "boolean") setAlturaLivre(parsed.alturaLivre);
+        }
+      } catch {
+        // ignora erro de storage
+      }
+    });
+    return () => window.cancelAnimationFrame(id);
+  }, [chaveTamanhos]);
+
+  function salvarPreferencias(proxTamanhos: Record<string, TamanhoColuna>, proxLivre: boolean) {
+    setTamanhos(proxTamanhos);
+    setAlturaLivre(proxLivre);
+    try {
+      localStorage.setItem(chaveTamanhos, JSON.stringify({ tamanhos: proxTamanhos, alturaLivre: proxLivre }));
+    } catch {
+      // ignora erro de storage
+    }
+  }
   const [ativo, setAtivo] = useState<CardKanban | null>(null);
   const [cancela, setCancela] = useState<{ id: string; de: string; para: string } | null>(null);
   const [motivo, setMotivo] = useState("");
@@ -424,9 +548,33 @@ export function QuadroKanban({
             </span>
           )}
         </div>
-        <span className="text-[11px] text-muted-foreground">
-          Arraste cards para mudar de etapa · Segure e arraste o fundo do quadro para deslizar
-        </span>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => salvarPreferencias(tamanhos, !alturaLivre)}
+            title="Alternar entre expandir todos os cards sem barra de rolagem ou altura fixa"
+            className={cn(
+              "inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-medium transition-colors",
+              alturaLivre ? "border-primary/40 bg-primary/10 text-primary" : "text-muted-foreground hover:text-foreground",
+            )}
+          >
+            {alturaLivre ? <Maximize2 className="size-3" /> : <Minimize2 className="size-3" />}
+            {alturaLivre ? "Sem rolagem: ON" : "Altura fixa"}
+          </button>
+          {Object.keys(tamanhos).length > 0 && (
+            <button
+              type="button"
+              onClick={() => salvarPreferencias({}, alturaLivre)}
+              title="Restaurar largura e altura padrão das colunas"
+              className="inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-medium text-muted-foreground transition-colors hover:text-foreground"
+            >
+              <RotateCcw className="size-3" /> Resetar tamanhos
+            </button>
+          )}
+          <span className="text-[11px] text-muted-foreground">
+            Arraste as bordas das colunas para redimensionar · Segure o fundo para deslizar
+          </span>
+        </div>
       </div>
 
       {mesesDisponiveis.length > 0 && (
@@ -519,7 +667,20 @@ export function QuadroKanban({
               : null;
 
             return (
-              <Coluna key={c.id} coluna={c} qtdVisivel={qtdVisivel} somaValor={somaValor}>
+              <Coluna
+                key={c.id}
+                coluna={c}
+                qtdVisivel={qtdVisivel}
+                somaValor={somaValor}
+                tamanho={tamanhos[c.id]}
+                alturaLivre={alturaLivre}
+                onRedimensionar={(novo) => salvarPreferencias({ ...tamanhos, [c.id]: novo }, alturaLivre)}
+                onResetarColuna={() => {
+                  const copia = { ...tamanhos };
+                  delete copia[c.id];
+                  salvarPreferencias(copia, alturaLivre);
+                }}
+              >
                 {itensFiltrados.length === 0 ? (
                   <p className="py-6 text-center text-xs text-muted-foreground">Vazio</p>
                 ) : grupos ? (
