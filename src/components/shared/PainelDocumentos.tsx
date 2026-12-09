@@ -2,7 +2,7 @@
 
 import { useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Building2, Check, CircleAlert, Download, FileText, FileUp, Loader2, Trash2, User, X } from "lucide-react";
+import { Building2, Check, CircleAlert, Download, ExternalLink, Eye, FileText, FileUp, Loader2, RotateCw, Trash2, User, X, ZoomIn, ZoomOut } from "lucide-react";
 import { toast } from "sonner";
 import type { Perfil } from "@/generated/prisma/enums";
 import { avaliarDocumentoAction, enviarDocumentoAction, excluirDocumentoAction } from "@/app/actions/documentos";
@@ -17,6 +17,7 @@ import { formatarDataHora } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
@@ -87,6 +88,18 @@ export function PainelDocumentos({
   };
   const [tipo, setTipo] = useState(opcoesDaCategoria(categoriaInicial)[0] ?? tipos[0]);
   const [pendente, startTransition] = useTransition();
+  const [visualizando, setVisualizando] = useState<DocLinha | null>(null);
+  const [zoom, setZoom] = useState(100);
+  const [rotacao, setRotacao] = useState(0);
+
+  function abrirVisualizador(doc: DocLinha) {
+    setZoom(100);
+    setRotacao(0);
+    setVisualizando(doc);
+  }
+
+  const ehImagem = (nome: string) => /\.(jpe?g|png|webp|gif|bmp)$/i.test(nome);
+  const ehPdf = (nome: string) => /\.pdf$/i.test(nome);
 
   function trocarAba(nova: CategoriaDocumento | "TODOS") {
     setAba(nova);
@@ -238,7 +251,13 @@ export function PainelDocumentos({
               <li key={d.id} className="flex flex-wrap items-center gap-3 rounded-md border p-2.5 text-sm">
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
-                    <p className="font-medium">{d.tipo}</p>
+                    <button
+                      type="button"
+                      onClick={() => abrirVisualizador(d)}
+                      className="text-left font-medium hover:text-primary hover:underline"
+                    >
+                      {d.tipo}
+                    </button>
                     <Badge variant="secondary" className="text-[10px]">
                       {cat === "PF" ? "PF" : cat === "PJ" ? "PJ" : "Processo"}
                     </Badge>
@@ -251,8 +270,18 @@ export function PainelDocumentos({
                 <Badge className={STATUS[d.status].cls} variant="outline">
                   {STATUS[d.status].nome}
                 </Badge>
-                <Button asChild variant="ghost" size="icon" aria-label={`Abrir ${d.tipo}`}>
-                  <a href={`/api/documentos/${d.id}?perfil=${perfil}`} target="_blank" rel="noreferrer">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  title="Visualizar documento no sistema"
+                  aria-label={`Visualizar ${d.tipo}`}
+                  onClick={() => abrirVisualizador(d)}
+                >
+                  <Eye className="size-4" />
+                </Button>
+                <Button asChild variant="ghost" size="icon" title="Baixar documento" aria-label={`Baixar ${d.tipo}`}>
+                  <a href={`/api/documentos/${d.id}?perfil=${perfil}&baixar=1`} download={d.nomeArquivo}>
                     <Download />
                   </a>
                 </Button>
@@ -291,6 +320,129 @@ export function PainelDocumentos({
           })}
         </ul>
       )}
+
+      {/* Visualizador próprio de documentos (imagens com zoom/rotação e PDF embutido) */}
+      <Dialog open={!!visualizando} onOpenChange={(o) => !o && setVisualizando(null)}>
+        <DialogContent className="flex max-h-[92vh] flex-col gap-3 sm:max-w-4xl">
+          {visualizando && (
+            <>
+              <DialogHeader>
+                <div className="flex flex-wrap items-center justify-between gap-2 pr-6">
+                  <div>
+                    <DialogTitle className="flex items-center gap-2 text-base">
+                      {visualizando.tipo}
+                      <Badge className={STATUS[visualizando.status].cls} variant="outline">
+                        {STATUS[visualizando.status].nome}
+                      </Badge>
+                    </DialogTitle>
+                    <p className="text-xs text-muted-foreground">
+                      {visualizando.nomeArquivo} · {visualizando.enviadoPor} · {formatarDataHora(visualizando.criadoEm)}
+                    </p>
+                  </div>
+                  {ehImagem(visualizando.nomeArquivo) && (
+                    <div className="flex items-center gap-1">
+                      <Button type="button" size="icon" variant="outline" className="size-8" title="Diminuir zoom" onClick={() => setZoom((z) => Math.max(50, z - 25))}>
+                        <ZoomOut className="size-4" />
+                      </Button>
+                      <span className="w-11 text-center text-xs font-medium tabular-nums">{zoom}%</span>
+                      <Button type="button" size="icon" variant="outline" className="size-8" title="Aumentar zoom" onClick={() => setZoom((z) => Math.min(250, z + 25))}>
+                        <ZoomIn className="size-4" />
+                      </Button>
+                      <Button type="button" size="icon" variant="outline" className="size-8" title="Girar 90°" onClick={() => setRotacao((r) => (r + 90) % 360)}>
+                        <RotateCw className="size-4" />
+                      </Button>
+                    </div>
+                  )}
+                </div>
+              </DialogHeader>
+
+              <div className="flex min-h-[60vh] flex-1 items-center justify-center overflow-auto rounded-lg border bg-muted/40 p-3">
+                {ehImagem(visualizando.nomeArquivo) ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={`/api/documentos/${visualizando.id}?perfil=${perfil}`}
+                    alt={visualizando.tipo}
+                    style={{
+                      transform: `scale(${zoom / 100}) rotate(${rotacao}deg)`,
+                      transformOrigin: "center center",
+                    }}
+                    className="max-h-[65vh] max-w-full rounded object-contain transition-transform"
+                  />
+                ) : ehPdf(visualizando.nomeArquivo) ? (
+                  <iframe
+                    src={`/api/documentos/${visualizando.id}?perfil=${perfil}`}
+                    title={visualizando.nomeArquivo}
+                    className="h-[68vh] w-full rounded bg-white"
+                  />
+                ) : (
+                  <div className="text-center text-sm text-muted-foreground">
+                    <p>Pré-visualização não disponível para este formato de arquivo.</p>
+                    <Button asChild size="sm" className="mt-3">
+                      <a href={`/api/documentos/${visualizando.id}?perfil=${perfil}&baixar=1`} download={visualizando.nomeArquivo}>
+                        <Download className="size-4" /> Baixar arquivo
+                      </a>
+                    </Button>
+                  </div>
+                )}
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-2">
+                <div className="flex flex-wrap gap-2">
+                  <Button asChild size="sm" variant="outline">
+                    <a href={`/api/documentos/${visualizando.id}?perfil=${perfil}&baixar=1`} download={visualizando.nomeArquivo}>
+                      <Download className="size-3.5" /> Baixar
+                    </a>
+                  </Button>
+                  <Button asChild size="sm" variant="ghost">
+                    <a href={`/api/documentos/${visualizando.id}?perfil=${perfil}`} target="_blank" rel="noreferrer">
+                      <ExternalLink className="size-3.5" /> Abrir em nova aba
+                    </a>
+                  </Button>
+                </div>
+                {podeAvaliar && (
+                  <div className="flex flex-wrap gap-2">
+                    {visualizando.status !== "OK" && (
+                      <Button
+                        size="sm"
+                        className="bg-emerald-600 text-white hover:bg-emerald-700"
+                        disabled={pendente}
+                        onClick={() =>
+                          rodar(
+                            () => avaliarDocumentoAction(perfil, visualizando.id, "OK"),
+                            "Documento aprovado.",
+                            () => setVisualizando(null),
+                          )
+                        }
+                      >
+                        <Check className="size-3.5" /> Aprovar documento
+                      </Button>
+                    )}
+                    {visualizando.status !== "RECUSADO" && (
+                      <Button
+                        size="sm"
+                        variant="destructive"
+                        disabled={pendente}
+                        onClick={() => {
+                          const motivo = prompt("Motivo da recusa:");
+                          if (motivo) {
+                            rodar(
+                              () => avaliarDocumentoAction(perfil, visualizando.id, "RECUSADO", motivo),
+                              "Documento recusado.",
+                              () => setVisualizando(null),
+                            );
+                          }
+                        }}
+                      >
+                        <X className="size-3.5" /> Recusar
+                      </Button>
+                    )}
+                  </div>
+                )}
+              </div>
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

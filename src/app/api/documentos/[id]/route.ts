@@ -10,11 +10,22 @@ export async function GET(req: NextRequest, { params }: RouteContext<"/api/docum
   const session = await auth();
   const u = session?.user;
   if (!u?.id) return NextResponse.json({ erro: "Faça login." }, { status: 401 });
-  const perfil = (req.nextUrl.searchParams.get("perfil") as Perfil | null) ?? u.perfilAtivo ?? u.perfis[0];
-  if (!perfil || !u.perfis.includes(perfil)) return NextResponse.json({ erro: "Sem permissão." }, { status: 403 });
+  const ehAdmin = u.perfis.includes("GESTOR");
+  const perfilSolicitado = (req.nextUrl.searchParams.get("perfil") as Perfil | null) ?? u.perfilAtivo ?? u.perfis[0];
+  if (!perfilSolicitado || (!u.perfis.includes(perfilSolicitado) && !ehAdmin)) {
+    return NextResponse.json({ erro: "Sem permissão." }, { status: 403 });
+  }
+  const perfilEfetivo: Perfil = ehAdmin && !u.perfis.includes(perfilSolicitado) ? "GESTOR" : perfilSolicitado;
+  const forcarDownload = req.nextUrl.searchParams.get("baixar") === "1";
   try {
     const d = await documentoParaDownload(
-      { usuarioId: u.id, empresaId: u.empresaId, perfil, imobiliariaId: u.imobiliariaId, correspondenteId: u.correspondenteId },
+      {
+        usuarioId: u.id,
+        empresaId: u.empresaId,
+        perfil: perfilEfetivo,
+        imobiliariaId: u.imobiliariaId,
+        correspondenteId: u.correspondenteId,
+      },
       id,
     );
     if (!d) return NextResponse.json({ erro: "Documento não encontrado." }, { status: 404 });
@@ -22,10 +33,11 @@ export async function GET(req: NextRequest, { params }: RouteContext<"/api/docum
     if ("redirecionar" in arq) return NextResponse.redirect(arq.redirecionar);
     const mime = (d.mimeType ?? "").toLowerCase();
     const seguro = TIPOS_EXIBICAO_SEGURA.has(mime);
+    const disposicao = forcarDownload || !seguro ? "attachment" : "inline";
     return new NextResponse(new Uint8Array(arq.conteudo), {
       headers: {
         "Content-Type": seguro ? mime : "application/octet-stream",
-        "Content-Disposition": `${seguro ? "inline" : "attachment"}; filename*=UTF-8''${encodeURIComponent(d.nomeArquivo)}`,
+        "Content-Disposition": `${disposicao}; filename*=UTF-8''${encodeURIComponent(d.nomeArquivo)}`,
         "Cache-Control": "private, no-store",
         "X-Content-Type-Options": "nosniff",
         // (sem CSP sandbox no PDF: o visualizador do Chrome não abre PDF em documento sandboxed)
