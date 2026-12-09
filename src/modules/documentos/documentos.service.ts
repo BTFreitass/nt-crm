@@ -10,6 +10,7 @@ import {
   DOCUMENTOS_PF,
   DOCUMENTOS_PJ,
   DOCUMENTOS_PROCESSO,
+  TIPO_COMPROVANTE_APROVACAO,
   TODOS_TIPOS_DOCUMENTO,
   inferirCategoriaDocumento,
   type CategoriaDocumento,
@@ -67,6 +68,9 @@ export async function enviarDocumento(
       ? categoriaInformada
       : inferirCategoriaDocumento(tipo);
 
+  const aprovadoAutomatico =
+    tipo.trim() === TIPO_COMPROVANTE_APROVACAO && podeAvaliarDocumentos(ctx, entidade);
+
   const chave = `${ctx.empresaId}/${entidade}/${entidadeId}/${randomUUID()}-${nomeSeguro(arquivo.name)}`;
   const ref = await salvarArquivo(chave, await arquivo.arrayBuffer(), arquivo.type || "application/octet-stream");
   return prisma.$transaction(async (tx) => {
@@ -81,6 +85,7 @@ export async function enviarDocumento(
         url: ref,
         tamanho: arquivo.size,
         mimeType: arquivo.type || null,
+        status: aprovadoAutomatico ? "OK" : "PENDENTE",
         enviadoPorId: ctx.usuarioId,
       },
     });

@@ -22,7 +22,10 @@ export const DOCUMENTOS_PJ = [
   "Certidões negativas (CND Federal / FGTS / Trabalhista)",
 ] as const;
 
+export const TIPO_COMPROVANTE_APROVACAO = "Comprovante de aprovação de crédito";
+
 export const DOCUMENTOS_PROCESSO = [
+  TIPO_COMPROVANTE_APROVACAO,
   "Ficha de reserva assinada",
   "Comprovante do sinal",
   "Contrato de compra e venda",
@@ -65,6 +68,7 @@ export function inferirCategoriaDocumento(tipo: string): CategoriaDocumento {
     return "PJ";
   }
   if (
+    lower.includes("aprova") ||
     lower.includes("reserva") ||
     lower.includes("sinal") ||
     lower.includes("contrato") ||
