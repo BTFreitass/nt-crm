@@ -170,6 +170,21 @@ export async function moverNaTransacao(tx: Tx, ctx: Contexto, entidade: Entidade
     const faltamDocs = documentosFaltando(docs, destino.documentosObrigatorios);
     if (faltamDocs.length) throw new ErroNegocio(mensagemDocumentosFaltando(destino.nome, faltamDocs));
   }
+  if (entidade === "PreCadastro" && destino.finaliza) {
+    const docs = await tx.documento.findMany({
+      where: { empresaId: ctx.empresaId, entidade: "PreCadastro", entidadeId: id },
+      select: { tipo: true, status: true },
+    });
+    if (docs.length === 0) {
+      throw new ErroNegocio(`Para mover para "${destino.nome}", envie e aprove os documentos da pasta primeiro.`);
+    }
+    const naoAprovados = docs.filter((d) => d.status !== "OK");
+    if (naoAprovados.length > 0) {
+      throw new ErroNegocio(
+        `Para mover para "${destino.nome}", todos os documentos da pasta precisam estar marcados como Aprovado (${naoAprovados.length} ainda pendente(s)/recusado(s)).`,
+      );
+    }
+  }
 
   const vencimento = destino.prazoHoras ? new Date(Date.now() + destino.prazoHoras * 3_600_000) : null;
   if (entidade === "Lead") await tx.lead.update({ where: { id }, data: { situacaoId: destino.id, vencimentoEm: vencimento } });

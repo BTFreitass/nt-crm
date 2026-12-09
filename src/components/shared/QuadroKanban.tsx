@@ -29,7 +29,8 @@ import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 
 export type CardKanban = {
   id: string;
@@ -594,22 +595,42 @@ export function QuadroKanban({
       </Dialog>
 
       <Dialog open={!!cancela} onOpenChange={(o) => !o && setCancela(null)}>
-        <DialogContent>
+        <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle>{PERGUNTA_CANCELA[entidade]}</DialogTitle>
           </DialogHeader>
-          <Input value={motivo} onChange={(e) => setMotivo(e.target.value)} placeholder="Informe o motivo…" autoFocus />
+          <div className="grid gap-1.5">
+            <Label htmlFor="kanban-motivo-cancela">Motivo *</Label>
+            <Textarea
+              id="kanban-motivo-cancela"
+              rows={3}
+              value={motivo}
+              onChange={(e) => setMotivo(e.target.value)}
+              placeholder="Descreva o motivo (mín. 3 caracteres)…"
+              autoFocus
+            />
+            {motivo.trim().length > 0 && motivo.trim().length < 3 && (
+              <p className="text-xs text-destructive">Informe pelo menos 3 caracteres.</p>
+            )}
+          </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setCancela(null)}>
               Voltar
             </Button>
             <Button
+              variant="destructive"
               disabled={motivo.trim().length < 3}
               onClick={() => {
                 if (!cancela) return;
                 const { id, de, para } = cancela;
                 setCancela(null);
-                executar(id, de, para, () => cancelarAction(perfil, entidade, id, para, motivo), "Cancelamento registrado.");
+                executar(
+                  id,
+                  de,
+                  para,
+                  () => cancelarAction(perfil, entidade, id, para, motivo),
+                  entidade === "Lead" ? "Lead marcado como perdido." : "Cancelamento registrado.",
+                );
               }}
             >
               Confirmar

@@ -17,9 +17,10 @@ import { formatarDataHora } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 
 export type DocLinha = {
   id: string;
@@ -89,8 +90,15 @@ export function PainelDocumentos({
   const [tipo, setTipo] = useState(opcoesDaCategoria(categoriaInicial)[0] ?? tipos[0]);
   const [pendente, startTransition] = useTransition();
   const [visualizando, setVisualizando] = useState<DocLinha | null>(null);
+  const [recusando, setRecusando] = useState<DocLinha | null>(null);
+  const [motivoRecusa, setMotivoRecusa] = useState("");
   const [zoom, setZoom] = useState(100);
   const [rotacao, setRotacao] = useState(0);
+
+  function abrirRecusa(doc: DocLinha) {
+    setMotivoRecusa(doc.motivoRecusa ?? "");
+    setRecusando(doc);
+  }
 
   function abrirVisualizador(doc: DocLinha) {
     setZoom(100);
@@ -314,10 +322,7 @@ export function PainelDocumentos({
                     title="Recusar documento"
                     aria-label={`Recusar ${d.tipo}`}
                     disabled={pendente}
-                    onClick={() => {
-                      const motivo = prompt("Motivo da recusa:");
-                      if (motivo) rodar(() => avaliarDocumentoAction(perfil, d.id, "RECUSADO", motivo), "Documento recusado.");
-                    }}
+                    onClick={() => abrirRecusa(d)}
                   >
                     <X className="text-destructive" />
                   </Button>
@@ -456,16 +461,7 @@ export function PainelDocumentos({
                         size="sm"
                         variant="destructive"
                         disabled={pendente}
-                        onClick={() => {
-                          const motivo = prompt("Motivo da recusa:");
-                          if (motivo) {
-                            rodar(
-                              () => avaliarDocumentoAction(perfil, visualizando.id, "RECUSADO", motivo),
-                              "Documento recusado.",
-                              () => setVisualizando(null),
-                            );
-                          }
-                        }}
+                        onClick={() => abrirRecusa(visualizando)}
                       >
                         <X className="size-3.5" /> Recusar
                       </Button>
@@ -475,6 +471,56 @@ export function PainelDocumentos({
               </div>
             </>
           )}
+        </DialogContent>
+      </Dialog>
+      {/* Modal de motivo da recusa de documento */}
+      <Dialog open={!!recusando} onOpenChange={(o) => !o && setRecusando(null)}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Recusar documento</DialogTitle>
+            <DialogDescription>
+              {recusando ? `${recusando.tipo} (${recusando.nomeArquivo})` : ""} — informe o motivo da recusa para o corretor e o cliente corrigirem.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="grid gap-1.5">
+            <Label htmlFor="doc-motivo-recusa">Motivo da recusa *</Label>
+            <Textarea
+              id="doc-motivo-recusa"
+              autoFocus
+              rows={3}
+              value={motivoRecusa}
+              onChange={(e) => setMotivoRecusa(e.target.value)}
+              placeholder="Ex.: Foto ilegível, documento cortado, comprovante fora da validade…"
+            />
+            {motivoRecusa.trim().length > 0 && motivoRecusa.trim().length < 3 && (
+              <p className="text-xs text-destructive">Informe pelo menos 3 caracteres.</p>
+            )}
+          </div>
+          <DialogFooter>
+            <Button type="button" variant="ghost" onClick={() => setRecusando(null)}>
+              Cancelar
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              disabled={pendente || motivoRecusa.trim().length < 3}
+              onClick={() => {
+                if (!recusando) return;
+                const docId = recusando.id;
+                const motivo = motivoRecusa.trim();
+                rodar(
+                  () => avaliarDocumentoAction(perfil, docId, "RECUSADO", motivo),
+                  "Documento recusado.",
+                  () => {
+                    setRecusando(null);
+                    setVisualizando(null);
+                  },
+                );
+              }}
+            >
+              {pendente && <Loader2 className="size-4 animate-spin" />} Confirmar recusa
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
     </div>
