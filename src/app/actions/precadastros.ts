@@ -5,7 +5,7 @@ import type { Perfil } from "@/generated/prisma/enums";
 import { exigirContexto } from "@/lib/auth";
 import { executar, type Resultado } from "@/lib/result";
 import { PAINEIS } from "@/lib/paineis";
-import { atualizarClientePreCadastro, atualizarPreCadastro, criarPreCadastro, registrarParecer } from "@/modules/precadastros/precadastros.service";
+import { atualizarClientePreCadastro, atualizarPreCadastro, criarPreCadastro, excluirPreCadastro, registrarParecer } from "@/modules/precadastros/precadastros.service";
 
 async function comPerfil<T>(perfil: Perfil, fn: (ctx: Awaited<ReturnType<typeof exigirContexto>>) => Promise<T>): Promise<Resultado<T>> {
   return executar(async () => {
@@ -26,4 +26,7 @@ export async function parecerAction(perfil: Perfil, id: string, dados: unknown) 
 }
 export async function atualizarClientePreCadastroAction(perfil: Perfil, id: string, dados: unknown) {
   return comPerfil(perfil, (ctx) => atualizarClientePreCadastro(ctx, id, dados));
+}
+export async function excluirPreCadastroAction(perfil: Perfil, id: string) {
+  return comPerfil(perfil, (ctx) => excluirPreCadastro(ctx, id));
 }

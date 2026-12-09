@@ -243,3 +243,27 @@ export async function preCadastrosAprovadosDaPessoa(ctx: Contexto, pessoaId: str
     orderBy: { criadoEm: "desc" },
   });
 }
+
+/** Exclui definitivamente um pré-cadastro / pasta (somente Gestor ou Super-Admin). */
+export async function excluirPreCadastro(ctx: Contexto, id: string) {
+  if (ctx.perfil !== "GESTOR" && !ctx.superAdmin) {
+    throw new ErroNegocio("Somente Gestor ou Super-Admin podem excluir pastas de pré-cadastro.");
+  }
+  return prisma.$transaction(async (tx) => {
+    const pc = await tx.preCadastro.findFirst({
+      where: { id, empresaId: ctx.empresaId },
+      include: {
+        pessoa: { select: { nome: true } },
+        reservas: { select: { id: true }, take: 1 },
+      },
+    });
+    if (!pc) throw new ErroNegocio("Pré-cadastro não encontrado.");
+    if (pc.reservas.length > 0) {
+      throw new ErroNegocio("Este pré-cadastro possui reserva vinculada e não pode ser excluído.");
+    }
+    await tx.documento.deleteMany({ where: { empresaId: ctx.empresaId, entidade: "PreCadastro", entidadeId: id } });
+    await tx.mensagem.deleteMany({ where: { empresaId: ctx.empresaId, entidade: "PreCadastro", entidadeId: id } });
+    await tx.preCadastro.delete({ where: { id } });
+    await registrarHistorico(tx, ctx, "PreCadastro", id, "excluido", pc.pessoa.nome, null);
+  });
+}

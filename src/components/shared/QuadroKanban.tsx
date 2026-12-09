@@ -40,6 +40,7 @@ import { toast } from "sonner";
 import type { Perfil } from "@/generated/prisma/enums";
 import { cancelarAction, criarColunaKanbanAction, excluirColunaKanbanAction, moverAction, renomearColunaKanbanAction, reordenarColunasKanbanAction } from "@/app/actions/workflow";
 import { excluirLeadAction } from "@/app/actions/leads";
+import { excluirPreCadastroAction } from "@/app/actions/precadastros";
 import { listarMensagensAction, type MensagemChat } from "@/app/actions/mensagens";
 import type { EntidadeWorkflow } from "@/modules/workflow/workflow.service";
 import { Chat } from "@/components/shared/Chat";
@@ -197,7 +198,7 @@ function Cartao({
             ))}
             {onExcluirCard && (
               <DropdownMenuItem className="mt-1 border-t pt-2 text-destructive focus:text-destructive" onSelect={onExcluirCard}>
-                <Trash2 className="size-3.5" /> Excluir lead
+                <Trash2 className="size-3.5" /> Excluir
               </DropdownMenuItem>
             )}
           </DropdownMenuContent>
@@ -419,6 +420,7 @@ export function QuadroKanban({
     podeExcluir || (perfil === "CORRESPONDENTE" && (entidade === "PreCadastro" || entidade === "Repasse"));
   const [personalizando, setPersonalizando] = useState(false);
   const [modalColuna, setModalColuna] = useState<{ modo: "criar" } | { modo: "editar"; id: string } | null>(null);
+  const [excluindoCard, setExcluindoCard] = useState<{ card: CardKanban; colunaId: string } | null>(null);
   const [nomeColuna, setNomeColuna] = useState("");
   const [corColuna, setCorColuna] = useState("#3b82f6");
   const [salvandoColuna, startSalvarColuna] = useTransition();
@@ -474,10 +476,14 @@ export function QuadroKanban({
     });
   }
 
-  function excluirCardLead(card: CardKanban, colunaId: string) {
-    if (!confirm(`Excluir definitivamente o lead "${card.titulo}"?`)) return;
+  function confirmarExclusaoCard() {
+    if (!excluindoCard) return;
+    const { card, colunaId } = excluindoCard;
     startSalvarColuna(async () => {
-      const r = await excluirLeadAction(perfil, card.id);
+      const r =
+        entidade === "PreCadastro"
+          ? await excluirPreCadastroAction(perfil, card.id)
+          : await excluirLeadAction(perfil, card.id);
       if (!r.ok) return void toast.error(r.erro);
       setColunas((prev) =>
         prev.map((col) =>
@@ -486,7 +492,8 @@ export function QuadroKanban({
             : col,
         ),
       );
-      toast.success(`Lead "${card.titulo}" excluído.`);
+      setExcluindoCard(null);
+      toast.success(entidade === "PreCadastro" ? `Pasta "${card.titulo}" excluída.` : `Lead "${card.titulo}" excluído.`);
       router.refresh();
     });
   }
@@ -890,7 +897,11 @@ export function QuadroKanban({
                             colunas={colunas}
                             onMover={(para) => mover(card.id, para)}
                             onAbrirChat={usuarioId && resolverAlvoChat(card) ? () => abrirChatRapido(card) : undefined}
-                            onExcluirCard={entidade === "Lead" && podeExcluir ? () => excluirCardLead(card, c.id) : undefined}
+                            onExcluirCard={
+                              (entidade === "Lead" || entidade === "PreCadastro") && podeExcluir
+                                ? () => setExcluindoCard({ card, colunaId: c.id })
+                                : undefined
+                            }
                           />
                         ))}
                       </div>
@@ -905,7 +916,11 @@ export function QuadroKanban({
                       colunas={colunas}
                       onMover={(para) => mover(card.id, para)}
                       onAbrirChat={usuarioId && resolverAlvoChat(card) ? () => abrirChatRapido(card) : undefined}
-                      onExcluirCard={entidade === "Lead" && podeExcluir ? () => excluirCardLead(card, c.id) : undefined}
+                      onExcluirCard={
+                        (entidade === "Lead" || entidade === "PreCadastro") && podeExcluir
+                          ? () => setExcluindoCard({ card, colunaId: c.id })
+                          : undefined
+                      }
                     />
                   ))
                 )}
@@ -953,6 +968,34 @@ export function QuadroKanban({
               />
             )
           )}
+        </DialogContent>
+      </Dialog>
+
+      {/* Modal de confirmação para excluir Lead ou Pasta diretamente do Kanban */}
+      <Dialog open={!!excluindoCard} onOpenChange={(o) => !o && setExcluindoCard(null)}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>{entidade === "PreCadastro" ? "Excluir pasta de pré-cadastro?" : "Excluir lead definitivamente?"}</DialogTitle>
+          </DialogHeader>
+          <p className="text-sm text-muted-foreground">
+            {entidade === "PreCadastro" ? (
+              <>
+                Esta ação apagará a pasta de <strong className="text-foreground">{excluindoCard?.card.titulo}</strong>, seus documentos e mensagens vinculadas. Não pode ser desfeita.
+              </>
+            ) : (
+              <>
+                Esta ação apagará o lead <strong className="text-foreground">{excluindoCard?.card.titulo}</strong>, suas tarefas, interações e pré-cadastros sem reserva. Não pode ser desfeita.
+              </>
+            )}
+          </p>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => setExcluindoCard(null)}>
+              Cancelar
+            </Button>
+            <Button type="button" variant="destructive" disabled={salvandoColuna} onClick={confirmarExclusaoCard}>
+              {salvandoColuna && <Loader2 className="size-4 animate-spin" />} Confirmar exclusão
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
 
