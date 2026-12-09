@@ -32,7 +32,7 @@ export const PADRAO_PRECADASTRO: Padrao[] = [
   { nome: "Aguardando correspondente", cor: "#8b5cf6", prazoHoras: 24, campos: ["correspondenteId"], documentos: ["Documento de identidade", "Comprovante de renda"] },
   { nome: "Em análise do correspondente", cor: "#3b82f6", prazoHoras: 72, perfis: ["CORRESPONDENTE", "GESTOR"] },
   { nome: "Condicionado", cor: "#eab308", campos: ["parecer"], perfis: ["CORRESPONDENTE", "GESTOR"] },
-  { nome: "Aprovado", cor: "#16a34a", finaliza: true, campos: ["parecer", "valorFinanciamento"], perfis: ["CORRESPONDENTE", "GESTOR"] },
+  { nome: "Aprovado", cor: "#16a34a", finaliza: true, perfis: ["CORRESPONDENTE", "GESTOR"] },
   { nome: "Reprovado", cor: "#dc2626", cancela: true, campos: ["parecer"], perfis: ["CORRESPONDENTE", "GESTOR"] },
 ];
 
