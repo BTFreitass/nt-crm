@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import type { Perfil } from "@/generated/prisma/enums";
 import { exigirContexto } from "@/lib/auth";
 import { agoraMs, diaSP } from "@/lib/datas";
+import { formatarNumeroInput } from "@/lib/format";
 import { PAINEIS } from "@/lib/paineis";
 import { prisma } from "@/lib/prisma";
 import { fichaLead } from "@/modules/leads/leads.service";
@@ -49,7 +50,7 @@ export async function FichaLead({ perfil, id, aba }: { perfil: Perfil; id: strin
         perfil={perfil}
         agora={agora}
         base={base}
-        renda={p.rendaFamiliar ? String(Number(p.rendaFamiliar)).replace(".", ",") : ""}
+        renda={formatarNumeroInput(p.rendaFamiliar)}
         preCadastroId={pastaExistente?.id ?? null}
         lead={{
           id: lead.id,
@@ -116,7 +117,7 @@ export async function FichaLead({ perfil, id, aba }: { perfil: Perfil; id: strin
           nomeMae: p.nomeMae ?? "",
           nomeConjuge: p.nomeConjuge ?? "",
           cpfConjuge: p.cpfConjuge ?? "",
-          rendaFamiliar: p.rendaFamiliar ? String(p.rendaFamiliar) : "",
+          rendaFamiliar: formatarNumeroInput(p.rendaFamiliar),
           estadoCivil: p.estadoCivil ?? "",
           regimeTrabalho: p.regimeTrabalho ?? "",
           profissao: p.profissao ?? "",

@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { Perfil } from "@/generated/prisma/enums";
 import { exigirContexto } from "@/lib/auth";
-import { formatarCnpj, formatarCpf, formatarData, formatarDataHora, formatarMoeda, formatarTelefone } from "@/lib/format";
+import { formatarCnpj, formatarCpf, formatarData, formatarDataHora, formatarMoeda, formatarNumeroInput, formatarTelefone } from "@/lib/format";
 import { PAINEIS } from "@/lib/paineis";
 import { fichaPreCadastro } from "@/modules/precadastros/precadastros.service";
 import { TIPOS_DOCUMENTO } from "@/modules/documentos/documentos.service";
@@ -18,6 +18,7 @@ import { BotaoLinkDocumentos } from "./BotaoLinkDocumentos";
 import { FormDadosClientePreCadastro } from "./FormDadosClientePreCadastro";
 
 const n = (v: unknown) => (v === null || v === undefined ? "" : String(Number(v)).replace(".", ","));
+const moeda = (v: unknown) => formatarNumeroInput(v as number | string | null | undefined);
 
 export async function FichaPreCadastro({ perfil, id }: { perfil: Perfil; id: string }) {
   const ctx = await exigirContexto(perfil);
@@ -132,16 +133,16 @@ export async function FichaPreCadastro({ perfil, id }: { perfil: Perfil; id: str
             podeParecer={f.podeParecer}
             dados={{
               correspondenteId: pc.correspondenteId ?? "",
-              rendaComprovada: n(pc.rendaComprovada),
-              fgts: n(pc.fgts),
-              entradaDisponivel: n(pc.entradaDisponivel),
+              rendaComprovada: moeda(pc.rendaComprovada),
+              fgts: moeda(pc.fgts),
+              entradaDisponivel: moeda(pc.entradaDisponivel),
               banco: pc.banco ?? "",
               observacoes: pc.observacoes ?? "",
             }}
             parecer={{
-              valorAvaliacao: n(pc.valorAvaliacao),
-              valorFinanciamento: n(pc.valorFinanciamento),
-              subsidio: n(pc.subsidio),
+              valorAvaliacao: moeda(pc.valorAvaliacao),
+              valorFinanciamento: moeda(pc.valorFinanciamento),
+              subsidio: moeda(pc.subsidio),
               prazoMeses: pc.prazoMeses ? String(pc.prazoMeses) : "",
               taxaJuros: n(pc.taxaJuros),
               parecer: pc.parecer ?? "",
@@ -167,7 +168,7 @@ export async function FichaPreCadastro({ perfil, id }: { perfil: Perfil; id: str
               nomeMae: pc.pessoa.nomeMae ?? "",
               nomeConjuge: pc.pessoa.nomeConjuge ?? "",
               cpfConjuge: pc.pessoa.cpfConjuge ?? "",
-              rendaFamiliar: pc.pessoa.rendaFamiliar ? String(pc.pessoa.rendaFamiliar) : "",
+              rendaFamiliar: moeda(pc.pessoa.rendaFamiliar),
               estadoCivil: pc.pessoa.estadoCivil ?? "",
               regimeTrabalho: pc.pessoa.regimeTrabalho ?? "",
               profissao: pc.pessoa.profissao ?? "",

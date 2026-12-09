@@ -3,11 +3,27 @@
 export const FUSO = "America/Sao_Paulo";
 
 const brl = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
+const numBr = new Intl.NumberFormat("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 export function formatarMoeda(valor: number | string | { toString(): string } | null | undefined) {
   if (valor === null || valor === undefined || valor === "") return "—";
   const n = typeof valor === "number" ? valor : Number(valor.toString());
   return Number.isFinite(n) ? brl.format(n) : "—";
+}
+
+/** Formata valor numérico do banco para exibição editável no input (ex.: 13649.23 → "13.649,23"). */
+export function formatarNumeroInput(valor: number | string | { toString(): string } | null | undefined): string {
+  if (valor === null || valor === undefined || valor === "") return "";
+  const n = typeof valor === "number" ? valor : Number(valor.toString());
+  return Number.isFinite(n) ? numBr.format(n) : "";
+}
+
+/** Máscara monetária ao digitar: mantém centavos separados por vírgula e milhares por ponto (ex.: "1364923" → "13.649,23"). */
+export function mascaraMoeda(valor: string): string {
+  const digitos = valor.replace(/\D/g, "");
+  if (!digitos) return "";
+  const numero = Number(digitos) / 100;
+  return Number.isFinite(numero) ? numBr.format(numero) : "";
 }
 
 export function formatarData(d: Date | string | null | undefined) {

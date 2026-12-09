@@ -18,7 +18,7 @@ import {
   ORIGENS,
   REGIMES_TRABALHO,
 } from "@/modules/leads/leads.schema";
-import { apenasDigitos } from "@/lib/format";
+import { apenasDigitos, mascaraMoeda } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -267,7 +267,18 @@ export function FormLead({
           )}
           {campo("empresaTrabalho", semEmpregador ? "Empresa onde trabalha (opcional)" : "Empresa onde trabalha *", { placeholder: "Nome da empresa ou empregador" })}
           {campo("dataAdmissao", "Data de admissão / início *", { type: "date" })}
-          {campo("rendaFamiliar", "Renda familiar (R$) *", { inputMode: "decimal", placeholder: "5.000,00" })}
+          <div className="grid gap-1.5">
+            <Label htmlFor="f-rendaFamiliar">Renda familiar (R$) *</Label>
+            <Input
+              id="f-rendaFamiliar"
+              inputMode="numeric"
+              placeholder="5.000,00"
+              {...register("rendaFamiliar", {
+                onChange: (ev) => setValue("rendaFamiliar", mascaraMoeda(ev.target.value), { shouldValidate: true }),
+              })}
+            />
+            {e.rendaFamiliar?.message && <p className="text-xs text-destructive">{e.rendaFamiliar?.message}</p>}
+          </div>
 
           <div className="grid gap-1.5">
             <Label htmlFor="f-cep">CEP *</Label>

@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import type { Perfil } from "@/generated/prisma/enums";
 import { criarPreCadastroAction } from "@/app/actions/precadastros";
 import { BANCOS } from "@/modules/precadastros/precadastros.schema";
+import { mascaraMoeda } from "@/lib/format";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -140,27 +141,30 @@ export function BotaoSubirPasta({
                 <Label htmlFor="sp-renda">Renda (R$)</Label>
                 <Input
                   id="sp-renda"
-                  inputMode="decimal"
+                  inputMode="numeric"
+                  placeholder="0,00"
                   value={f.rendaComprovada}
-                  onChange={(e) => setF({ ...f, rendaComprovada: e.target.value })}
+                  onChange={(e) => setF({ ...f, rendaComprovada: mascaraMoeda(e.target.value) })}
                 />
               </div>
               <div className="grid gap-1.5">
                 <Label htmlFor="sp-fgts">FGTS (R$)</Label>
                 <Input
                   id="sp-fgts"
-                  inputMode="decimal"
+                  inputMode="numeric"
+                  placeholder="0,00"
                   value={f.fgts}
-                  onChange={(e) => setF({ ...f, fgts: e.target.value })}
+                  onChange={(e) => setF({ ...f, fgts: mascaraMoeda(e.target.value) })}
                 />
               </div>
               <div className="grid gap-1.5">
                 <Label htmlFor="sp-ent">Entrada (R$)</Label>
                 <Input
                   id="sp-ent"
-                  inputMode="decimal"
+                  inputMode="numeric"
+                  placeholder="0,00"
                   value={f.entradaDisponivel}
-                  onChange={(e) => setF({ ...f, entradaDisponivel: e.target.value })}
+                  onChange={(e) => setF({ ...f, entradaDisponivel: mascaraMoeda(e.target.value) })}
                 />
               </div>
             </div>

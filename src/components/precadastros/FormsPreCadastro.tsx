@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import type { Perfil } from "@/generated/prisma/enums";
 import { atualizarPreCadastroAction, parecerAction } from "@/app/actions/precadastros";
 import { BANCOS } from "@/modules/precadastros/precadastros.schema";
+import { mascaraMoeda } from "@/lib/format";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -42,10 +43,22 @@ export function FormsPreCadastro({
       toast.success(msg);
       router.refresh();
     });
-  const campo = <T extends Record<string, string>>(obj: T, set: (v: T) => void, k: keyof T & string, rotulo: string, props: React.ComponentProps<typeof Input> = {}) => (
+  const campo = <T extends Record<string, string>>(
+    obj: T,
+    set: (v: T) => void,
+    k: keyof T & string,
+    rotulo: string,
+    props: React.ComponentProps<typeof Input> = {},
+    ehMoeda = false,
+  ) => (
     <div className="grid gap-1.5">
       <Label htmlFor={`pc-${k}`}>{rotulo}</Label>
-      <Input id={`pc-${k}`} value={obj[k]} onChange={(e) => set({ ...obj, [k]: e.target.value })} {...props} />
+      <Input
+        id={`pc-${k}`}
+        value={obj[k]}
+        onChange={(e) => set({ ...obj, [k]: ehMoeda ? mascaraMoeda(e.target.value) : e.target.value })}
+        {...props}
+      />
     </div>
   );
 
@@ -57,9 +70,9 @@ export function FormsPreCadastro({
         </CardHeader>
         <CardContent className="grid gap-3">
           <div className="grid gap-3 sm:grid-cols-3">
-            {campo(d, setD, "rendaComprovada", "Renda comprovada (R$)", { inputMode: "decimal" })}
-            {campo(d, setD, "fgts", "FGTS (R$)", { inputMode: "decimal" })}
-            {campo(d, setD, "entradaDisponivel", "Entrada disponível (R$)", { inputMode: "decimal" })}
+            {campo(d, setD, "rendaComprovada", "Renda comprovada (R$)", { inputMode: "numeric", placeholder: "0,00" }, true)}
+            {campo(d, setD, "fgts", "FGTS (R$)", { inputMode: "numeric", placeholder: "0,00" }, true)}
+            {campo(d, setD, "entradaDisponivel", "Entrada disponível (R$)", { inputMode: "numeric", placeholder: "0,00" }, true)}
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="grid gap-1.5">
@@ -100,9 +113,9 @@ export function FormsPreCadastro({
         <CardContent className="grid gap-3">
           <fieldset disabled={!podeParecer} className="grid gap-3">
             <div className="grid gap-3 sm:grid-cols-3">
-              {campo(p, setP, "valorAvaliacao", "Avaliação do imóvel (R$)", { inputMode: "decimal" })}
-              {campo(p, setP, "valorFinanciamento", "Financiamento (R$)", { inputMode: "decimal" })}
-              {campo(p, setP, "subsidio", "Subsídio (R$)", { inputMode: "decimal" })}
+              {campo(p, setP, "valorAvaliacao", "Avaliação do imóvel (R$)", { inputMode: "numeric", placeholder: "0,00" }, true)}
+              {campo(p, setP, "valorFinanciamento", "Financiamento (R$)", { inputMode: "numeric", placeholder: "0,00" }, true)}
+              {campo(p, setP, "subsidio", "Subsídio (R$)", { inputMode: "numeric", placeholder: "0,00" }, true)}
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
               {campo(p, setP, "prazoMeses", "Prazo (meses)", { inputMode: "numeric" })}

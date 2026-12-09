@@ -10,7 +10,7 @@ import { toast } from "sonner";
 import type { Perfil } from "@/generated/prisma/enums";
 import { atualizarClientePreCadastroAction } from "@/app/actions/precadastros";
 import { dadosPessoaSchema, ehAutonomoTexto, ESTADOS_CIVIS, REGIMES_TRABALHO } from "@/modules/leads/leads.schema";
-import { apenasDigitos } from "@/lib/format";
+import { apenasDigitos, mascaraMoeda } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -149,7 +149,20 @@ export function FormDadosClientePreCadastro({
               {campo("nacionalidade", "Nacionalidade", { placeholder: "Brasileira" })}
               {campo("naturalidade", "Naturalidade (Cidade/UF)")}
               {campo("nomeMae", "Nome da mãe")}
-              {campo("rendaFamiliar", "Renda familiar (R$)", { inputMode: "decimal", placeholder: "5.000,00" })}
+              <div className="grid gap-1">
+                <Label htmlFor="pc-cli-rendaFamiliar" className="text-xs">
+                  Renda familiar (R$)
+                </Label>
+                <Input
+                  id="pc-cli-rendaFamiliar"
+                  inputMode="numeric"
+                  placeholder="5.000,00"
+                  {...register("rendaFamiliar", {
+                    onChange: (ev) => setValue("rendaFamiliar", mascaraMoeda(ev.target.value), { shouldValidate: true }),
+                  })}
+                />
+                {e.rendaFamiliar?.message && <p className="text-xs text-destructive">{e.rendaFamiliar?.message}</p>}
+              </div>
 
               {campo("nomeConjuge", "Nome do cônjuge")}
               {campo("cpfConjuge", "CPF do cônjuge", { inputMode: "numeric", placeholder: "000.000.000-00" })}
