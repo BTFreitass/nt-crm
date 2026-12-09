@@ -10,6 +10,37 @@ const dataOpcional = z.preprocess((v) => (v === "" || v === null ? null : v), z.
 
 export const ORIGENS = ["Site", "Facebook Ads", "Instagram", "Google", "Portal ZAP", "Indicação", "Plantão", "WhatsApp", "Telefone", "Cadastro manual", "Outro"];
 export const ESTADOS_CIVIS = ["Solteiro(a)", "Casado(a)", "União estável", "Divorciado(a)", "Viúvo(a)"];
+export const REGIMES_TRABALHO = [
+  "CLT",
+  "Autônomo",
+  "Empresário / Sócio",
+  "Servidor Público",
+  "Profissional Liberal",
+  "Aposentado / Pensionista",
+  "Outro",
+];
+
+export function ehAutonomoTexto(regime?: string | null, profissao?: string | null) {
+  const norm = (s?: string | null) =>
+    (s ?? "")
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .toLowerCase();
+  return norm(regime).includes("autonomo") || norm(profissao).includes("autonomo");
+}
+
+function validarAutonomo(
+  d: { regimeTrabalho?: string | null; profissao?: string | null; ocupacao?: string | null },
+  ctx: z.RefinementCtx,
+) {
+  if (ehAutonomoTexto(d.regimeTrabalho, d.profissao) && !d.ocupacao?.trim()) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["ocupacao"],
+      message: "Para autônomo, informe a ocupação / atividade exercida.",
+    });
+  }
+}
 
 export const pessoaCampos = {
   tipoPessoa: z.enum(["PF", "PJ"]).default("PF"),
@@ -28,16 +59,32 @@ export const pessoaCampos = {
     (v) => (typeof v === "string" ? apenasDigitos(v) || null : v),
     z.string().refine(validarCnpj, "CNPJ inválido.").nullable().optional(),
   ),
+  rg: textoOpcional,
+  orgaoEmissor: textoOpcional,
+  nacionalidade: textoOpcional,
+  naturalidade: textoOpcional,
+  nomeMae: textoOpcional,
+  nomeConjuge: textoOpcional,
+  cpfConjuge: z.preprocess(
+    (v) => (typeof v === "string" ? apenasDigitos(v) || null : v),
+    z.string().refine(validarCpf, "CPF do cônjuge inválido.").nullable().optional(),
+  ),
   rendaFamiliar: numeroOpcional,
   estadoCivil: textoOpcional,
+  regimeTrabalho: textoOpcional,
   profissao: textoOpcional,
+  ocupacao: textoOpcional,
+  empresaTrabalho: textoOpcional,
+  dataAdmissao: dataOpcional,
   nascimento: dataOpcional,
   cep: z.preprocess((v) => (typeof v === "string" ? apenasDigitos(v) || null : v), z.string().length(8, "CEP com 8 dígitos.").nullable().optional()),
   endereco: textoOpcional,
   numero: textoOpcional,
+  complemento: textoOpcional,
   bairro: textoOpcional,
   cidade: textoOpcional,
   uf: z.preprocess((v) => (typeof v === "string" ? v.trim().toUpperCase() || null : v), z.string().length(2).nullable().optional()),
+  observacoes: textoOpcional,
 };
 
 const tags = z.preprocess(
@@ -45,7 +92,7 @@ const tags = z.preprocess(
   z.array(z.string().max(30)).max(15).default([]),
 );
 
-export const novoLeadSchema = z.object({
+const novoLeadBase = z.object({
   ...pessoaCampos,
   empreendimentoId: z.string().min(1, "Escolha o empreendimento."),
   origem: z.string().trim().min(2).default("Cadastro manual"),
@@ -55,17 +102,23 @@ export const novoLeadSchema = z.object({
   corretorId: textoOpcional,
 });
 
-/** Lead criado no painel Consórcio: empreendimento opcional. */
-export const novoLeadSemEmpreendimentoSchema = novoLeadSchema.extend({ empreendimentoId: textoOpcional });
+export const novoLeadSchema = novoLeadBase.superRefine(validarAutonomo);
 
-export const dadosLeadSchema = z.object({
-  ...pessoaCampos,
-  empreendimentoId: textoOpcional,
-  origem: z.string().trim().min(2),
-  midia: textoOpcional,
-  pdv: textoOpcional,
-  tags,
-});
+/** Lead criado no painel Consórcio: empreendimento opcional. */
+export const novoLeadSemEmpreendimentoSchema = novoLeadBase.extend({ empreendimentoId: textoOpcional }).superRefine(validarAutonomo);
+
+export const dadosLeadSchema = z
+  .object({
+    ...pessoaCampos,
+    empreendimentoId: textoOpcional,
+    origem: z.string().trim().min(2),
+    midia: textoOpcional,
+    pdv: textoOpcional,
+    tags,
+  })
+  .superRefine(validarAutonomo);
+
+export const dadosPessoaSchema = z.object({ ...pessoaCampos }).superRefine(validarAutonomo);
 
 export const interacaoSchema = z.object({
   tipo: z.enum(["ANOTACAO", "WHATSAPP", "LIGACAO", "EMAIL", "VISITA", "SMS"]),

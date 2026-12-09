@@ -11,6 +11,7 @@ import { sincronizarLead } from "@/modules/reservas/reservas.efeitos";
 import { checklistDocumentos, listarDocumentos, podeAvaliarDocumentos } from "@/modules/documentos/documentos.service";
 import { opcoesEmpreendimentos } from "@/modules/empreendimentos/empreendimentos.service";
 import { dadosPreCadastroSchema, filtroPreCadastrosSchema, novoPreCadastroSchema, parecerSchema } from "./precadastros.schema";
+import { dadosPessoaSchema } from "@/modules/leads/leads.schema";
 
 export const POR_PAGINA = 25;
 export const podeDarParecer = (ctx: Contexto) => ctx.perfil === "GESTOR" || ctx.perfil === "CORRESPONDENTE";
@@ -172,6 +173,61 @@ export async function fichaPreCadastro(ctx: Contexto, id: string) {
     opcoesCorrespondentes(ctx, pc.empreendimentoId),
   ]);
   return { pc, situacoes, documentos, checklist, historico, correspondentes, podeAvaliar: podeAvaliarDocumentos(ctx, "PreCadastro"), podeParecer: podeDarParecer(ctx) };
+}
+
+export async function atualizarClientePreCadastro(ctx: Contexto, id: string, dados: unknown) {
+  const d = dadosPessoaSchema.parse(dados);
+  const pc = await prisma.preCadastro.findFirst({
+    where: { AND: [escopoPreCadastro(ctx), { id }] },
+    include: { pessoa: true },
+  });
+  if (!pc) throw new ErroNegocio("Pré-cadastro não encontrado ou sem permissão.");
+
+  const novaPessoa = {
+    tipoPessoa: d.tipoPessoa ?? "PF",
+    nome: d.nome,
+    razaoSocial: d.razaoSocial ?? null,
+    email: d.email ?? null,
+    telefone: d.telefone,
+    cpf: d.cpf ?? null,
+    cnpj: d.cnpj ?? null,
+    rg: d.rg ?? null,
+    orgaoEmissor: d.orgaoEmissor ?? null,
+    nacionalidade: d.nacionalidade ?? null,
+    naturalidade: d.naturalidade ?? null,
+    nomeMae: d.nomeMae ?? null,
+    nomeConjuge: d.nomeConjuge ?? null,
+    cpfConjuge: d.cpfConjuge ?? null,
+    rendaFamiliar: d.rendaFamiliar ?? null,
+    estadoCivil: d.estadoCivil ?? null,
+    regimeTrabalho: d.regimeTrabalho ?? null,
+    profissao: d.profissao ?? null,
+    ocupacao: d.ocupacao ?? null,
+    empresaTrabalho: d.empresaTrabalho ?? null,
+    dataAdmissao: d.dataAdmissao ?? null,
+    nascimento: d.nascimento ?? null,
+    cep: d.cep ?? null,
+    endereco: d.endereco ?? null,
+    numero: d.numero ?? null,
+    complemento: d.complemento ?? null,
+    bairro: d.bairro ?? null,
+    cidade: d.cidade ?? null,
+    uf: d.uf ?? null,
+    observacoes: d.observacoes ?? null,
+  };
+
+  await prisma.$transaction(async (tx) => {
+    if (novaPessoa.cpf && novaPessoa.cpf !== pc.pessoa.cpf) {
+      const emUso = await tx.pessoa.findFirst({ where: { empresaId: ctx.empresaId, cpf: novaPessoa.cpf, NOT: { id: pc.pessoaId } } });
+      if (emUso) throw new ErroNegocio("Este CPF já pertence a outra pessoa cadastrada.");
+    }
+    if (novaPessoa.cnpj && novaPessoa.cnpj !== pc.pessoa.cnpj) {
+      const emUso = await tx.pessoa.findFirst({ where: { empresaId: ctx.empresaId, cnpj: novaPessoa.cnpj, NOT: { id: pc.pessoaId } } });
+      if (emUso) throw new ErroNegocio("Este CNPJ já pertence a outra empresa cadastrada.");
+    }
+    await registrarDiferencas(tx, ctx, "PreCadastro", id, pc.pessoa, novaPessoa);
+    await tx.pessoa.update({ where: { id: pc.pessoaId }, data: novaPessoa });
+  });
 }
 
 /** Pré-cadastros aprovados do cliente (para vincular à reserva). */

@@ -2,20 +2,29 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { useForm } from "react-hook-form";
+import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import type { z } from "zod";
 import { ChevronDown, Loader2, TriangleAlert } from "lucide-react";
 import { toast } from "sonner";
 import type { Perfil } from "@/generated/prisma/enums";
 import { atualizarLeadAction, criarLeadAction, verificarDuplicidadeAction } from "@/app/actions/leads";
-import { dadosLeadSchema, ESTADOS_CIVIS, novoLeadSchema, novoLeadSemEmpreendimentoSchema, ORIGENS } from "@/modules/leads/leads.schema";
+import {
+  dadosLeadSchema,
+  ehAutonomoTexto,
+  ESTADOS_CIVIS,
+  novoLeadSchema,
+  novoLeadSemEmpreendimentoSchema,
+  ORIGENS,
+  REGIMES_TRABALHO,
+} from "@/modules/leads/leads.schema";
 import { apenasDigitos } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 
 type Entrada = z.input<typeof novoLeadSchema>;
 const sel = "h-9 w-full rounded-md border border-input bg-background px-2 text-sm shadow-xs";
@@ -45,6 +54,7 @@ export function FormLead({
   const router = useRouter();
   const [mais, setMais] = useState(modo === "editar");
   const [aviso, setAviso] = useState("");
+  const [bloqueadoDuplicado, setBloqueadoDuplicado] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
   const [buscandoCep, setBuscandoCep] = useState(false);
   const [pendente, startTransition] = useTransition();
@@ -58,16 +68,36 @@ export function FormLead({
       ...inicial,
     } as Entrada,
   });
-  const { register, formState, setValue, getValues } = form;
+  const { register, formState, setValue, getValues, control } = form;
   const e = formState.errors as Record<string, { message?: string } | undefined>;
+  const regimeAtual = useWatch({ control, name: "regimeTrabalho" });
+  const profissaoAtual = useWatch({ control, name: "profissao" });
+  const ehAutonomo = ehAutonomoTexto(String(regimeAtual ?? ""), String(profissaoAtual ?? ""));
 
   async function checarDuplicidade() {
     if (modo !== "novo") return;
-    const { telefone, email, cpf } = getValues();
+    const { telefone, email, cpf, cnpj } = getValues();
     const tel = apenasDigitos(String(telefone ?? ""));
-    if (tel.length < 10 && !email && !cpf) return;
-    const r = await verificarDuplicidadeAction(perfil, { telefone: tel, email: String(email ?? ""), cpf: String(cpf ?? "") });
-    setAviso(r.ok && r.data.existe ? r.data.mensagem : "");
+    const cpfDig = apenasDigitos(String(cpf ?? ""));
+    const cnpjDig = apenasDigitos(String(cnpj ?? ""));
+    if (tel.length < 10 && !email && cpfDig.length < 11 && cnpjDig.length < 14) {
+      setAviso("");
+      setBloqueadoDuplicado(false);
+      return;
+    }
+    const r = await verificarDuplicidadeAction(perfil, {
+      telefone: tel,
+      email: String(email ?? ""),
+      cpf: cpfDig,
+      cnpj: cnpjDig,
+    });
+    if (r.ok && r.data.existe) {
+      setAviso(r.data.mensagem);
+      setBloqueadoDuplicado(Boolean(r.data.bloqueado));
+    } else {
+      setAviso("");
+      setBloqueadoDuplicado(false);
+    }
   }
 
   async function buscarCep() {
@@ -124,7 +154,7 @@ export function FormLead({
         </Alert>
       )}
       {aviso && (
-        <Alert>
+        <Alert variant={bloqueadoDuplicado ? "destructive" : "default"}>
           <TriangleAlert />
           <AlertDescription>{aviso}</AlertDescription>
         </Alert>
@@ -140,8 +170,9 @@ export function FormLead({
         </div>
         {campo("nome", "Nome / Contato *", { autoFocus: modo === "novo" })}
         {campo("telefone", "Telefone *", { inputMode: "tel", placeholder: "(79) 99999-0000", onBlur: checarDuplicidade })}
+        {campo("cpf", "CPF (verifica duplicidade)", { inputMode: "numeric", placeholder: "000.000.000-00", onBlur: checarDuplicidade })}
+        {campo("cnpj", "CNPJ (para PJ · verifica duplicidade)", { inputMode: "numeric", placeholder: "00.000.000/0001-00", onBlur: checarDuplicidade })}
         {campo("razaoSocial", "Razão Social (para PJ)", { placeholder: "Opcional para Pessoa Física" })}
-        {campo("cnpj", "CNPJ (para PJ)", { inputMode: "numeric", placeholder: "00.000.000/0001-00" })}
         {campo("email", "E-mail", { type: "email", onBlur: checarDuplicidade })}
         <div className="grid gap-1.5">
           <Label htmlFor="f-empreendimentoId">Empreendimento{modo === "novo" && !empreendimentoOpcional ? " *" : ""}</Label>
@@ -171,7 +202,7 @@ export function FormLead({
       </div>
 
       <button type="button" className="flex w-fit items-center gap-1 text-sm font-medium text-primary" onClick={() => setMais(!mais)}>
-        <ChevronDown className={cn("size-4 transition", mais && "rotate-180")} /> Mais informações
+        <ChevronDown className={cn("size-4 transition", mais && "rotate-180")} /> Mais informações (dados pessoais, profissão, admissão, endereço e observações)
       </button>
 
       {mais && (
@@ -187,8 +218,9 @@ export function FormLead({
           {campo("midia", "Mídia", { placeholder: "Meta, Google, Portal…" })}
           {campo("pdv", "PDV", { placeholder: "Estande, plantão…" })}
           {campo("tags", "Tags (separadas por vírgula)", { placeholder: "MCMV, FGTS" })}
-          {campo("cpf", "CPF", { inputMode: "numeric", onBlur: checarDuplicidade })}
-          {campo("rendaFamiliar", "Renda familiar (R$)", { inputMode: "decimal", placeholder: "5.000,00" })}
+          {campo("rg", "RG / Documento", { placeholder: "Número do RG" })}
+          {campo("orgaoEmissor", "Órgão emissor / UF", { placeholder: "SSP/SE" })}
+          {campo("nascimento", "Data de nascimento", { type: "date" })}
           <div className="grid gap-1.5">
             <Label htmlFor="f-estadoCivil">Estado civil</Label>
             <select id="f-estadoCivil" className={sel} {...register("estadoCivil")}>
@@ -198,28 +230,63 @@ export function FormLead({
               ))}
             </select>
           </div>
-          {campo("profissao", "Profissão")}
-          {campo("nascimento", "Nascimento", { type: "date" })}
+          {campo("nacionalidade", "Nacionalidade", { placeholder: "Brasileira" })}
+          {campo("naturalidade", "Naturalidade (Cidade/UF)", { placeholder: "Aracaju/SE" })}
+          {campo("nomeMae", "Nome da mãe")}
+          {campo("nomeConjuge", "Nome do cônjuge")}
+          {campo("cpfConjuge", "CPF do cônjuge", { inputMode: "numeric", placeholder: "000.000.000-00" })}
+
+          <div className="grid gap-1.5">
+            <Label htmlFor="f-regimeTrabalho">Regime de trabalho</Label>
+            <select id="f-regimeTrabalho" className={sel} {...register("regimeTrabalho")}>
+              <option value="">Selecione…</option>
+              {[...new Set([...(inicial?.regimeTrabalho ? [inicial.regimeTrabalho] : []), ...REGIMES_TRABALHO])].map((r) => (
+                <option key={r} value={r}>
+                  {r}
+                </option>
+              ))}
+            </select>
+          </div>
+          {campo("profissao", "Profissão", { placeholder: "Ex.: Autônomo, Vendedor, Engenheiro…" })}
+          {campo("ocupacao", ehAutonomo ? "Ocupação / Atividade exercida *" : "Ocupação / Atividade exercida", {
+            placeholder: ehAutonomo ? "Obrigatório p/ Autônomo (ex.: Motorista de app, Comerciante)" : "Detalhe da ocupação",
+            className: ehAutonomo ? "border-amber-500/70" : undefined,
+          })}
+          {campo("empresaTrabalho", "Empresa onde trabalha", { placeholder: "Nome da empresa ou empregador" })}
+          {campo("dataAdmissao", "Data de admissão / início", { type: "date" })}
+          {campo("rendaFamiliar", "Renda familiar (R$)", { inputMode: "decimal", placeholder: "5.000,00" })}
+
           <div className="grid gap-1.5">
             <Label htmlFor="f-cep">CEP</Label>
             <div className="relative">
               <Input id="f-cep" inputMode="numeric" placeholder="49000-000" {...register("cep", { onBlur: buscarCep })} />
               {buscandoCep && <Loader2 className="absolute right-2 top-2.5 size-4 animate-spin text-muted-foreground" />}
             </div>
-            {e.cep?.message && <p className="text-xs text-destructive">{e.cep.message}</p>}
+            {e.cep?.message && <p className="text-xs text-destructive">{e.cep?.message}</p>}
           </div>
           <div className="sm:col-span-2">{campo("endereco", "Endereço")}</div>
           {campo("numero", "Número")}
+          {campo("complemento", "Complemento", { placeholder: "Apto, bloco, casa…" })}
           {campo("bairro", "Bairro")}
           <div className="grid grid-cols-[1fr_4.5rem] gap-2">
             {campo("cidade", "Cidade")}
             {campo("uf", "UF", { maxLength: 2 })}
           </div>
+          <div className="grid gap-1.5 sm:col-span-3">
+            <Label htmlFor="f-observacoes">Observações gerais do cliente</Label>
+            <Textarea
+              id="f-observacoes"
+              rows={3}
+              placeholder="Informações adicionais sobre renda, composição familiar, restrições, histórico profissional…"
+              {...register("observacoes")}
+            />
+            {e.observacoes?.message && <p className="text-xs text-destructive">{e.observacoes?.message}</p>}
+          </div>
         </div>
       )}
 
       <div className="flex gap-2">
-        <Button type="submit" disabled={pendente}>
+        <Button type="submit" disabled={pendente || (modo === "novo" && bloqueadoDuplicado)}>
           {pendente && <Loader2 className="animate-spin" />} {modo === "novo" ? "Cadastrar lead" : "Salvar dados"}
         </Button>
         {modo === "novo" && (

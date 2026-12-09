@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { Perfil } from "@/generated/prisma/enums";
 import { exigirContexto } from "@/lib/auth";
-import { formatarCpf, formatarData, formatarDataHora, formatarMoeda, formatarTelefone } from "@/lib/format";
+import { formatarCnpj, formatarCpf, formatarData, formatarDataHora, formatarMoeda, formatarTelefone } from "@/lib/format";
 import { PAINEIS } from "@/lib/paineis";
 import { fichaPreCadastro } from "@/modules/precadastros/precadastros.service";
 import { TIPOS_DOCUMENTO } from "@/modules/documentos/documentos.service";
@@ -15,6 +15,7 @@ import { Chat } from "@/components/shared/Chat";
 import { mensagensParaChat } from "@/modules/mensagens/mensagens.service";
 import { FormsPreCadastro } from "./FormsPreCadastro";
 import { BotaoLinkDocumentos } from "./BotaoLinkDocumentos";
+import { FormDadosClientePreCadastro } from "./FormDadosClientePreCadastro";
 
 const n = (v: unknown) => (v === null || v === undefined ? "" : String(Number(v)).replace(".", ","));
 
@@ -52,9 +53,17 @@ export async function FichaPreCadastro({ perfil, id }: { perfil: Perfil; id: str
           </div>
           <div className="grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
             <div>
-              <p className="text-xs text-muted-foreground">Cliente</p>
-              <p>CPF {formatarCpf(pc.pessoa.cpf)}</p>
-              <p className="text-muted-foreground">{formatarTelefone(pc.pessoa.telefone)}</p>
+              <p className="text-xs text-muted-foreground">Cliente ({pc.pessoa.tipoPessoa === "PJ" ? "PJ" : "PF"})</p>
+              <p>{pc.pessoa.cpf ? `CPF ${formatarCpf(pc.pessoa.cpf)}` : pc.pessoa.cnpj ? `CNPJ ${formatarCnpj(pc.pessoa.cnpj)}` : "Documento não informado"}</p>
+              <p className="text-muted-foreground">{formatarTelefone(pc.pessoa.telefone)}{pc.pessoa.email ? ` · ${pc.pessoa.email}` : ""}</p>
+              {(pc.pessoa.profissao || pc.pessoa.ocupacao) && (
+                <p className="text-xs text-muted-foreground">
+                  {pc.pessoa.regimeTrabalho ? `${pc.pessoa.regimeTrabalho} · ` : ""}
+                  {pc.pessoa.profissao ?? ""}
+                  {pc.pessoa.ocupacao ? ` (${pc.pessoa.ocupacao})` : ""}
+                  {pc.pessoa.dataAdmissao ? ` · adm. ${formatarData(pc.pessoa.dataAdmissao)}` : ""}
+                </p>
+              )}
             </div>
             <div>
               <p className="text-xs text-muted-foreground">Empreendimento</p>
@@ -108,10 +117,10 @@ export async function FichaPreCadastro({ perfil, id }: { perfil: Perfil; id: str
         </CardContent>
       </Card>
 
-      <Tabs defaultValue="dados">
+      <Tabs defaultValue={perfil === "CORRESPONDENTE" ? "documentos" : "dados"}>
         <TabsList>
           <TabsTrigger value="dados">Dados financeiros</TabsTrigger>
-          <TabsTrigger value="documentos">Documentos ({f.documentos.length})</TabsTrigger>
+          <TabsTrigger value="documentos">Documentos & Dados do cliente ({f.documentos.length})</TabsTrigger>
           <TabsTrigger value="mensagens">Mensagens ({mensagens.length})</TabsTrigger>
           <TabsTrigger value="historico">Histórico</TabsTrigger>
         </TabsList>
@@ -139,7 +148,43 @@ export async function FichaPreCadastro({ perfil, id }: { perfil: Perfil; id: str
             }}
           />
         </TabsContent>
-        <TabsContent value="documentos">
+        <TabsContent value="documentos" className="grid gap-4">
+          <FormDadosClientePreCadastro
+            perfil={perfil}
+            preCadastroId={pc.id}
+            inicial={{
+              tipoPessoa: pc.pessoa.tipoPessoa === "PJ" ? "PJ" : "PF",
+              nome: pc.pessoa.nome,
+              razaoSocial: pc.pessoa.razaoSocial ?? "",
+              telefone: pc.pessoa.telefone ?? "",
+              email: pc.pessoa.email ?? "",
+              cpf: pc.pessoa.cpf ?? "",
+              cnpj: pc.pessoa.cnpj ?? "",
+              rg: pc.pessoa.rg ?? "",
+              orgaoEmissor: pc.pessoa.orgaoEmissor ?? "",
+              nacionalidade: pc.pessoa.nacionalidade ?? "",
+              naturalidade: pc.pessoa.naturalidade ?? "",
+              nomeMae: pc.pessoa.nomeMae ?? "",
+              nomeConjuge: pc.pessoa.nomeConjuge ?? "",
+              cpfConjuge: pc.pessoa.cpfConjuge ?? "",
+              rendaFamiliar: pc.pessoa.rendaFamiliar ? String(pc.pessoa.rendaFamiliar) : "",
+              estadoCivil: pc.pessoa.estadoCivil ?? "",
+              regimeTrabalho: pc.pessoa.regimeTrabalho ?? "",
+              profissao: pc.pessoa.profissao ?? "",
+              ocupacao: pc.pessoa.ocupacao ?? "",
+              empresaTrabalho: pc.pessoa.empresaTrabalho ?? "",
+              dataAdmissao: pc.pessoa.dataAdmissao ? pc.pessoa.dataAdmissao.toISOString().slice(0, 10) : "",
+              nascimento: pc.pessoa.nascimento ? pc.pessoa.nascimento.toISOString().slice(0, 10) : "",
+              cep: pc.pessoa.cep ?? "",
+              endereco: pc.pessoa.endereco ?? "",
+              numero: pc.pessoa.numero ?? "",
+              complemento: pc.pessoa.complemento ?? "",
+              bairro: pc.pessoa.bairro ?? "",
+              cidade: pc.pessoa.cidade ?? "",
+              uf: pc.pessoa.uf ?? "",
+              observacoes: pc.pessoa.observacoes ?? "",
+            }}
+          />
           <Card>
             <CardContent>
               <PainelDocumentos

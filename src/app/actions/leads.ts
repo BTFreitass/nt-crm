@@ -44,6 +44,6 @@ export async function transferirLeadAction(perfil: Perfil, id: string, corretorI
 export async function marcarPerdidoAction(perfil: Perfil, id: string, motivo: string) {
   return comPerfil(perfil, (ctx) => marcarPerdido(ctx, id, motivo));
 }
-export async function verificarDuplicidadeAction(perfil: Perfil, dados: { cpf?: string; telefone?: string; email?: string }) {
+export async function verificarDuplicidadeAction(perfil: Perfil, dados: { cpf?: string; cnpj?: string; telefone?: string; email?: string }) {
   return executar(async () => verificarDuplicidade(await exigirContexto(perfil), dados));
 }

@@ -459,17 +459,30 @@ model Pessoa {
   cnpj          String?
   email         String?
   telefone      String?
-  nascimento    DateTime?
-  estadoCivil   String?
-  profissao     String?
-  rendaFamiliar Decimal?  @db.Decimal(14, 2)
-  cep           String?
-  endereco      String?
-  numero        String?
-  bairro        String?
-  cidade        String?
-  uf            String?   @db.Char(2)
-  criadoEm      DateTime  @default(now())
+  nascimento      DateTime?
+  estadoCivil     String?
+  rg              String?
+  orgaoEmissor    String?
+  nacionalidade   String?
+  naturalidade    String?
+  nomeMae         String?
+  nomeConjuge     String?
+  cpfConjuge      String?
+  regimeTrabalho  String?
+  profissao       String?
+  ocupacao        String?
+  empresaTrabalho String?
+  dataAdmissao    DateTime?
+  rendaFamiliar   Decimal?  @db.Decimal(14, 2)
+  cep             String?
+  endereco        String?
+  numero          String?
+  complemento     String?
+  bairro          String?
+  cidade          String?
+  uf              String?   @db.Char(2)
+  observacoes     String?
+  criadoEm        DateTime  @default(now())
 
   empresa      Empresa            @relation(fields: [empresaId], references: [id])
   leads        Lead[]

@@ -181,24 +181,67 @@ export async function fichaLead(ctx: Contexto, id: string) {
   return { lead, interacoes, tarefas, historico, opcoes };
 }
 
-/** Procura pessoa já cadastrada na empresa por CPF, telefone ou e-mail. */
-async function acharPessoa(tx: Tx | typeof prisma, empresaId: string, d: { cpf?: string | null; telefone?: string | null; email?: string | null }) {
+/** Procura pessoa já cadastrada na empresa por CPF, CNPJ, telefone ou e-mail. */
+async function acharPessoa(
+  tx: Tx | typeof prisma,
+  empresaId: string,
+  d: { cpf?: string | null; cnpj?: string | null; telefone?: string | null; email?: string | null },
+) {
   const ou: Prisma.PessoaWhereInput[] = [];
   if (d.cpf) ou.push({ cpf: d.cpf });
+  if (d.cnpj) ou.push({ cnpj: d.cnpj });
   if (d.telefone) ou.push({ telefone: d.telefone });
   if (d.email) ou.push({ email: { equals: d.email, mode: "insensitive" } });
   if (!ou.length) return null;
   return tx.pessoa.findFirst({ where: { empresaId, OR: ou }, orderBy: { criadoEm: "asc" } });
 }
 
-/** Aviso de duplicidade enquanto o usuário digita (não revela dados de leads de outros corretores). */
-export async function verificarDuplicidade(ctx: Contexto, d: { cpf?: string; telefone?: string; email?: string }) {
+/** Verifica se já existe um lead cadastrado na empresa com o mesmo CPF ou CNPJ. */
+async function buscarLeadDuplicadoPorDocumento(
+  tx: Tx | typeof prisma,
+  empresaId: string,
+  cpf?: string | null,
+  cnpj?: string | null,
+) {
+  const ouDoc: Prisma.PessoaWhereInput[] = [];
+  if (cpf) ouDoc.push({ cpf });
+  if (cnpj) ouDoc.push({ cnpj });
+  if (!ouDoc.length) return null;
+  return tx.lead.findFirst({
+    where: { empresaId, pessoa: { OR: ouDoc } },
+    select: {
+      id: true,
+      pessoa: { select: { nome: true, cpf: true, cnpj: true } },
+      situacao: { select: { nome: true } },
+      corretor: { select: { nome: true } },
+    },
+    orderBy: { criadoEm: "desc" },
+  });
+}
+
+/** Aviso/bloqueio de duplicidade enquanto o usuário digita. CPF/CNPJ duplicado bloqueia o cadastro. */
+export async function verificarDuplicidade(ctx: Contexto, d: { cpf?: string; cnpj?: string; telefone?: string; email?: string }) {
+  const cpf = d.cpf?.replace(/\D/g, "") || null;
+  const cnpj = d.cnpj?.replace(/\D/g, "") || null;
+  if (cpf || cnpj) {
+    const dup = await buscarLeadDuplicadoPorDocumento(prisma, ctx.empresaId, cpf, cnpj);
+    if (dup) {
+      return {
+        existe: true,
+        bloqueado: true,
+        mensagem: `Já existe um lead cadastrado com este ${cpf ? "CPF" : "CNPJ"}: "${dup.pessoa.nome}" (etapa: ${dup.situacao.nome}${dup.corretor ? ` · corretor: ${dup.corretor.nome}` : ""}). Não é possível cadastrar o mesmo cliente duas vezes.`,
+      };
+    }
+  }
   const p = await acharPessoa(prisma, ctx.empresaId, {
-    cpf: d.cpf?.replace(/\D/g, "") || null,
+    cpf,
+    cnpj,
     telefone: d.telefone?.replace(/\D/g, "") || null,
     email: d.email?.trim() || null,
   });
-  return p ? { existe: true, mensagem: "Já existe uma pessoa com estes dados. O cadastro será reaproveitado ao salvar." } : { existe: false, mensagem: "" };
+  return p
+    ? { existe: true, bloqueado: false, mensagem: "Já existe uma pessoa com este telefone/e-mail. O cadastro será reaproveitado ao salvar." }
+    : { existe: false, bloqueado: false, mensagem: "" };
 }
 
 // ───────────── Escrita ─────────────
@@ -234,6 +277,15 @@ export async function criarLead(ctx: Contexto, dados: unknown) {
   if (!primeira) throw new ErroNegocio("Configure as situações de lead no workflow antes.");
 
   return prisma.$transaction(async (tx) => {
+    if (d.cpf || d.cnpj) {
+      const duplicado = await buscarLeadDuplicadoPorDocumento(tx, ctx.empresaId, d.cpf ?? null, d.cnpj ?? null);
+      if (duplicado) {
+        throw new ErroNegocio(
+          `Lead duplicado: já existe um cadastro com este ${d.cpf ? "CPF" : "CNPJ"} para "${duplicado.pessoa.nome}" (etapa: ${duplicado.situacao.nome}${duplicado.corretor ? ` · corretor: ${duplicado.corretor.nome}` : ""}).`,
+        );
+      }
+    }
+
     const dadosPessoa = {
       tipoPessoa: d.tipoPessoa ?? "PF",
       nome: d.nome,
@@ -242,16 +294,29 @@ export async function criarLead(ctx: Contexto, dados: unknown) {
       telefone: d.telefone,
       cpf: d.cpf ?? null,
       cnpj: d.cnpj ?? null,
+      rg: d.rg ?? null,
+      orgaoEmissor: d.orgaoEmissor ?? null,
+      nacionalidade: d.nacionalidade ?? null,
+      naturalidade: d.naturalidade ?? null,
+      nomeMae: d.nomeMae ?? null,
+      nomeConjuge: d.nomeConjuge ?? null,
+      cpfConjuge: d.cpfConjuge ?? null,
       rendaFamiliar: d.rendaFamiliar ?? null,
       estadoCivil: d.estadoCivil ?? null,
+      regimeTrabalho: d.regimeTrabalho ?? null,
       profissao: d.profissao ?? null,
+      ocupacao: d.ocupacao ?? null,
+      empresaTrabalho: d.empresaTrabalho ?? null,
+      dataAdmissao: d.dataAdmissao ?? null,
       nascimento: d.nascimento ?? null,
       cep: d.cep ?? null,
       endereco: d.endereco ?? null,
       numero: d.numero ?? null,
+      complemento: d.complemento ?? null,
       bairro: d.bairro ?? null,
       cidade: d.cidade ?? null,
       uf: d.uf ?? null,
+      observacoes: d.observacoes ?? null,
     };
     let pessoa = await acharPessoa(tx, ctx.empresaId, d);
     const reaproveitada = !!pessoa;
@@ -261,6 +326,10 @@ export async function criarLead(ctx: Contexto, dados: unknown) {
       if (completar.cpf) {
         const cpfEmUso = await tx.pessoa.findFirst({ where: { empresaId: ctx.empresaId, cpf: completar.cpf as string, NOT: { id: pessoa.id } } });
         if (cpfEmUso) delete completar.cpf;
+      }
+      if (completar.cnpj) {
+        const cnpjEmUso = await tx.pessoa.findFirst({ where: { empresaId: ctx.empresaId, cnpj: completar.cnpj as string, NOT: { id: pessoa.id } } });
+        if (cnpjEmUso) delete completar.cnpj;
       }
       if (Object.keys(completar).length) pessoa = await tx.pessoa.update({ where: { id: pessoa.id }, data: completar });
     } else {
@@ -354,20 +423,37 @@ export async function atualizarDadosLead(ctx: Contexto, id: string, dados: unkno
       telefone: d.telefone,
       cpf: d.cpf ?? null,
       cnpj: d.cnpj ?? null,
+      rg: d.rg ?? null,
+      orgaoEmissor: d.orgaoEmissor ?? null,
+      nacionalidade: d.nacionalidade ?? null,
+      naturalidade: d.naturalidade ?? null,
+      nomeMae: d.nomeMae ?? null,
+      nomeConjuge: d.nomeConjuge ?? null,
+      cpfConjuge: d.cpfConjuge ?? null,
       rendaFamiliar: d.rendaFamiliar ?? null,
       estadoCivil: d.estadoCivil ?? null,
+      regimeTrabalho: d.regimeTrabalho ?? null,
       profissao: d.profissao ?? null,
+      ocupacao: d.ocupacao ?? null,
+      empresaTrabalho: d.empresaTrabalho ?? null,
+      dataAdmissao: d.dataAdmissao ?? null,
       nascimento: d.nascimento ?? null,
       cep: d.cep ?? null,
       endereco: d.endereco ?? null,
       numero: d.numero ?? null,
+      complemento: d.complemento ?? null,
       bairro: d.bairro ?? null,
       cidade: d.cidade ?? null,
       uf: d.uf ?? null,
+      observacoes: d.observacoes ?? null,
     };
     if (novaPessoa.cpf && novaPessoa.cpf !== lead.pessoa.cpf) {
       const emUso = await tx.pessoa.findFirst({ where: { empresaId: ctx.empresaId, cpf: novaPessoa.cpf, NOT: { id: lead.pessoaId } } });
       if (emUso) throw new ErroNegocio("Este CPF já pertence a outra pessoa cadastrada.");
+    }
+    if (novaPessoa.cnpj && novaPessoa.cnpj !== lead.pessoa.cnpj) {
+      const emUso = await tx.pessoa.findFirst({ where: { empresaId: ctx.empresaId, cnpj: novaPessoa.cnpj, NOT: { id: lead.pessoaId } } });
+      if (emUso) throw new ErroNegocio("Este CNPJ já pertence a outra empresa cadastrada.");
     }
     await registrarDiferencas(tx, ctx, "Lead", id, lead.pessoa, novaPessoa);
     await tx.pessoa.update({ where: { id: lead.pessoaId }, data: novaPessoa });

@@ -1,0 +1,221 @@
+"use client";
+
+import { useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import { useForm, useWatch } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import type { z } from "zod";
+import { ChevronDown, Loader2, Save, UserRound } from "lucide-react";
+import { toast } from "sonner";
+import type { Perfil } from "@/generated/prisma/enums";
+import { atualizarClientePreCadastroAction } from "@/app/actions/precadastros";
+import { dadosPessoaSchema, ehAutonomoTexto, ESTADOS_CIVIS, REGIMES_TRABALHO } from "@/modules/leads/leads.schema";
+import { apenasDigitos } from "@/lib/format";
+import { cn } from "@/lib/utils";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+
+type EntradaPessoa = z.input<typeof dadosPessoaSchema>;
+export type ValoresPessoaPreCadastro = Partial<Record<keyof EntradaPessoa, string>>;
+const sel = "h-9 w-full rounded-md border border-input bg-background px-2 text-sm shadow-xs";
+
+export function FormDadosClientePreCadastro({
+  perfil,
+  preCadastroId,
+  inicial,
+}: {
+  perfil: Perfil;
+  preCadastroId: string;
+  inicial: ValoresPessoaPreCadastro;
+}) {
+  const router = useRouter();
+  const [aberto, setAberto] = useState(true);
+  const [erro, setErro] = useState<string | null>(null);
+  const [buscandoCep, setBuscandoCep] = useState(false);
+  const [pendente, startTransition] = useTransition();
+
+  const form = useForm<EntradaPessoa>({
+    resolver: zodResolver(dadosPessoaSchema),
+    defaultValues: {
+      tipoPessoa: "PF",
+      ...inicial,
+    } as EntradaPessoa,
+  });
+
+  const { register, formState, setValue, getValues, control } = form;
+  const e = formState.errors as Record<string, { message?: string } | undefined>;
+  const regimeAtual = useWatch({ control, name: "regimeTrabalho" });
+  const profissaoAtual = useWatch({ control, name: "profissao" });
+  const ehAutonomo = ehAutonomoTexto(String(regimeAtual ?? ""), String(profissaoAtual ?? ""));
+
+  async function buscarCep() {
+    const cep = apenasDigitos(String(getValues("cep") ?? ""));
+    if (cep.length !== 8) return;
+    setBuscandoCep(true);
+    try {
+      const resp = await fetch(`https://viacep.com.br/ws/${cep}/json/`);
+      const d = await resp.json();
+      if (d.erro) toast.error("CEP não encontrado.");
+      else {
+        setValue("endereco", d.logradouro || "");
+        setValue("bairro", d.bairro || "");
+        setValue("cidade", d.localidade || "");
+        setValue("uf", d.uf || "");
+      }
+    } catch {
+      toast.error("Não foi possível consultar o CEP agora.");
+    } finally {
+      setBuscandoCep(false);
+    }
+  }
+
+  const enviar = form.handleSubmit((dados) =>
+    startTransition(async () => {
+      setErro(null);
+      const r = await atualizarClientePreCadastroAction(perfil, preCadastroId, dados);
+      if (!r.ok) return setErro(r.erro);
+      toast.success("Dados do cliente atualizados.");
+      router.refresh();
+    }),
+  );
+
+  const campo = (nome: keyof EntradaPessoa, rotulo: string, props: React.ComponentProps<typeof Input> = {}) => (
+    <div className="grid gap-1">
+      <Label htmlFor={`pc-cli-${nome}`} className="text-xs">
+        {rotulo}
+      </Label>
+      <Input id={`pc-cli-${nome}`} {...register(nome)} {...props} />
+      {e[nome]?.message && <p className="text-xs text-destructive">{e[nome]?.message}</p>}
+    </div>
+  );
+
+  return (
+    <Card>
+      <CardHeader className="flex flex-row items-center justify-between gap-2 pb-3">
+        <CardTitle className="flex items-center gap-2 text-base">
+          <UserRound className="size-4 text-primary" /> Dados completos do cliente
+        </CardTitle>
+        <Button type="button" variant="ghost" size="sm" onClick={() => setAberto(!aberto)}>
+          <ChevronDown className={cn("size-4 transition", aberto && "rotate-180")} />
+          {aberto ? "Recolher" : "Expandir"}
+        </Button>
+      </CardHeader>
+      {aberto && (
+        <CardContent>
+          <form onSubmit={enviar} className="grid gap-4" noValidate>
+            {erro && (
+              <Alert variant="destructive">
+                <AlertDescription>{erro}</AlertDescription>
+              </Alert>
+            )}
+
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              <div className="grid gap-1">
+                <Label htmlFor="pc-cli-tipoPessoa" className="text-xs">
+                  Tipo (PF / PJ)
+                </Label>
+                <select id="pc-cli-tipoPessoa" className={sel} {...register("tipoPessoa")}>
+                  <option value="PF">Pessoa Física (PF)</option>
+                  <option value="PJ">Pessoa Jurídica (PJ)</option>
+                </select>
+              </div>
+              <div className="sm:col-span-2">{campo("nome", "Nome completo *")}</div>
+              {campo("telefone", "Telefone *", { inputMode: "tel" })}
+
+              {campo("cpf", "CPF", { inputMode: "numeric", placeholder: "000.000.000-00" })}
+              {campo("cnpj", "CNPJ (se PJ)", { inputMode: "numeric", placeholder: "00.000.000/0001-00" })}
+              {campo("razaoSocial", "Razão Social (se PJ)")}
+              {campo("email", "E-mail", { type: "email" })}
+
+              {campo("rg", "RG / Documento")}
+              {campo("orgaoEmissor", "Órgão emissor / UF", { placeholder: "SSP/SE" })}
+              {campo("nascimento", "Data de nascimento", { type: "date" })}
+              <div className="grid gap-1">
+                <Label htmlFor="pc-cli-estadoCivil" className="text-xs">
+                  Estado civil
+                </Label>
+                <select id="pc-cli-estadoCivil" className={sel} {...register("estadoCivil")}>
+                  <option value="">—</option>
+                  {[...new Set([...(inicial.estadoCivil ? [inicial.estadoCivil] : []), ...ESTADOS_CIVIS])].map((o) => (
+                    <option key={o}>{o}</option>
+                  ))}
+                </select>
+              </div>
+
+              {campo("nacionalidade", "Nacionalidade", { placeholder: "Brasileira" })}
+              {campo("naturalidade", "Naturalidade (Cidade/UF)")}
+              {campo("nomeMae", "Nome da mãe")}
+              {campo("rendaFamiliar", "Renda familiar (R$)", { inputMode: "decimal", placeholder: "5.000,00" })}
+
+              {campo("nomeConjuge", "Nome do cônjuge")}
+              {campo("cpfConjuge", "CPF do cônjuge", { inputMode: "numeric", placeholder: "000.000.000-00" })}
+              <div className="grid gap-1">
+                <Label htmlFor="pc-cli-regimeTrabalho" className="text-xs">
+                  Regime de trabalho
+                </Label>
+                <select id="pc-cli-regimeTrabalho" className={sel} {...register("regimeTrabalho")}>
+                  <option value="">Selecione…</option>
+                  {[...new Set([...(inicial.regimeTrabalho ? [inicial.regimeTrabalho] : []), ...REGIMES_TRABALHO])].map((r) => (
+                    <option key={r} value={r}>
+                      {r}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              {campo("profissao", "Profissão", { placeholder: "Ex.: Autônomo, Vendedor…" })}
+
+              <div className="sm:col-span-2">
+                {campo("ocupacao", ehAutonomo ? "Ocupação / Atividade exercida *" : "Ocupação / Atividade exercida", {
+                  placeholder: ehAutonomo ? "Obrigatório p/ Autônomo (ex.: Motorista de app, Comerciante)" : "Detalhe da ocupação",
+                  className: ehAutonomo ? "border-amber-500/70" : undefined,
+                })}
+              </div>
+              {campo("empresaTrabalho", "Empresa onde trabalha")}
+              {campo("dataAdmissao", "Data de admissão / início", { type: "date" })}
+
+              <div className="grid gap-1">
+                <Label htmlFor="pc-cli-cep" className="text-xs">
+                  CEP
+                </Label>
+                <div className="relative">
+                  <Input id="pc-cli-cep" inputMode="numeric" placeholder="49000-000" {...register("cep", { onBlur: buscarCep })} />
+                  {buscandoCep && <Loader2 className="absolute right-2 top-2.5 size-4 animate-spin text-muted-foreground" />}
+                </div>
+                {e.cep?.message && <p className="text-xs text-destructive">{e.cep?.message}</p>}
+              </div>
+              <div className="sm:col-span-2">{campo("endereco", "Endereço")}</div>
+              {campo("numero", "Número")}
+              {campo("complemento", "Complemento", { placeholder: "Apto, bloco…" })}
+              {campo("bairro", "Bairro")}
+              {campo("cidade", "Cidade")}
+              {campo("uf", "UF", { maxLength: 2 })}
+
+              <div className="grid gap-1 sm:col-span-2 lg:col-span-4">
+                <Label htmlFor="pc-cli-observacoes" className="text-xs">
+                  Observações gerais do cliente
+                </Label>
+                <Textarea
+                  id="pc-cli-observacoes"
+                  rows={3}
+                  placeholder="Observações sobre renda, restrições, histórico profissional, composição familiar…"
+                  {...register("observacoes")}
+                />
+                {e.observacoes?.message && <p className="text-xs text-destructive">{e.observacoes?.message}</p>}
+              </div>
+            </div>
+
+            <div>
+              <Button type="submit" size="sm" disabled={pendente}>
+                {pendente ? <Loader2 className="size-4 animate-spin" /> : <Save className="size-4" />} Salvar dados do cliente
+              </Button>
+            </div>
+          </form>
+        </CardContent>
+      )}
+    </Card>
+  );
+}
