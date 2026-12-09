@@ -1,5 +1,5 @@
 import type { Perfil } from "@/generated/prisma/enums";
-import { ErroNegocio } from "@/lib/result";
+import { ErroNegocio } from "@/lib/erro-negocio";
 
 /** Painéis que têm a tela de Locações. Cliente, PDV e correspondente não mexem em contratos de aluguel. */
 export const PERFIS_LOCACAO: readonly Perfil[] = ["GESTOR", "COORDENADOR", "IMOBILIARIA", "CORRETOR"];

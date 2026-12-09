@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { auth } from "@/lib/auth";
 import type { Perfil } from "@/generated/prisma/enums";
 import { abrirArquivo, TIPOS_EXIBICAO_SEGURA } from "@/lib/storage";
+import { ErroNegocio } from "@/lib/erro-negocio";
 import { documentoParaDownload } from "@/modules/documentos/documentos.service";
 
 /** Download de documento: confere sessão e escopo; redireciona para URL assinada (Supabase) ou serve o arquivo local. */
@@ -44,7 +45,12 @@ export async function GET(req: NextRequest, { params }: RouteContext<"/api/docum
         ...(seguro ? {} : { "Content-Security-Policy": "sandbox; default-src 'none'" }),
       },
     });
-  } catch {
-    return NextResponse.json({ erro: "Sem permissão." }, { status: 403 });
+  } catch (e) {
+    if (e instanceof ErroNegocio) {
+      return NextResponse.json({ erro: e.message }, { status: 403 });
+    }
+    console.error("[GET /api/documentos/[id]]", e);
+    const msg = e instanceof Error ? e.message : "Erro ao abrir o arquivo.";
+    return NextResponse.json({ erro: msg }, { status: 500 });
   }
 }

@@ -1,6 +1,6 @@
 import type { Perfil, Prisma } from "@/generated/prisma/client";
 import type { Contexto } from "@/lib/scope";
-import { ErroNegocio } from "@/lib/result";
+import { ErroNegocio } from "@/lib/erro-negocio";
 import { STATUS_CONSORCIO } from "./calculadora-consorcio";
 
 /** Painéis que têm a tela de Consórcios. Cliente e PDV ficam de fora. */
