@@ -26,7 +26,7 @@ export async function FichaPreCadastro({ perfil, id }: { perfil: Perfil; id: str
   const { pc } = f;
   const mensagens = await mensagensParaChat(ctx, "PreCadastro", pc.id);
   const base = PAINEIS[perfil].rota;
-  const encerrado = pc.situacao.finaliza || pc.situacao.cancela;
+  const encerrado = (pc.situacao.finaliza || pc.situacao.cancela) && perfil !== "CORRESPONDENTE";
 
   return (
     <div className="grid gap-4">

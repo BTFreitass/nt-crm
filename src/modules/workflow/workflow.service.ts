@@ -156,19 +156,23 @@ export async function moverNaTransacao(tx: Tx, ctx: Contexto, entidade: Entidade
   const destino = await tx.workflowSituacao.findFirst({ where: { id: situacaoId, empresaId: ctx.empresaId, processo, ativa: true } });
   if (!destino) throw new ErroNegocio("Situação de destino inválida.");
   if (destino.id === atual.situacao.id) return { mudou: false };
-  if (atual.situacao.finaliza || (atual.situacao.cancela && entidade !== "Lead" && entidade !== "PreCadastro")) {
+  const livreCorrespondente = ctx.perfil === "CORRESPONDENTE" && (entidade === "PreCadastro" || entidade === "Repasse");
+
+  if (!livreCorrespondente && (atual.situacao.finaliza || (atual.situacao.cancela && entidade !== "Lead" && entidade !== "PreCadastro"))) {
     throw new ErroNegocio(`Este registro já está em "${atual.situacao.nome}" e não pode mais mudar de situação.`);
   }
-  if (destino.perfisPermitidos.length && !destino.perfisPermitidos.includes(ctx.perfil)) {
+  if (!livreCorrespondente && destino.perfisPermitidos.length && !destino.perfisPermitidos.includes(ctx.perfil)) {
     throw new ErroNegocio(`Seu perfil não pode mover para "${destino.nome}".`);
   }
 
-  const faltando = camposFaltando(atual.registro as never, destino.camposObrigatorios, processo);
-  if (faltando.length) throw new ErroNegocio(mensagemCamposFaltando(destino.nome, faltando));
-  if (destino.documentosObrigatorios.length) {
-    const docs = await tx.documento.findMany({ where: { empresaId: ctx.empresaId, entidade, entidadeId: id }, select: { tipo: true, status: true } });
-    const faltamDocs = documentosFaltando(docs, destino.documentosObrigatorios);
-    if (faltamDocs.length) throw new ErroNegocio(mensagemDocumentosFaltando(destino.nome, faltamDocs));
+  if (!livreCorrespondente) {
+    const faltando = camposFaltando(atual.registro as never, destino.camposObrigatorios, processo);
+    if (faltando.length) throw new ErroNegocio(mensagemCamposFaltando(destino.nome, faltando));
+    if (destino.documentosObrigatorios.length) {
+      const docs = await tx.documento.findMany({ where: { empresaId: ctx.empresaId, entidade, entidadeId: id }, select: { tipo: true, status: true } });
+      const faltamDocs = documentosFaltando(docs, destino.documentosObrigatorios);
+      if (faltamDocs.length) throw new ErroNegocio(mensagemDocumentosFaltando(destino.nome, faltamDocs));
+    }
   }
   if (entidade === "PreCadastro" && destino.finaliza) {
     const docs = await tx.documento.findMany({
