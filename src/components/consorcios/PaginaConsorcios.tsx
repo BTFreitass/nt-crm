@@ -18,7 +18,7 @@ export async function PaginaConsorcios({
   const cotas = await prisma.consorcioCota.findMany({
     where,
     include: { corretor: { select: { nome: true } } },
-    orderBy: { criadoEm: "desc" },
+    orderBy: { criadoEm: "asc" },
   });
 
   return (

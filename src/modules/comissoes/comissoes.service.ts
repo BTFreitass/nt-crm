@@ -114,7 +114,7 @@ export async function quadroComissoes(ctx: Contexto, filtro: unknown) {
     situacoes.map(async (s) => {
       const where = { AND: [base, { situacaoId: s.id }] };
       const [itens, soma] = await Promise.all([
-        prisma.comissao.findMany({ where, include: incluirLista, orderBy: { atualizadoEm: "desc" }, take: 100 }),
+        prisma.comissao.findMany({ where, include: incluirLista, orderBy: { criadoEm: "asc" }, take: 100 }),
         prisma.comissao.aggregate({ where, _count: true, _sum: { valor: true } }),
       ]);
       return { situacao: s, itens, total: soma._count, valor: Number(soma._sum.valor ?? 0) };

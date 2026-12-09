@@ -608,7 +608,7 @@ export function QuadroKanban({
       c.id === de
         ? { ...c, total: c.total - 1, itens: c.itens.filter((l) => l.id !== id) }
         : c.id === para
-          ? { ...c, total: c.total + 1, itens: [card, ...c.itens] }
+          ? { ...c, total: c.total + 1, itens: [...c.itens, card].sort((a, b) => b.dias - a.dias) }
           : c,
     );
   }
@@ -819,7 +819,7 @@ export function QuadroKanban({
                     map.set(k, arr);
                     return map;
                   }, new Map<string, { rotulo: string; itens: CardKanban[] }>()),
-                ).sort((a, b) => b[0].localeCompare(a[0]))
+                ).sort((a, b) => a[0].localeCompare(b[0]))
               : null;
 
             return (

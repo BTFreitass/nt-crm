@@ -53,7 +53,7 @@ export async function quadroPreCadastros(ctx: Contexto, filtro: unknown) {
     situacoes.map(async (s) => {
       const where = { AND: [base, { situacaoId: s.id }] };
       const [itens, total] = await Promise.all([
-        prisma.preCadastro.findMany({ where, include: incluirLista, orderBy: { atualizadoEm: "desc" }, take: 100 }),
+        prisma.preCadastro.findMany({ where, include: incluirLista, orderBy: { criadoEm: "asc" }, take: 100 }),
         prisma.preCadastro.count({ where }),
       ]);
       return { situacao: s, itens, total };

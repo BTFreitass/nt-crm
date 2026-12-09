@@ -89,7 +89,7 @@ export async function quadroRepasses(ctx: Contexto, filtro: unknown) {
     situacoes.map(async (s) => {
       const where = { AND: [base, { situacaoId: s.id }] };
       const [itens, soma] = await Promise.all([
-        prisma.repasse.findMany({ where, include: incluirLista, orderBy: { atualizadoEm: "desc" }, take: 100 }),
+        prisma.repasse.findMany({ where, include: incluirLista, orderBy: { criadoEm: "asc" }, take: 100 }),
         prisma.repasse.aggregate({ where, _count: true, _sum: { valorFinanciado: true } }),
       ]);
       return { situacao: s, itens, total: soma._count, valor: Number(soma._sum.valorFinanciado ?? 0) };

@@ -162,7 +162,7 @@ export async function quadroKanban(ctx: Contexto, filtroBruto: unknown) {
               take: 1,
             },
           },
-          orderBy: { atualizadoEm: "desc" },
+          orderBy: { criadoEm: "asc" },
           take: 100,
         }),
         prisma.lead.count({ where }),

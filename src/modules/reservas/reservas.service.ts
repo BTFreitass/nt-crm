@@ -67,7 +67,7 @@ export async function quadroReservas(ctx: Contexto, filtro: unknown) {
     situacoes.map(async (s) => {
       const where = { AND: [base, { situacaoId: s.id }] };
       const [itens, total, soma] = await Promise.all([
-        prisma.reserva.findMany({ where, include: incluirLista, orderBy: { atualizadoEm: "desc" }, take: 100 }),
+        prisma.reserva.findMany({ where, include: incluirLista, orderBy: { criadoEm: "asc" }, take: 100 }),
         prisma.reserva.count({ where }),
         prisma.reserva.aggregate({ where, _sum: { valorTotal: true } }),
       ]);
