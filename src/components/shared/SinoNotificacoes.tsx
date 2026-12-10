@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
-import { Bell, Loader2 } from "lucide-react";
+import { Bell, Loader2, Volume2, VolumeX } from "lucide-react";
 import { toast } from "sonner";
 import type { Perfil } from "@/generated/prisma/enums";
 import { carregarNotificacoesAction, marcarNotificacoesLidasAction } from "@/app/actions/shell";
@@ -15,6 +15,49 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 type Item = { id: string; titulo: string; texto: string; link: string | null; lida: boolean; criadoEm: string };
 
 const INTERVALO_POLLING_MS = 15_000;
+const CHAVE_SOM = "ntcrm_som_notificacoes";
+
+let audioCtxCompartilhado: AudioContext | null = null;
+
+function obterAudioCtx(): AudioContext | null {
+  if (typeof window === "undefined") return null;
+  const Ctx = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+  if (!Ctx) return null;
+  if (!audioCtxCompartilhado) audioCtxCompartilhado = new Ctx();
+  if (audioCtxCompartilhado.state === "suspended") {
+    audioCtxCompartilhado.resume().catch(() => {});
+  }
+  return audioCtxCompartilhado;
+}
+
+/** Toca um toque suave de dois tons (Web Audio API, sem depender de arquivo externo). */
+function tocarSomNotificacao() {
+  try {
+    const ctx = obterAudioCtx();
+    if (!ctx) return;
+    const agora = ctx.currentTime;
+
+    const notas = [
+      { freq: 880, inicio: 0, duracao: 0.14 },
+      { freq: 1174.66, inicio: 0.1, duracao: 0.22 },
+    ];
+    for (const n of notas) {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(n.freq, agora + n.inicio);
+      gain.gain.setValueAtTime(0.0001, agora + n.inicio);
+      gain.gain.exponentialRampToValueAtTime(0.18, agora + n.inicio + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, agora + n.inicio + n.duracao);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(agora + n.inicio);
+      osc.stop(agora + n.inicio + n.duracao + 0.02);
+    }
+  } catch {
+    // ignora se o navegador bloquear áudio antes da primeira interação
+  }
+}
 
 export function SinoNotificacoes({ perfil, naoLidas: naoLidasInicial }: { perfil: Perfil; naoLidas: number }) {
   const router = useRouter();
@@ -24,7 +67,46 @@ export function SinoNotificacoes({ perfil, naoLidas: naoLidasInicial }: { perfil
   const [naoLidas, setNaoLidas] = useState(naoLidasInicial);
   const [itens, setItens] = useState<Item[] | null>(null);
   const [soNaoLidas, setSoNaoLidas] = useState(false);
+  const [somAtivo, setSomAtivo] = useState(true);
+  const somAtivoRef = useRef(true);
   const vistosRef = useRef<Set<string> | null>(null);
+
+  // Carrega preferência de som e desbloqueia AudioContext na 1ª interação do usuário
+  useEffect(() => {
+    const raf = window.requestAnimationFrame(() => {
+      try {
+        const salvo = localStorage.getItem(CHAVE_SOM);
+        if (salvo === "0") {
+          setSomAtivo(false);
+          somAtivoRef.current = false;
+        }
+      } catch {
+        // ignora erro de storage
+      }
+    });
+    const desbloquear = () => {
+      obterAudioCtx();
+    };
+    window.addEventListener("pointerdown", desbloquear, { once: true, passive: true });
+    window.addEventListener("keydown", desbloquear, { once: true, passive: true });
+    return () => {
+      window.cancelAnimationFrame(raf);
+      window.removeEventListener("pointerdown", desbloquear);
+      window.removeEventListener("keydown", desbloquear);
+    };
+  }, []);
+
+  function alternarSom() {
+    const proximo = !somAtivo;
+    setSomAtivo(proximo);
+    somAtivoRef.current = proximo;
+    try {
+      localStorage.setItem(CHAVE_SOM, proximo ? "1" : "0");
+    } catch {
+      // ignora erro de storage
+    }
+    if (proximo) tocarSomNotificacao();
+  }
 
   // Polling leve para disparar pop-up automático sempre que chegar uma nova notificação
   useEffect(() => {
@@ -44,6 +126,9 @@ export function SinoNotificacoes({ perfil, naoLidas: naoLidasInicial }: { perfil
         }
 
         const novas = data.recentes.filter((n) => !vistosRef.current!.has(n.id));
+        if (novas.length > 0 && somAtivoRef.current) {
+          tocarSomNotificacao();
+        }
         for (const n of novas) {
           vistosRef.current.add(n.id);
           toast(n.titulo, {
@@ -126,25 +211,36 @@ export function SinoNotificacoes({ perfil, naoLidas: naoLidasInicial }: { perfil
               {soNaoLidas ? "Só não lidas" : "Todas"}
             </button>
           </div>
-          {naoLidas > 0 && (
-            <Button
-              variant="link"
-              size="sm"
-              className="h-auto p-0 text-xs"
-              disabled={pendente}
-              onClick={() =>
-                startTransition(async () => {
-                  const r = await marcarNotificacoesLidasAction(perfil);
-                  if (r.ok) {
-                    setNaoLidas(0);
-                    setItens((prev) => (prev ? prev.map((i) => ({ ...i, lida: true })) : prev));
-                  }
-                })
-              }
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={alternarSom}
+              title={somAtivo ? "Som de notificações ativado (clique para silenciar)" : "Som silenciado (clique para ativar e testar)"}
+              className="inline-flex size-6 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+              aria-label={somAtivo ? "Silenciar notificações" : "Ativar som de notificações"}
             >
-              Marcar lidas
-            </Button>
-          )}
+              {somAtivo ? <Volume2 className="size-3.5 text-primary" /> : <VolumeX className="size-3.5" />}
+            </button>
+            {naoLidas > 0 && (
+              <Button
+                variant="link"
+                size="sm"
+                className="h-auto p-0 text-xs"
+                disabled={pendente}
+                onClick={() =>
+                  startTransition(async () => {
+                    const r = await marcarNotificacoesLidasAction(perfil);
+                    if (r.ok) {
+                      setNaoLidas(0);
+                      setItens((prev) => (prev ? prev.map((i) => ({ ...i, lida: true })) : prev));
+                    }
+                  })
+                }
+              >
+                Marcar lidas
+              </Button>
+            )}
+          </div>
         </div>
         <div className="max-h-96 overflow-y-auto">
           {carregando && itens === null ? (
