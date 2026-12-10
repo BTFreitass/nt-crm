@@ -264,6 +264,24 @@ export async function moverNaTransacao(tx: Tx, ctx: Contexto, entidade: Entidade
   if (destino.id === atual.situacao.id) return { mudou: false };
   const livreCorrespondente = ctx.perfil === "CORRESPONDENTE" && (entidade === "PreCadastro" || entidade === "Repasse");
 
+  // Se for Pré-cadastro indo para "Aguardando correspondente" sem correspondente vinculado,
+  // vincula automaticamente o correspondente ativo da empresa para não travar o corretor.
+  if (
+    entidade === "PreCadastro" &&
+    destino.nome.toLowerCase().includes("aguardando correspondente") &&
+    !(atual.registro as { correspondenteId?: string | null }).correspondenteId
+  ) {
+    const corrPadrao = await tx.correspondente.findFirst({
+      where: { empresaId: ctx.empresaId, ativo: true },
+      select: { id: true },
+      orderBy: { criadoEm: "asc" },
+    });
+    if (corrPadrao) {
+      await tx.preCadastro.update({ where: { id }, data: { correspondenteId: corrPadrao.id } });
+      (atual.registro as { correspondenteId?: string | null }).correspondenteId = corrPadrao.id;
+    }
+  }
+
   if (!livreCorrespondente && (atual.situacao.finaliza || (atual.situacao.cancela && entidade !== "Lead" && entidade !== "PreCadastro"))) {
     throw new ErroNegocio(`Este registro já está em "${atual.situacao.nome}" e não pode mais mudar de situação.`);
   }

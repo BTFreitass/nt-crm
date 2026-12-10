@@ -29,7 +29,7 @@ export const PADRAO_LEAD: Padrao[] = [
 export const PADRAO_PRECADASTRO: Padrao[] = [
   { nome: "Nova avaliação", cor: "#0ea5e9", prazoHoras: 24 },
   { nome: "Anexando documentos", cor: "#f59e0b", prazoHoras: 72 },
-  { nome: "Aguardando correspondente", cor: "#8b5cf6", prazoHoras: 24, campos: ["correspondenteId"], documentos: ["Documento de identidade", "Comprovante de renda"] },
+  { nome: "Aguardando correspondente", cor: "#8b5cf6", prazoHoras: 24, campos: ["correspondenteId"] },
   { nome: "Em análise do correspondente", cor: "#3b82f6", prazoHoras: 72, perfis: ["CORRESPONDENTE", "GESTOR"] },
   { nome: "Condicionado", cor: "#eab308", campos: ["parecer"], perfis: ["CORRESPONDENTE", "GESTOR"] },
   { nome: "Aprovado", cor: "#16a34a", finaliza: true, perfis: ["CORRESPONDENTE", "GESTOR"] },

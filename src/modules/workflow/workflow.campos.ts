@@ -86,9 +86,23 @@ export function camposFaltando(registro: Record<string, unknown>, obrigatorios: 
     .map((c) => rotulos[c]);
 }
 
+const normDoc = (s: string) =>
+  s
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .trim();
+
 /** Tipos de documento exigidos que ainda não foram enviados (ou foram recusados). */
 export function documentosFaltando(docs: { tipo: string; status: string }[], obrigatorios: string[]): string[] {
-  return obrigatorios.filter((tipo) => !docs.some((d) => d.tipo.toLowerCase() === tipo.toLowerCase() && d.status !== "RECUSADO"));
+  return obrigatorios.filter((tipo) => {
+    const alvo = normDoc(tipo);
+    return !docs.some((d) => {
+      if (d.status === "RECUSADO") return false;
+      const atual = normDoc(d.tipo);
+      return atual === alvo || atual.includes(alvo) || alvo.includes(atual);
+    });
+  });
 }
 
 export function mensagemCamposFaltando(situacao: string, faltando: string[]) {
