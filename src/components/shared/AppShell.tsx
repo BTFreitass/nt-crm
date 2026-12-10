@@ -38,11 +38,11 @@ export async function AppShell({ perfil, children }: { perfil: Perfil; children:
   return (
     <div className="flex min-h-screen flex-col bg-muted/30" style={estiloMarca}>
       <header className="no-print sticky top-0 z-40 border-b bg-background/95 backdrop-blur">
-        <div className="mx-auto flex h-14 max-w-[1600px] items-center gap-3 px-4">
-          <Link href={painel.rota} className="flex items-center gap-2" aria-label="Início">
+        <div className="mx-auto flex h-14 max-w-[1600px] items-center gap-1.5 px-2.5 sm:gap-3 sm:px-4">
+          <Link href={painel.rota} className="flex shrink-0 items-center gap-2" aria-label="Início">
             {empresa?.logoUrl ? (
               // eslint-disable-next-line @next/next/no-img-element
-              <img src={empresa.logoUrl} alt={empresa.nome} className="h-8 max-w-32 object-contain" />
+              <img src={empresa.logoUrl} alt={empresa.nome} className="h-7 max-w-24 object-contain sm:h-8 sm:max-w-32" />
             ) : (
               <>
                 <Logo className="hidden sm:inline-flex" />
@@ -52,7 +52,7 @@ export async function AppShell({ perfil, children }: { perfil: Perfil; children:
           </Link>
           <SeletorPainel perfilAtual={perfil} perfisDisponiveis={perfis} ehAdmin={ehSuperAdmin} />
           <TopMenu itens={menuDoPainel(perfil)} />
-          <div className="ml-auto flex items-center gap-1">
+          <div className="ml-auto flex shrink-0 items-center gap-0.5 sm:gap-1">
             <BuscaGlobal perfil={perfil} />
             {(perfil === "GESTOR" ||
               perfil === "COORDENADOR" ||
@@ -64,14 +64,20 @@ export async function AppShell({ perfil, children }: { perfil: Perfil; children:
                 href={`${painel.rota}/mensagens`}
                 title="Central de Mensagens: converse direto com Correspondente, Gestor e Corretores"
                 aria-label="Central de Mensagens"
-                className="relative inline-flex size-9 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+                className="relative hidden size-9 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground sm:inline-flex"
               >
                 <MessageSquare className="size-4" />
               </Link>
             )}
-            <CalculadoraRapida />
-            <BotaoPrivacidade />
-            <AjudaContextual />
+            <div className="hidden sm:inline-flex">
+              <CalculadoraRapida />
+            </div>
+            <div className="hidden md:inline-flex">
+              <BotaoPrivacidade />
+            </div>
+            <div className="hidden md:inline-flex">
+              <AjudaContextual />
+            </div>
             <SinoNotificacoes perfil={perfil} naoLidas={naoLidas} />
             <MenuUsuario
               nome={ctx.nome}
@@ -85,17 +91,17 @@ export async function AppShell({ perfil, children }: { perfil: Perfil; children:
       </header>
       {ehSuperAdmin && perfil !== "GESTOR" && (
         <div className="no-print border-b bg-primary/5">
-          <div className="mx-auto flex max-w-[1600px] items-center justify-between gap-2 px-4 py-1.5 text-xs">
+          <div className="mx-auto flex max-w-[1600px] flex-wrap items-center justify-between gap-2 px-3 py-1.5 text-xs sm:px-4">
             <span className="text-muted-foreground">
-              Modo Super-Admin: visualizando o painel <strong className="text-foreground">{painel.nome}</strong>.
+              Modo Super-Admin: <strong className="text-foreground">{painel.nome}</strong>
             </span>
-            <div className="flex items-center gap-4">
+            <div className="flex items-center gap-3">
               <Link href="/super-admin" className="font-medium text-muted-foreground hover:text-foreground hover:underline">
-                Painel Super-Admin
+                Super-Admin
               </Link>
               <form action={escolherPainelAction.bind(null, "GESTOR")}>
                 <button type="submit" className="font-medium text-primary hover:underline">
-                  Voltar ao painel Gestor →
+                  Painel Gestor →
                 </button>
               </form>
             </div>
@@ -103,7 +109,7 @@ export async function AppShell({ perfil, children }: { perfil: Perfil; children:
         </div>
       )}
       <RastreadorAcesso perfil={perfil} />
-      <main className="mx-auto w-full max-w-[1600px] flex-1 px-4 py-6 pb-20 md:pb-6">{children}</main>
+      <main className="mx-auto w-full max-w-[1600px] flex-1 px-3 py-4 pb-24 sm:px-4 sm:py-6 md:pb-6">{children}</main>
       <BarraMobile perfil={perfil} />
     </div>
   );

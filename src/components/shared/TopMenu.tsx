@@ -13,7 +13,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
+import { Sheet, SheetClose, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 
 function EmBreve({ fase }: { fase: number }) {
   return <span className="ml-auto rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">Fase {fase}</span>;
@@ -31,7 +31,7 @@ export function TopMenu({ itens }: { itens: ItemMenu[] }) {
 
   return (
     <>
-      <nav className="hidden items-center gap-0.5 lg:flex">
+      <nav className="hidden items-center gap-0.5 xl:flex">
         {itens.map((item) =>
           item.itens ? (
             <DropdownMenu key={item.titulo}>
@@ -84,11 +84,11 @@ export function TopMenu({ itens }: { itens: ItemMenu[] }) {
 
       <Sheet>
         <SheetTrigger asChild>
-          <Button variant="ghost" size="icon" className="lg:hidden" aria-label="Abrir menu">
+          <Button variant="ghost" size="icon" className="xl:hidden" aria-label="Abrir menu">
             <Menu />
           </Button>
         </SheetTrigger>
-        <SheetContent side="left" className="w-72 overflow-y-auto">
+        <SheetContent side="left" className="w-[min(19rem,85vw)] overflow-y-auto">
           <SheetHeader>
             <SheetTitle>Menu</SheetTitle>
           </SheetHeader>
@@ -96,9 +96,11 @@ export function TopMenu({ itens }: { itens: ItemMenu[] }) {
             {itens.map((item) => (
               <div key={item.titulo} className="py-1">
                 {item.href ? (
-                  <Link href={item.href} className="block rounded-md px-2 py-1.5 text-sm font-medium hover:bg-accent">
-                    {item.titulo}
-                  </Link>
+                  <SheetClose asChild>
+                    <Link href={item.href} className="block rounded-md px-2 py-2 text-sm font-medium hover:bg-accent">
+                      {item.titulo}
+                    </Link>
+                  </SheetClose>
                 ) : (
                   <p className="flex items-center px-2 py-1.5 text-sm font-medium text-muted-foreground">
                     {item.titulo} {item.fase && <EmBreve fase={item.fase} />}
@@ -106,9 +108,11 @@ export function TopMenu({ itens }: { itens: ItemMenu[] }) {
                 )}
                 {item.itens?.map((sub) =>
                   sub.href ? (
-                    <Link key={sub.titulo} href={sub.href} className="block rounded-md py-1.5 pl-5 pr-2 text-sm hover:bg-accent">
-                      {sub.titulo}
-                    </Link>
+                    <SheetClose key={sub.titulo} asChild>
+                      <Link href={sub.href} className="block rounded-md py-2 pl-5 pr-2 text-sm hover:bg-accent">
+                        {sub.titulo}
+                      </Link>
+                    </SheetClose>
                   ) : (
                     <p key={sub.titulo} className="flex items-center py-1.5 pl-5 pr-2 text-sm text-muted-foreground">
                       {sub.titulo} {sub.fase && <EmBreve fase={sub.fase} />}

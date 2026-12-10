@@ -280,7 +280,7 @@ function Coluna({
   return (
     <section
       ref={setNodeRef}
-      style={{ width: `${largura}px` }}
+      style={{ width: `${largura}px`, maxWidth: "calc(100vw - 2rem)" }}
       className={cn("relative flex min-w-0 shrink-0 flex-col overflow-hidden rounded-lg border bg-muted/40", isOver && "ring-2 ring-primary")}
       aria-label={`Coluna ${coluna.nome}`}
       data-testid={`coluna-${coluna.nome}`}
