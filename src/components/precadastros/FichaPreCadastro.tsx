@@ -193,6 +193,8 @@ export async function FichaPreCadastro({ perfil, id }: { perfil: Perfil; id: str
               ocupacao: pc.pessoa.ocupacao ?? "",
               empresaTrabalho: pc.pessoa.empresaTrabalho ?? "",
               dataAdmissao: pc.pessoa.dataAdmissao ? pc.pessoa.dataAdmissao.toISOString().slice(0, 10) : "",
+              tem3AnosCarteira: pc.pessoa.tem3AnosCarteira ?? "",
+              possuiDependentes: pc.pessoa.possuiDependentes ?? "",
               nascimento: pc.pessoa.nascimento ? pc.pessoa.nascimento.toISOString().slice(0, 10) : "",
               cep: pc.pessoa.cep ?? "",
               endereco: pc.pessoa.endereco ?? "",

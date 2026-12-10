@@ -9,7 +9,7 @@ import { ChevronDown, Loader2, Save, UserRound } from "lucide-react";
 import { toast } from "sonner";
 import type { Perfil } from "@/generated/prisma/enums";
 import { atualizarClientePreCadastroAction } from "@/app/actions/precadastros";
-import { dadosPessoaSchema, ehAutonomoTexto, ESTADOS_CIVIS, REGIMES_TRABALHO } from "@/modules/leads/leads.schema";
+import { dadosPessoaSchema, ehAutonomoTexto, ESTADOS_CIVIS, OPCOES_3_ANOS_CARTEIRA, OPCOES_DEPENDENTES, REGIMES_TRABALHO } from "@/modules/leads/leads.schema";
 import { apenasDigitos, mascaraMoeda } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -192,6 +192,32 @@ export function FormDadosClientePreCadastro({
               )}
               {campo("empresaTrabalho", "Empresa onde trabalha")}
               {campo("dataAdmissao", "Data de admissão / início", { type: "date" })}
+              <div className="grid gap-1">
+                <Label htmlFor="pc-cli-tem3AnosCarteira" className="text-xs">
+                  Tem 3 anos de carteira assinada?
+                </Label>
+                <select id="pc-cli-tem3AnosCarteira" className={sel} {...register("tem3AnosCarteira")}>
+                  <option value="">Selecione…</option>
+                  {OPCOES_3_ANOS_CARTEIRA.map((o) => (
+                    <option key={o} value={o}>
+                      {o}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="grid gap-1">
+                <Label htmlFor="pc-cli-possuiDependentes" className="text-xs">
+                  Possui dependente(s)?
+                </Label>
+                <select id="pc-cli-possuiDependentes" className={sel} {...register("possuiDependentes")}>
+                  <option value="">Selecione…</option>
+                  {OPCOES_DEPENDENTES.map((o) => (
+                    <option key={o} value={o}>
+                      {o}
+                    </option>
+                  ))}
+                </select>
+              </div>
 
               <div className="grid gap-1">
                 <Label htmlFor="pc-cli-cep" className="text-xs">

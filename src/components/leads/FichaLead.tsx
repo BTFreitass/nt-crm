@@ -162,6 +162,8 @@ export async function FichaLead({ perfil, id, aba }: { perfil: Perfil; id: strin
           ocupacao: p.ocupacao ?? "",
           empresaTrabalho: p.empresaTrabalho ?? "",
           dataAdmissao: p.dataAdmissao ? p.dataAdmissao.toISOString().slice(0, 10) : "",
+          tem3AnosCarteira: p.tem3AnosCarteira ?? "",
+          possuiDependentes: p.possuiDependentes ?? "",
           nascimento: p.nascimento ? p.nascimento.toISOString().slice(0, 10) : "",
           cep: p.cep ?? "",
           endereco: p.endereco ?? "",

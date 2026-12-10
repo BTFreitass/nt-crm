@@ -471,9 +471,11 @@ model Pessoa {
   regimeTrabalho  String?
   profissao       String?
   ocupacao        String?
-  empresaTrabalho String?
-  dataAdmissao    DateTime?
-  rendaFamiliar   Decimal?  @db.Decimal(14, 2)
+  empresaTrabalho   String?
+  dataAdmissao      DateTime?
+  tem3AnosCarteira  String?
+  possuiDependentes String?
+  rendaFamiliar     Decimal?  @db.Decimal(14, 2)
   cep             String?
   endereco        String?
   numero          String?
