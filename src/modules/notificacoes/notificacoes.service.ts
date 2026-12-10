@@ -2,6 +2,13 @@ import "server-only";
 import { prisma, type Tx } from "@/lib/prisma";
 import type { Contexto } from "@/lib/scope";
 
+/** Conta apenas as notificações não lidas (query leve usada em toda troca de tela no AppShell). */
+export async function contarNotificacoesNaoLidas(ctx: Contexto) {
+  return prisma.notificacao.count({
+    where: { empresaId: ctx.empresaId, usuarioId: ctx.usuarioId, lida: false },
+  });
+}
+
 export async function listarNotificacoes(ctx: Contexto, limite = 15) {
   const [itens, naoLidas] = await Promise.all([
     prisma.notificacao.findMany({

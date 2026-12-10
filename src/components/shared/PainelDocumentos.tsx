@@ -88,6 +88,12 @@ export function PainelDocumentos({
     return [...new Set([...DOCUMENTOS_PROCESSO, ...tipos.filter((t) => inferirCategoriaDocumento(t) === "PROCESSO")])];
   };
   const [tipo, setTipo] = useState(opcoesDaCategoria(categoriaInicial)[0] ?? tipos[0]);
+  const [docs, setDocs] = useState(documentos);
+  const [anteriorDocs, setAnteriorDocs] = useState(documentos);
+  if (documentos !== anteriorDocs) {
+    setAnteriorDocs(documentos);
+    setDocs(documentos);
+  }
   const [pendente, startTransition] = useTransition();
   const [visualizando, setVisualizando] = useState<DocLinha | null>(null);
   const [recusando, setRecusando] = useState<DocLinha | null>(null);
@@ -124,10 +130,39 @@ export function PainelDocumentos({
     if (lista[0]) setTipo(lista[0]);
   }
 
-  const qtdPF = documentos.filter((d) => categoriaDoDoc(d) === "PF").length;
-  const qtdPJ = documentos.filter((d) => categoriaDoDoc(d) === "PJ").length;
-  const qtdProc = documentos.filter((d) => categoriaDoDoc(d) === "PROCESSO").length;
-  const docsVisiveis = aba === "TODOS" ? documentos : documentos.filter((d) => categoriaDoDoc(d) === aba);
+  const qtdPF = docs.filter((d) => categoriaDoDoc(d) === "PF").length;
+  const qtdPJ = docs.filter((d) => categoriaDoDoc(d) === "PJ").length;
+  const qtdProc = docs.filter((d) => categoriaDoDoc(d) === "PROCESSO").length;
+  const docsVisiveis = aba === "TODOS" ? docs : docs.filter((d) => categoriaDoDoc(d) === aba);
+
+  function avaliarOtimista(docId: string, novoStatus: "PENDENTE" | "OK" | "RECUSADO", msg: string, motivo?: string, depois?: () => void) {
+    const anterior = docs;
+    setDocs((prev) =>
+      prev.map((d) => (d.id === docId ? { ...d, status: novoStatus, motivoRecusa: novoStatus === "RECUSADO" ? (motivo ?? null) : null } : d)),
+    );
+    depois?.();
+    startTransition(async () => {
+      const r = await avaliarDocumentoAction(perfil, docId, novoStatus, motivo);
+      if (!r.ok) {
+        setDocs(anterior);
+        return void toast.error(r.erro);
+      }
+      toast.success(msg);
+    });
+  }
+
+  function excluirOtimista(docId: string) {
+    const anterior = docs;
+    setDocs((prev) => prev.filter((d) => d.id !== docId));
+    startTransition(async () => {
+      const r = await excluirDocumentoAction(perfil, docId);
+      if (!r.ok) {
+        setDocs(anterior);
+        return void toast.error(r.erro);
+      }
+      toast.success("Documento excluído.");
+    });
+  }
 
   function rodar(fn: () => Promise<{ ok: true } | { ok: false; erro: string }>, msg: string, depois?: () => void) {
     startTransition(async () => {
@@ -183,7 +218,7 @@ export function PainelDocumentos({
             aba === "TODOS" ? "border-primary bg-primary text-primary-foreground" : "bg-background text-muted-foreground hover:text-foreground",
           )}
         >
-          Todos ({documentos.length})
+          Todos ({docs.length})
         </button>
       </div>
 
@@ -294,7 +329,7 @@ export function PainelDocumentos({
                   </a>
                 </Button>
                 {podeAvaliar && d.status !== "OK" && (
-                  <Button variant="ghost" size="icon" title="Aprovar documento" aria-label={`Aprovar ${d.tipo}`} disabled={pendente} onClick={() => rodar(() => avaliarDocumentoAction(perfil, d.id, "OK"), "Documento aprovado.")}>
+                  <Button variant="ghost" size="icon" title="Aprovar documento" aria-label={`Aprovar ${d.tipo}`} disabled={pendente} onClick={() => avaliarOtimista(d.id, "OK", "Documento aprovado.")}>
                     <Check className="text-green-600" />
                   </Button>
                 )}
@@ -306,8 +341,9 @@ export function PainelDocumentos({
                     aria-label={d.status === "OK" ? `Tirar aprovação de ${d.tipo}` : `Voltar ${d.tipo} para análise`}
                     disabled={pendente}
                     onClick={() =>
-                      rodar(
-                        () => avaliarDocumentoAction(perfil, d.id, "PENDENTE"),
+                      avaliarOtimista(
+                        d.id,
+                        "PENDENTE",
                         d.status === "OK" ? "Aprovação removida (documento voltou para análise)." : "Documento voltou para análise.",
                       )
                     }
@@ -333,7 +369,7 @@ export function PainelDocumentos({
                     size="icon"
                     aria-label={`Excluir ${d.tipo}`}
                     disabled={pendente}
-                    onClick={() => confirm(`Excluir ${d.tipo}?`) && rodar(() => excluirDocumentoAction(perfil, d.id), "Documento excluído.")}
+                    onClick={() => confirm(`Excluir ${d.tipo}?`) && excluirOtimista(d.id)}
                   >
                     <Trash2 />
                   </Button>
@@ -430,11 +466,7 @@ export function PainelDocumentos({
                         className="bg-emerald-600 text-white hover:bg-emerald-700"
                         disabled={pendente}
                         onClick={() =>
-                          rodar(
-                            () => avaliarDocumentoAction(perfil, visualizando.id, "OK"),
-                            "Documento aprovado.",
-                            () => setVisualizando(null),
-                          )
+                          avaliarOtimista(visualizando.id, "OK", "Documento aprovado.", undefined, () => setVisualizando(null))
                         }
                       >
                         <Check className="size-3.5" /> Aprovar documento
@@ -446,9 +478,11 @@ export function PainelDocumentos({
                         variant="outline"
                         disabled={pendente}
                         onClick={() =>
-                          rodar(
-                            () => avaliarDocumentoAction(perfil, visualizando.id, "PENDENTE"),
+                          avaliarOtimista(
+                            visualizando.id,
+                            "PENDENTE",
                             visualizando.status === "OK" ? "Aprovação removida (voltou para análise)." : "Documento voltou para análise.",
+                            undefined,
                             () => setVisualizando(null),
                           )
                         }
@@ -508,14 +542,10 @@ export function PainelDocumentos({
                 if (!recusando) return;
                 const docId = recusando.id;
                 const motivo = motivoRecusa.trim();
-                rodar(
-                  () => avaliarDocumentoAction(perfil, docId, "RECUSADO", motivo),
-                  "Documento recusado.",
-                  () => {
-                    setRecusando(null);
-                    setVisualizando(null);
-                  },
-                );
+                avaliarOtimista(docId, "RECUSADO", "Documento recusado.", motivo, () => {
+                  setRecusando(null);
+                  setVisualizando(null);
+                });
               }}
             >
               {pendente && <Loader2 className="size-4 animate-spin" />} Confirmar recusa

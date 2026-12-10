@@ -14,24 +14,21 @@ import { MenuUsuario } from "@/components/shared/MenuUsuario";
 import { SeletorPainel } from "@/components/shared/SeletorPainel";
 import { PAINEIS, menuDoPainel, perfisAcessiveis } from "@/lib/paineis";
 import { exigirContexto, auth, obterMarcaEmpresaSessao } from "@/lib/auth";
-import { listarNotificacoes } from "@/modules/notificacoes/notificacoes.service";
+import { contarNotificacoesNaoLidas } from "@/modules/notificacoes/notificacoes.service";
 import { escolherPainelAction } from "@/app/actions/shell";
 
 /** Moldura comum dos 6 painéis: menu superior, busca, notificações e avatar. */
 export async function AppShell({ perfil, children }: { perfil: Perfil; children: React.ReactNode }) {
   const ctx = await exigirContexto(perfil);
-  const [session, notificacoes, empresa] = await Promise.all([
+  const [session, naoLidas, empresa] = await Promise.all([
     auth(),
-    listarNotificacoes(ctx),
+    contarNotificacoesNaoLidas(ctx),
     obterMarcaEmpresaSessao(ctx.usuarioId),
   ]);
   const perfisUsuario = session?.user.perfis ?? [perfil];
   const ehSuperAdmin = Boolean(session?.user.superAdmin);
   const perfis = perfisAcessiveis(perfisUsuario, ehSuperAdmin);
   const painel = PAINEIS[perfil];
-  const mensagensNaoLidas = notificacoes.itens.filter(
-    (n) => !n.lida && (n.titulo.toLowerCase().includes("mensagem") || n.link?.includes("pre-cadastros") || n.link?.includes("repasses") || n.link?.includes("mensagens")),
-  ).length;
 
   const estiloMarca =
     empresa?.corPrimaria && /^#[0-9a-fA-F]{6}$/.test(empresa.corPrimaria)
@@ -70,28 +67,12 @@ export async function AppShell({ perfil, children }: { perfil: Perfil; children:
                 className="relative inline-flex size-9 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
               >
                 <MessageSquare className="size-4" />
-                {mensagensNaoLidas > 0 && (
-                  <span className="absolute right-1 top-1 flex min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-semibold leading-4 text-primary-foreground">
-                    {mensagensNaoLidas > 9 ? "9+" : mensagensNaoLidas}
-                  </span>
-                )}
               </Link>
             )}
             <CalculadoraRapida />
             <BotaoPrivacidade />
             <AjudaContextual />
-            <SinoNotificacoes
-              perfil={perfil}
-              naoLidas={notificacoes.naoLidas}
-              itens={notificacoes.itens.map((n) => ({
-                id: n.id,
-                titulo: n.titulo,
-                texto: n.texto,
-                link: n.link,
-                lida: n.lida,
-                criadoEm: n.criadoEm.toISOString(),
-              }))}
-            />
+            <SinoNotificacoes perfil={perfil} naoLidas={naoLidas} />
             <MenuUsuario
               nome={ctx.nome}
               email={ctx.email}

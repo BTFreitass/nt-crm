@@ -1,6 +1,7 @@
 import "server-only";
 import type { Processo } from "@/generated/prisma/enums";
 import { prisma, type Tx } from "@/lib/prisma";
+import { comCacheServidor, invalidarTagServidor } from "@/lib/cache-servidor";
 import { ErroNegocio } from "@/lib/result";
 import { escopoComissao, escopoLead, escopoPreCadastro, escopoRepasse, escopoReserva, type Contexto } from "@/lib/scope";
 import { PAINEIS } from "@/lib/paineis";
@@ -11,11 +12,25 @@ import { aplicarEfeitosReserva } from "@/modules/reservas/reservas.efeitos";
 import { podeConfigurarWorkflow } from "./workflow.policy";
 import { situacaoSchema, type SituacaoInput } from "./workflow.schema";
 
+const tagWorkflow = (empresaId: string) => `workflow-${empresaId}`;
+
 export async function listarSituacoes(ctx: Contexto, processo: Processo, incluirInativas = false) {
-  return prisma.workflowSituacao.findMany({
-    where: { empresaId: ctx.empresaId, processo, ...(incluirInativas ? {} : { ativa: true }) },
-    orderBy: { ordem: "asc" },
-  });
+  if (incluirInativas) {
+    return prisma.workflowSituacao.findMany({
+      where: { empresaId: ctx.empresaId, processo },
+      orderBy: { ordem: "asc" },
+    });
+  }
+  return comCacheServidor(
+    ["workflow-situacoes", ctx.empresaId, processo],
+    [tagWorkflow(ctx.empresaId)],
+    120,
+    () =>
+      prisma.workflowSituacao.findMany({
+        where: { empresaId: ctx.empresaId, processo, ativa: true },
+        orderBy: { ordem: "asc" },
+      }),
+  );
 }
 
 /** Situações com a quantidade de registros (para a tela de configuração). */
@@ -68,6 +83,9 @@ export async function criarColunaRapida(ctx: Contexto, entidade: EntidadeWorkflo
     });
     await registrarHistorico(tx, ctx, "WorkflowSituacao", s.id, "criada", null, s.nome);
     return s;
+  }).then((s) => {
+    invalidarTagServidor(tagWorkflow(ctx.empresaId));
+    return s;
   });
 }
 
@@ -82,6 +100,7 @@ export async function renomearColunaRapida(ctx: Contexto, id: string, nome: stri
     await tx.workflowSituacao.update({ where: { id }, data: { nome: nomeLimpo.slice(0, 60), cor: corLimpa } });
     await registrarDiferencas(tx, ctx, "WorkflowSituacao", id, { nome: atual.nome, cor: atual.cor }, { nome: nomeLimpo.slice(0, 60), cor: corLimpa });
   });
+  invalidarTagServidor(tagWorkflow(ctx.empresaId));
 }
 
 export async function excluirColunaRapida(ctx: Contexto, id: string) {
@@ -101,6 +120,7 @@ export async function excluirColunaRapida(ctx: Contexto, id: string) {
     await tx.workflowSituacao.delete({ where: { id } });
     await registrarHistorico(tx, ctx, "WorkflowSituacao", id, "excluida", s.nome, null);
   });
+  invalidarTagServidor(tagWorkflow(ctx.empresaId));
 }
 
 export async function reordenarColunasRapido(ctx: Contexto, entidade: EntidadeWorkflow, ids: string[]) {
@@ -110,6 +130,7 @@ export async function reordenarColunasRapido(ctx: Contexto, entidade: EntidadeWo
   const validos = new Set(existentes.map((s) => s.id));
   if (ids.some((id) => !validos.has(id))) throw new ErroNegocio("Lista de colunas inválida.");
   await prisma.$transaction(ids.map((id, ordem) => prisma.workflowSituacao.update({ where: { id }, data: { ordem } })));
+  invalidarTagServidor(tagWorkflow(ctx.empresaId));
 }
 
 export async function criarSituacao(ctx: Contexto, dados: SituacaoInput) {
@@ -119,13 +140,15 @@ export async function criarSituacao(ctx: Contexto, dados: SituacaoInput) {
     where: { empresaId: ctx.empresaId, processo: d.processo },
     orderBy: { ordem: "desc" },
   });
-  return prisma.$transaction(async (tx) => {
+  const criado = await prisma.$transaction(async (tx) => {
     const s = await tx.workflowSituacao.create({
       data: { ...d, prazoHoras: d.prazoHoras ?? null, empresaId: ctx.empresaId, ordem: (ultima?.ordem ?? -1) + 1 },
     });
     await registrarHistorico(tx, ctx, "WorkflowSituacao", s.id, "criada", null, s.nome);
     return s;
   });
+  invalidarTagServidor(tagWorkflow(ctx.empresaId));
+  return criado;
 }
 
 export async function atualizarSituacao(ctx: Contexto, id: string, dados: SituacaoInput) {
@@ -133,7 +156,7 @@ export async function atualizarSituacao(ctx: Contexto, id: string, dados: Situac
   const d = situacaoSchema.parse(dados);
   const atual = await prisma.workflowSituacao.findFirst({ where: { id, empresaId: ctx.empresaId } });
   if (!atual) throw new ErroNegocio("Situação não encontrada.");
-  return prisma.$transaction(async (tx) => {
+  await prisma.$transaction(async (tx) => {
     const novo = {
       nome: d.nome,
       cor: d.cor,
@@ -154,6 +177,7 @@ export async function atualizarSituacao(ctx: Contexto, id: string, dados: Situac
       { ...novo, camposObrigatorios: novo.camposObrigatorios.join(","), documentosObrigatorios: novo.documentosObrigatorios.join(","), perfisPermitidos: novo.perfisPermitidos.join(",") },
     );
   });
+  invalidarTagServidor(tagWorkflow(ctx.empresaId));
 }
 
 /** Grava a nova ordem (lista de ids na ordem desejada). */
@@ -163,6 +187,7 @@ export async function reordenarSituacoes(ctx: Contexto, processo: Processo, ids:
   const validos = new Set(existentes.map((s) => s.id));
   if (ids.length !== validos.size || ids.some((id) => !validos.has(id))) throw new ErroNegocio("Lista de situações inválida.");
   await prisma.$transaction(ids.map((id, ordem) => prisma.workflowSituacao.update({ where: { id }, data: { ordem } })));
+  invalidarTagServidor(tagWorkflow(ctx.empresaId));
 }
 
 export async function excluirSituacao(ctx: Contexto, id: string) {
@@ -180,6 +205,7 @@ export async function excluirSituacao(ctx: Contexto, id: string) {
     await tx.workflowSituacao.delete({ where: { id } });
     await registrarHistorico(tx, ctx, "WorkflowSituacao", id, "excluida", s.nome, null);
   });
+  invalidarTagServidor(tagWorkflow(ctx.empresaId));
 }
 
 export type EntidadeWorkflow = "Lead" | "PreCadastro" | "Reserva" | "Repasse" | "Comissao";

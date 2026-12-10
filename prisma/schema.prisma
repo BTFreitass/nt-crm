@@ -532,7 +532,7 @@ model Lead {
 
   @@index([empresaId, corretorId])
   @@index([empresaId, imobiliariaId])
-  @@index([empresaId, situacaoId])
+  @@index([empresaId, situacaoId, criadoEm])
 }
 
 model Interacao {
@@ -615,7 +615,7 @@ model Historico {
 
   usuario Usuario? @relation(fields: [usuarioId], references: [id])
 
-  @@index([entidade, entidadeId])
+  @@index([empresaId, entidade, entidadeId, criadoEm])
   @@index([empresaId, criadoEm])
   @@index([empresaId, usuarioId])
 }
@@ -632,7 +632,7 @@ model Notificacao {
 
   usuario Usuario @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
 
-  @@index([usuarioId, lida])
+  @@index([empresaId, usuarioId, lida, criadoEm])
 }
 
 model Documento {
@@ -653,7 +653,7 @@ model Documento {
 
   enviadoPor Usuario @relation(fields: [enviadoPorId], references: [id])
 
-  @@index([entidade, entidadeId])
+  @@index([empresaId, entidade, entidadeId, criadoEm])
 }
 
 model Mensagem {
@@ -667,7 +667,7 @@ model Mensagem {
 
   autor Usuario @relation(fields: [autorId], references: [id])
 
-  @@index([entidade, entidadeId])
+  @@index([empresaId, entidade, entidadeId, criadoEm])
 }
 
 // ───────────────────────── Fase 2: venda ─────────────────────────
@@ -755,7 +755,7 @@ model PreCadastro {
   reservas       Reserva[]
 
   @@index([empresaId, corretorId])
-  @@index([empresaId, situacaoId])
+  @@index([empresaId, situacaoId, criadoEm])
 }
 
 model Reserva {

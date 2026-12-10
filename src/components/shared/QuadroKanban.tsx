@@ -2,7 +2,6 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
 import {
   DndContext,
   DragOverlay,
@@ -403,7 +402,6 @@ export function QuadroKanban({
   superAdmin?: boolean;
   colunas: ColunaKanban[];
 }) {
-  const router = useRouter();
   const [colunas, setColunas] = useState(inicial);
   const [anteriorProps, setAnteriorProps] = useState(inicial);
   if (inicial !== anteriorProps) {
@@ -453,7 +451,6 @@ export function QuadroKanban({
         toast.success("Coluna atualizada.");
       }
       setModalColuna(null);
-      router.refresh();
     });
   }
 
@@ -472,7 +469,6 @@ export function QuadroKanban({
         return void toast.error(r.erro);
       }
       toast.success("Ordem das colunas salva.");
-      router.refresh();
     });
   }
 
@@ -494,7 +490,6 @@ export function QuadroKanban({
       );
       setExcluindoCard(null);
       toast.success(entidade === "PreCadastro" ? `Pasta "${card.titulo}" excluída.` : `Lead "${card.titulo}" excluído.`);
-      router.refresh();
     });
   }
 
@@ -505,7 +500,6 @@ export function QuadroKanban({
       if (!r.ok) return void toast.error(r.erro);
       setColunas((prev) => prev.filter((x) => x.id !== c.id));
       toast.success(`Coluna "${c.nome}" excluída.`);
-      router.refresh();
     });
   }
 
@@ -661,7 +655,6 @@ export function QuadroKanban({
         toast.error(r.erro);
       } else {
         toast.success(sucesso);
-        router.refresh();
       }
     });
   }

@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { Perfil } from "@/generated/prisma/enums";
@@ -17,6 +18,38 @@ import { MatchImoveis } from "./MatchImoveis";
 
 const iso = (d: Date | null | undefined) => (d ? d.toISOString() : null);
 
+async function BlocoMatchImoveis({
+  ctx,
+  empresaSlug,
+  nomeLead,
+  telefone,
+  empreendimentoId,
+  rendaFamiliar,
+  cidade,
+  bairro,
+}: {
+  ctx: Awaited<ReturnType<typeof exigirContexto>>;
+  empresaSlug: string | null;
+  nomeLead: string;
+  telefone: string | null;
+  empreendimentoId: string | null;
+  rendaFamiliar: number | null;
+  cidade: string | null;
+  bairro: string | null;
+}) {
+  const match = await sugerirImoveisParaLead(ctx, { empreendimentoId, rendaFamiliar, cidade, bairro });
+  return (
+    <MatchImoveis
+      empresaSlug={empresaSlug}
+      nomeLead={nomeLead}
+      telefone={telefone}
+      rendaFamiliar={match.rendaFamiliar}
+      valorMaximoSugerido={match.valorMaximoSugerido}
+      sugestoes={match.sugestoes}
+    />
+  );
+}
+
 export async function FichaLead({ perfil, id, aba }: { perfil: Perfil; id: string; aba?: string }) {
   const ctx = await exigirContexto(perfil);
   const [f, templates, empresa, pastaExistente] = await Promise.all([
@@ -34,12 +67,6 @@ export async function FichaLead({ perfil, id, aba }: { perfil: Perfil; id: strin
   const base = PAINEIS[perfil].rota;
   const p = lead.pessoa;
   const agora = agoraMs();
-  const match = await sugerirImoveisParaLead(ctx, {
-    empreendimentoId: lead.empreendimentoId,
-    rendaFamiliar: p.rendaFamiliar ? Number(p.rendaFamiliar) : null,
-    cidade: p.cidade,
-    bairro: p.bairro,
-  });
 
   return (
     <div className="grid gap-4">
@@ -85,14 +112,24 @@ export async function FichaLead({ perfil, id, aba }: { perfil: Perfil; id: strin
         }}
         templates={templates}
       />
-      <MatchImoveis
-        empresaSlug={empresa?.slug ?? null}
-        nomeLead={p.nome}
-        telefone={p.telefone}
-        rendaFamiliar={match.rendaFamiliar}
-        valorMaximoSugerido={match.valorMaximoSugerido}
-        sugestoes={match.sugestoes}
-      />
+      <Suspense
+        fallback={
+          <div className="rounded-lg border bg-card p-4 text-xs text-muted-foreground">
+            Calculando sugestões de imóveis compatíveis…
+          </div>
+        }
+      >
+        <BlocoMatchImoveis
+          ctx={ctx}
+          empresaSlug={empresa?.slug ?? null}
+          nomeLead={p.nome}
+          telefone={p.telefone}
+          empreendimentoId={lead.empreendimentoId}
+          rendaFamiliar={p.rendaFamiliar ? Number(p.rendaFamiliar) : null}
+          cidade={p.cidade}
+          bairro={p.bairro}
+        />
+      </Suspense>
       <AbasLead
         perfil={perfil}
         base={base}
