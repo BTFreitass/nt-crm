@@ -28,6 +28,28 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 
+const ROTULOS_CAMPOS_LEAD: Record<string, string> = {
+  nome: "Nome completo",
+  nascimento: "Data de nascimento",
+  cpf: "CPF",
+  cnpj: "CNPJ",
+  razaoSocial: "Razão Social",
+  rg: "RG",
+  regimeTrabalho: "Regime de trabalho / Autônomo",
+  profissao: "Profissão",
+  ocupacao: "Ocupação (Autônomo)",
+  rendaFamiliar: "Renda (R$)",
+  tem3AnosCarteira: "Tem 3 anos de carteira assinada?",
+  telefone: "Telefone",
+  email: "E-mail",
+  estadoCivil: "Estado civil",
+  possuiDependentes: "Possui dependente(s)?",
+  empreendimentoId: "Empreendimento",
+  corretorId: "Corretor responsável",
+  cep: "CEP",
+  cpfConjuge: "CPF do cônjuge",
+};
+
 type Entrada = z.input<typeof novoLeadSchema>;
 const sel = "h-9 w-full rounded-md border border-input bg-background px-2 text-sm shadow-xs";
 
@@ -126,21 +148,40 @@ export function FormLead({
     }
   }
 
-  const enviar = form.handleSubmit((dados) =>
-    startTransition(async () => {
-      setErro(null);
-      if (modo === "novo") {
-        const r = await criarLeadAction(perfil, dados);
-        if (!r.ok) return setErro(r.erro);
-        toast.success(r.data.pessoaReaproveitada ? "Lead criado. A pessoa já existia e o cadastro foi reaproveitado." : "Lead criado.");
-        router.push(`${base}/leads/${r.data.id}`);
-      } else {
-        const r = await atualizarLeadAction(perfil, leadId!, dados);
-        if (!r.ok) return setErro(r.erro);
-        toast.success("Dados salvos.");
-        router.refresh();
+  const camposComErro = Object.entries(e)
+    .filter(([, err]) => Boolean(err?.message))
+    .map(([k, err]) => ({
+      campo: k,
+      rotulo: ROTULOS_CAMPOS_LEAD[k] ?? k,
+      mensagem: err?.message ?? "Campo obrigatório.",
+    }));
+
+  const enviar = form.handleSubmit(
+    (dados) =>
+      startTransition(async () => {
+        setErro(null);
+        if (modo === "novo") {
+          const r = await criarLeadAction(perfil, dados);
+          if (!r.ok) return setErro(r.erro);
+          toast.success(r.data.pessoaReaproveitada ? "Lead criado. A pessoa já existia e o cadastro foi reaproveitado." : "Lead criado.");
+          router.push(`${base}/leads/${r.data.id}`);
+        } else {
+          const r = await atualizarLeadAction(perfil, leadId!, dados);
+          if (!r.ok) return setErro(r.erro);
+          toast.success("Dados salvos.");
+          router.refresh();
+        }
+      }),
+    (erros) => {
+      const lista = Object.keys(erros).map((k) => ROTULOS_CAMPOS_LEAD[k] ?? k);
+      if (lista.length > 0) {
+        toast.error(`Faltam informações obrigatórias: ${lista.join(", ")}.`, { duration: 7000 });
+        const primeiro = Object.keys(erros)[0];
+        const el = document.getElementById(`f-${primeiro}`);
+        el?.scrollIntoView({ behavior: "smooth", block: "center" });
+        el?.focus();
       }
-    }),
+    },
   );
 
   const campo = (nome: keyof Entrada, rotulo: string, props: React.ComponentProps<typeof Input> = {}) => (
@@ -156,6 +197,15 @@ export function FormLead({
       {erro && (
         <Alert variant="destructive">
           <AlertDescription>{erro}</AlertDescription>
+        </Alert>
+      )}
+      {camposComErro.length > 0 && (
+        <Alert variant="destructive">
+          <TriangleAlert />
+          <AlertDescription>
+            <strong>Faltam {camposComErro.length} informação(ões) obrigatória(s) para concluir o cadastro:</strong>{" "}
+            {camposComErro.map((c) => c.rotulo).join(", ")}.
+          </AlertDescription>
         </Alert>
       )}
       {aviso && (

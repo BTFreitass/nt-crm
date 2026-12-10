@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import type { z } from "zod";
-import { ChevronDown, Loader2, Save, UserRound } from "lucide-react";
+import { ChevronDown, Loader2, Save, TriangleAlert, UserRound } from "lucide-react";
 import { toast } from "sonner";
 import type { Perfil } from "@/generated/prisma/enums";
 import { atualizarClientePreCadastroAction } from "@/app/actions/precadastros";
@@ -18,6 +18,17 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+
+const ROTULOS_CAMPOS_CLIENTE: Record<string, string> = {
+  nome: "Nome completo",
+  telefone: "Telefone",
+  email: "E-mail",
+  cpf: "CPF",
+  cnpj: "CNPJ",
+  cpfConjuge: "CPF do cônjuge",
+  ocupacao: "Ocupação (Autônomo)",
+  cep: "CEP",
+};
 
 type EntradaPessoa = z.input<typeof dadosPessoaSchema>;
 export type ValoresPessoaPreCadastro = Partial<Record<keyof EntradaPessoa, string>>;
@@ -73,14 +84,33 @@ export function FormDadosClientePreCadastro({
     }
   }
 
-  const enviar = form.handleSubmit((dados) =>
-    startTransition(async () => {
-      setErro(null);
-      const r = await atualizarClientePreCadastroAction(perfil, preCadastroId, dados);
-      if (!r.ok) return setErro(r.erro);
-      toast.success("Dados do cliente atualizados.");
-      router.refresh();
-    }),
+  const camposComErro = Object.entries(e)
+    .filter(([, err]) => Boolean(err?.message))
+    .map(([k, err]) => ({
+      campo: k,
+      rotulo: ROTULOS_CAMPOS_CLIENTE[k] ?? k,
+      mensagem: err?.message ?? "Campo inválido.",
+    }));
+
+  const enviar = form.handleSubmit(
+    (dados) =>
+      startTransition(async () => {
+        setErro(null);
+        const r = await atualizarClientePreCadastroAction(perfil, preCadastroId, dados);
+        if (!r.ok) return setErro(r.erro);
+        toast.success("Dados do cliente atualizados.");
+        router.refresh();
+      }),
+    (erros) => {
+      const lista = Object.keys(erros).map((k) => ROTULOS_CAMPOS_CLIENTE[k] ?? k);
+      if (lista.length > 0) {
+        toast.error(`Revise ou preencha os campos: ${lista.join(", ")}.`, { duration: 7000 });
+        const primeiro = Object.keys(erros)[0];
+        const el = document.getElementById(`pc-cli-${primeiro}`);
+        el?.scrollIntoView({ behavior: "smooth", block: "center" });
+        el?.focus();
+      }
+    },
   );
 
   const campo = (nome: keyof EntradaPessoa, rotulo: string, props: React.ComponentProps<typeof Input> = {}) => (
@@ -110,6 +140,15 @@ export function FormDadosClientePreCadastro({
             {erro && (
               <Alert variant="destructive">
                 <AlertDescription>{erro}</AlertDescription>
+              </Alert>
+            )}
+            {camposComErro.length > 0 && (
+              <Alert variant="destructive">
+                <TriangleAlert />
+                <AlertDescription>
+                  <strong>Faltam {camposComErro.length} informação(ões) obrigatória(s) ou válidas:</strong>{" "}
+                  {camposComErro.map((c) => c.rotulo).join(", ")}.
+                </AlertDescription>
               </Alert>
             )}
 
