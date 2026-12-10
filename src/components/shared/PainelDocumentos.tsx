@@ -185,7 +185,7 @@ export function PainelDocumentos({
           onClick={() => trocarAba("PF")}
           className={cn(
             "inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors",
-            aba === "PF" ? "border-primary bg-primary text-primary-foreground" : "bg-background text-muted-foreground hover:text-foreground",
+            aba === "PF" ? "border-primary bg-primary text-primary-foreground shadow-sm" : "border-primary/25 bg-primary/10 text-primary hover:bg-primary/20 dark:text-primary-foreground/90",
           )}
         >
           <User className="size-3.5" /> Pessoa Física ({qtdPF})
@@ -195,7 +195,7 @@ export function PainelDocumentos({
           onClick={() => trocarAba("PJ")}
           className={cn(
             "inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors",
-            aba === "PJ" ? "border-primary bg-primary text-primary-foreground" : "bg-background text-muted-foreground hover:text-foreground",
+            aba === "PJ" ? "border-primary bg-primary text-primary-foreground shadow-sm" : "border-primary/25 bg-primary/10 text-primary hover:bg-primary/20 dark:text-primary-foreground/90",
           )}
         >
           <Building2 className="size-3.5" /> Pessoa Jurídica ({qtdPJ})
@@ -205,7 +205,7 @@ export function PainelDocumentos({
           onClick={() => trocarAba("PROCESSO")}
           className={cn(
             "inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors",
-            aba === "PROCESSO" ? "border-primary bg-primary text-primary-foreground" : "bg-background text-muted-foreground hover:text-foreground",
+            aba === "PROCESSO" ? "border-primary bg-primary text-primary-foreground shadow-sm" : "border-primary/25 bg-primary/10 text-primary hover:bg-primary/20 dark:text-primary-foreground/90",
           )}
         >
           <FileText className="size-3.5" /> Processo / Imóvel ({qtdProc})
@@ -215,7 +215,7 @@ export function PainelDocumentos({
           onClick={() => trocarAba("TODOS")}
           className={cn(
             "inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors",
-            aba === "TODOS" ? "border-primary bg-primary text-primary-foreground" : "bg-background text-muted-foreground hover:text-foreground",
+            aba === "TODOS" ? "border-primary bg-primary text-primary-foreground shadow-sm" : "border-primary/25 bg-primary/10 text-primary hover:bg-primary/20 dark:text-primary-foreground/90",
           )}
         >
           Todos ({docs.length})
