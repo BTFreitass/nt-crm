@@ -21,6 +21,7 @@ export const REGIMES_TRABALHO = [
 ];
 export const OPCOES_3_ANOS_CARTEIRA = ["Sim", "Não", "Sem informação"] as const;
 export const OPCOES_DEPENDENTES = ["Sim", "Não"] as const;
+export const TIPOS_IMOVEL_LEAD = ["Novo", "Usado", "Novo e Usado"] as const;
 
 export function ehAutonomoTexto(regime?: string | null, profissao?: string | null) {
   const norm = (s?: string | null) =>
@@ -145,6 +146,7 @@ const tags = z.preprocess(
 const novoLeadBase = z.object({
   ...pessoaCampos,
   empreendimentoId: z.string().min(1, "Escolha o empreendimento."),
+  tipoImovel: textoOpcional,
   origem: z.string().trim().min(2).default("Cadastro manual"),
   midia: textoOpcional,
   pdv: textoOpcional,
@@ -161,6 +163,7 @@ export const dadosLeadSchema = z
   .object({
     ...pessoaCampos,
     empreendimentoId: textoOpcional,
+    tipoImovel: textoOpcional,
     origem: z.string().trim().min(2),
     midia: textoOpcional,
     pdv: textoOpcional,

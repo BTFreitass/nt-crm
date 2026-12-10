@@ -382,6 +382,7 @@ export async function criarLead(ctx: Contexto, dados: unknown) {
         origem: d.origem,
         midia: d.midia ?? null,
         pdv: d.pdv ?? null,
+        tipoImovel: d.tipoImovel ?? null,
         tags: d.tags,
         vencimentoEm: primeira.prazoHoras ? new Date(Date.now() + primeira.prazoHoras * 3_600_000) : null,
       },
@@ -480,7 +481,7 @@ export async function atualizarDadosLead(ctx: Contexto, id: string, dados: unkno
     await registrarDiferencas(tx, ctx, "Lead", id, lead.pessoa, novaPessoa);
     await tx.pessoa.update({ where: { id: lead.pessoaId }, data: novaPessoa });
 
-    const novoLead = { empreendimentoId: d.empreendimentoId ?? null, origem: d.origem, midia: d.midia ?? null, pdv: d.pdv ?? null, tags: d.tags };
+    const novoLead = { empreendimentoId: d.empreendimentoId ?? null, tipoImovel: d.tipoImovel ?? null, origem: d.origem, midia: d.midia ?? null, pdv: d.pdv ?? null, tags: d.tags };
     await registrarDiferencas(tx, ctx, "Lead", id, { ...lead, tags: lead.tags.join(", ") }, { ...novoLead, tags: novoLead.tags.join(", ") });
     await tx.lead.update({ where: { id }, data: novoLead });
     await recalcularScore(tx, id);

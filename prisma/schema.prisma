@@ -514,6 +514,7 @@ model Lead {
   origem           String
   midia            String?
   pdv              String?
+  tipoImovel       String?
   score            Int       @default(0)
   tags             String[]
   vencimentoEm     DateTime?

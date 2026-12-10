@@ -19,6 +19,7 @@ import {
   OPCOES_DEPENDENTES,
   ORIGENS,
   REGIMES_TRABALHO,
+  TIPOS_IMOVEL_LEAD,
 } from "@/modules/leads/leads.schema";
 import { apenasDigitos, mascaraMoeda } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -332,6 +333,17 @@ export function FormLead({
             ))}
           </select>
           {e.empreendimentoId?.message && <p className="text-xs text-destructive">{e.empreendimentoId.message}</p>}
+        </div>
+        <div className="grid gap-1.5">
+          <Label htmlFor="f-tipoImovel">Tipo de imóvel (Novo / Usado)</Label>
+          <select id="f-tipoImovel" className={sel} {...register("tipoImovel")}>
+            <option value="">Selecione…</option>
+            {TIPOS_IMOVEL_LEAD.map((t) => (
+              <option key={t} value={t}>
+                {t === "Novo e Usado" ? "Novo e Usado (ambas as opções)" : `Imóvel ${t}`}
+              </option>
+            ))}
+          </select>
         </div>
 
         {modo === "novo" && corretores && (

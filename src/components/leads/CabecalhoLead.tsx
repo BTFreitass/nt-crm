@@ -32,6 +32,7 @@ type Lead = {
   corretorId: string | null;
   imobiliaria: string | null;
   empreendimento: string | null;
+  tipoImovel?: string | null;
   origem: string;
   criadoEm: string;
   vencimentoEm: string | null;
@@ -142,7 +143,14 @@ export function CabecalhoLead({
           </div>
           <div>
             <p className="text-xs text-muted-foreground">Interesse</p>
-            <p>{lead.empreendimento ?? "—"}</p>
+            <p>
+              {lead.empreendimento ?? "—"}
+              {lead.tipoImovel && (
+                <Badge variant="outline" className="ml-2 text-[10px]">
+                  {lead.tipoImovel}
+                </Badge>
+              )}
+            </p>
             <p className="text-muted-foreground">
               {lead.origem} · desde {formatarData(lead.criadoEm)}
             </p>
