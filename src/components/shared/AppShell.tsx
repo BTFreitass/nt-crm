@@ -13,8 +13,7 @@ import { SinoNotificacoes } from "@/components/shared/SinoNotificacoes";
 import { MenuUsuario } from "@/components/shared/MenuUsuario";
 import { SeletorPainel } from "@/components/shared/SeletorPainel";
 import { PAINEIS, menuDoPainel, perfisAcessiveis } from "@/lib/paineis";
-import { exigirContexto, auth } from "@/lib/auth";
-import { prisma } from "@/lib/prisma";
+import { exigirContexto, auth, obterMarcaEmpresaSessao } from "@/lib/auth";
 import { listarNotificacoes } from "@/modules/notificacoes/notificacoes.service";
 import { escolherPainelAction } from "@/app/actions/shell";
 
@@ -24,7 +23,7 @@ export async function AppShell({ perfil, children }: { perfil: Perfil; children:
   const [session, notificacoes, empresa] = await Promise.all([
     auth(),
     listarNotificacoes(ctx),
-    prisma.empresa.findUnique({ where: { id: ctx.empresaId }, select: { nome: true, logoUrl: true, corPrimaria: true } }),
+    obterMarcaEmpresaSessao(ctx.usuarioId),
   ]);
   const perfisUsuario = session?.user.perfis ?? [perfil];
   const ehSuperAdmin = Boolean(session?.user.superAdmin);

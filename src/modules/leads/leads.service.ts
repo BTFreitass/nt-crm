@@ -140,12 +140,11 @@ export async function quadroKanban(ctx: Contexto, filtroBruto: unknown) {
   }
 
   const base = whereLeads(ctx, { ...f, situacao: undefined, grupo: undefined });
-  const colunas = await Promise.all(
-    situacoes.map(async (s) => {
-      const where: Prisma.LeadWhereInput = { AND: [base, { situacaoId: s.id }] };
-      const [leads, total] = await Promise.all([
+  const situacaoIds = situacoes.map((s) => s.id);
+  const [todosLeads, totaisPorSituacao] = situacaoIds.length
+    ? await Promise.all([
         prisma.lead.findMany({
-          where,
+          where: { AND: [base, { situacaoId: { in: situacaoIds } }] },
           include: {
             pessoa: { select: { nome: true, telefone: true, rendaFamiliar: true } },
             corretor: { select: { nome: true } },
@@ -163,13 +162,28 @@ export async function quadroKanban(ctx: Contexto, filtroBruto: unknown) {
             },
           },
           orderBy: { criadoEm: "asc" },
-          take: 100,
+          take: 1000,
         }),
-        prisma.lead.count({ where }),
-      ]);
-      return { situacao: s, leads, total };
-    }),
-  );
+        prisma.lead.groupBy({
+          by: ["situacaoId"],
+          where: base,
+          _count: { _all: true },
+        }),
+      ])
+    : [[], []];
+
+  const porSituacao = new Map<string, typeof todosLeads>();
+  for (const lead of todosLeads) {
+    const lista = porSituacao.get(lead.situacaoId) ?? [];
+    if (lista.length < 100) lista.push(lead);
+    porSituacao.set(lead.situacaoId, lista);
+  }
+  const totalMap = new Map(totaisPorSituacao.map((t) => [t.situacaoId, t._count._all]));
+  const colunas = situacoes.map((s) => ({
+    situacao: s,
+    leads: porSituacao.get(s.id) ?? [],
+    total: totalMap.get(s.id) ?? 0,
+  }));
   return { colunas, filtro: f, menorPrecoPorEmp };
 }
 

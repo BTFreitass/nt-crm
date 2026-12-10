@@ -110,16 +110,35 @@ export async function quadroComissoes(ctx: Contexto, filtro: unknown) {
   const f = filtroComissoesSchema.parse(filtro);
   const situacoes = await listarSituacoes(ctx, "COMISSAO");
   const base = whereComissoes(ctx, { ...f, situacao: undefined, status: undefined });
-  return Promise.all(
-    situacoes.map(async (s) => {
-      const where = { AND: [base, { situacaoId: s.id }] };
-      const [itens, soma] = await Promise.all([
-        prisma.comissao.findMany({ where, include: incluirLista, orderBy: { criadoEm: "asc" }, take: 100 }),
-        prisma.comissao.aggregate({ where, _count: true, _sum: { valor: true } }),
-      ]);
-      return { situacao: s, itens, total: soma._count, valor: Number(soma._sum.valor ?? 0) };
-    }),
-  );
+  const situacaoIds = situacoes.map((s) => s.id);
+  const [todosItens, totaisPorSituacao] = situacaoIds.length
+    ? await Promise.all([
+        prisma.comissao.findMany({
+          where: { AND: [base, { situacaoId: { in: situacaoIds } }] },
+          include: incluirLista,
+          orderBy: { criadoEm: "asc" },
+          take: 1000,
+        }),
+        prisma.comissao.groupBy({
+          by: ["situacaoId"],
+          where: base,
+          _count: { _all: true },
+          _sum: { valor: true },
+        }),
+      ])
+    : [[], []];
+
+  const porSituacao = new Map<string, typeof todosItens>();
+  for (const item of todosItens) {
+    const lista = porSituacao.get(item.situacaoId) ?? [];
+    if (lista.length < 100) lista.push(item);
+    porSituacao.set(item.situacaoId, lista);
+  }
+  const aggMap = new Map(totaisPorSituacao.map((t) => [t.situacaoId, { total: t._count._all, valor: Number(t._sum.valor ?? 0) }]));
+  return situacoes.map((s) => {
+    const agg = aggMap.get(s.id);
+    return { situacao: s, itens: porSituacao.get(s.id) ?? [], total: agg?.total ?? 0, valor: agg?.valor ?? 0 };
+  });
 }
 
 export async function fichaComissao(ctx: Contexto, id: string) {

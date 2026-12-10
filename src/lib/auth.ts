@@ -48,10 +48,10 @@ const nextAuth = NextAuth({
 export const { handlers, signIn, signOut, unstable_update } = nextAuth;
 
 /**
- * Sessão atual. Marca a renderização como dinâmica antes de tocar no Auth.js
- * (exigência do Cache Components do Next 16).
+ * Sessão atual (deduplicada por requisição via React cache).
+ * Marca a renderização como dinâmica antes de tocar no Auth.js (exigência do Cache Components do Next 16).
  */
-export async function auth() {
+export const auth = cache(async () => {
   await connection();
   const session = await nextAuth.auth();
   if (!session?.user?.id) return session;
@@ -62,15 +62,26 @@ export async function auth() {
   session.user.deveTrocarSenha = estado.deveTrocarSenha;
   session.user.superAdmin = estado.superAdmin;
   return session;
-}
+});
 
-/** Estado atual do usuário no banco, deduplicado por requisição. */
+/** Estado atual do usuário + marca da empresa no banco, deduplicado por requisição. */
 const estadoDoUsuario = cache((usuarioId: string) =>
   prisma.usuario.findUnique({
     where: { id: usuarioId },
-    select: { ativo: true, deveTrocarSenha: true, superAdmin: true, empresa: { select: { ativa: true } } },
+    select: {
+      ativo: true,
+      deveTrocarSenha: true,
+      superAdmin: true,
+      empresa: { select: { ativa: true, nome: true, logoUrl: true, corPrimaria: true } },
+    },
   }),
 );
+
+/** Retorna a identidade visual da empresa já carregada na verificação de sessão (0 queries extras). */
+export async function obterMarcaEmpresaSessao(usuarioId: string) {
+  const estado = await estadoDoUsuario(usuarioId);
+  return estado?.empresa ?? null;
+}
 
 /** Rota da tela de troca de senha obrigatória. */
 export const ROTA_TROCAR_SENHA = "/trocar-senha";
