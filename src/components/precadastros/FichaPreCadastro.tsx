@@ -17,7 +17,11 @@ import { FormsPreCadastro } from "./FormsPreCadastro";
 import { BotaoLinkDocumentos } from "./BotaoLinkDocumentos";
 import { FormDadosClientePreCadastro } from "./FormDadosClientePreCadastro";
 import { ComprovanteAprovacao } from "./ComprovanteAprovacao";
-import { TIPO_COMPROVANTE_APROVACAO, TIPO_COMPROVANTE_CONDICIONADO } from "@/modules/documentos/catalogo-pf-pj";
+import {
+  TIPO_COMPROVANTE_APROVACAO,
+  TIPO_COMPROVANTE_CONDICIONADO,
+  TIPO_COMPROVANTE_RESTRICAO,
+} from "@/modules/documentos/catalogo-pf-pj";
 
 const n = (v: unknown) => (v === null || v === undefined ? "" : String(Number(v)).replace(".", ","));
 const moeda = (v: unknown) => formatarNumeroInput(v as number | string | null | undefined);
@@ -31,6 +35,11 @@ export async function FichaPreCadastro({ perfil, id }: { perfil: Perfil; id: str
   const base = PAINEIS[perfil].rota;
   const encerrado = (pc.situacao.finaliza || pc.situacao.cancela) && perfil !== "CORRESPONDENTE";
   const ehCondicionado = pc.situacao.nome.toLowerCase().includes("condicion");
+  const nomeSitNorm = pc.situacao.nome
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase();
+  const ehRestricao = pc.situacao.cancela || nomeSitNorm.includes("restri") || nomeSitNorm.includes("reprov");
   const comprovantesAprovacao = f.documentos
     .filter((d) => d.tipo === TIPO_COMPROVANTE_APROVACAO || d.tipo.toLowerCase().includes("aprova"))
     .map((d) => ({
@@ -41,6 +50,20 @@ export async function FichaPreCadastro({ perfil, id }: { perfil: Perfil; id: str
     }));
   const comprovantesCondicionado = f.documentos
     .filter((d) => d.tipo === TIPO_COMPROVANTE_CONDICIONADO || d.tipo.toLowerCase().includes("condicion"))
+    .map((d) => ({
+      id: d.id,
+      nomeArquivo: d.nomeArquivo,
+      enviadoPor: d.enviadoPor.nome,
+      criadoEm: d.criadoEm.toISOString(),
+    }));
+  const comprovantesRestricao = f.documentos
+    .filter((d) => {
+      const nDoc = d.tipo
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .toLowerCase();
+      return d.tipo === TIPO_COMPROVANTE_RESTRICAO || nDoc.includes("restri") || nDoc.includes("reprov");
+    })
     .map((d) => ({
       id: d.id,
       nomeArquivo: d.nomeArquivo,
@@ -140,6 +163,15 @@ export async function FichaPreCadastro({ perfil, id }: { perfil: Perfil; id: str
               preCadastroId={pc.id}
               podeAnexar={f.podeParecer}
               comprovantes={comprovantesCondicionado}
+            />
+          )}
+          {(ehRestricao || comprovantesRestricao.length > 0) && (
+            <ComprovanteAprovacao
+              modo="restricao"
+              perfil={perfil}
+              preCadastroId={pc.id}
+              podeAnexar={f.podeParecer}
+              comprovantes={comprovantesRestricao}
             />
           )}
           {pc.reservas.length > 0 && (

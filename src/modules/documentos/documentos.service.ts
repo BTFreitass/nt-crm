@@ -12,6 +12,7 @@ import {
   DOCUMENTOS_PROCESSO,
   TIPO_COMPROVANTE_APROVACAO,
   TIPO_COMPROVANTE_CONDICIONADO,
+  TIPO_COMPROVANTE_RESTRICAO,
   TODOS_TIPOS_DOCUMENTO,
   inferirCategoriaDocumento,
   type CategoriaDocumento,
@@ -71,7 +72,9 @@ export async function enviarDocumento(
 
   const tipoLimpo = tipo.trim();
   const aprovadoAutomatico =
-    (tipoLimpo === TIPO_COMPROVANTE_APROVACAO || tipoLimpo === TIPO_COMPROVANTE_CONDICIONADO) &&
+    (tipoLimpo === TIPO_COMPROVANTE_APROVACAO ||
+      tipoLimpo === TIPO_COMPROVANTE_CONDICIONADO ||
+      tipoLimpo === TIPO_COMPROVANTE_RESTRICAO) &&
     podeAvaliarDocumentos(ctx, entidade);
 
   const chave = `${ctx.empresaId}/${entidade}/${entidadeId}/${randomUUID()}-${nomeSeguro(arquivo.name)}`;

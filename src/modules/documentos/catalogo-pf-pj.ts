@@ -24,10 +24,12 @@ export const DOCUMENTOS_PJ = [
 
 export const TIPO_COMPROVANTE_APROVACAO = "Comprovante de aprovação de crédito";
 export const TIPO_COMPROVANTE_CONDICIONADO = "Comprovante de crédito condicionado";
+export const TIPO_COMPROVANTE_RESTRICAO = "Comprovante de restrição / reprovação";
 
 export const DOCUMENTOS_PROCESSO = [
   TIPO_COMPROVANTE_APROVACAO,
   TIPO_COMPROVANTE_CONDICIONADO,
+  TIPO_COMPROVANTE_RESTRICAO,
   "Ficha de reserva assinada",
   "Comprovante do sinal",
   "Contrato de compra e venda",
@@ -72,6 +74,8 @@ export function inferirCategoriaDocumento(tipo: string): CategoriaDocumento {
   if (
     lower.includes("aprova") ||
     lower.includes("condicion") ||
+    lower.includes("restri") ||
+    lower.includes("reprov") ||
     lower.includes("reserva") ||
     lower.includes("sinal") ||
     lower.includes("contrato") ||
