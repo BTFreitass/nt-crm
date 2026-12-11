@@ -141,3 +141,78 @@ export async function trocarSenha(ctx: Contexto, dados: unknown) {
     await registrarHistorico(tx, ctx, "Usuario", u.id, "senha", null, "alterada pelo próprio usuário");
   });
 }
+
+/** Ativa ou desativa um usuário diretamente (corta o acesso na hora ao desativar). */
+export async function alternarAtivoUsuario(ctx: Contexto, id: string, ativo: boolean) {
+  if (!podeGerenciarUsuarios(ctx)) throw new ErroNegocio("Sem permissão para gerenciar usuários.");
+  if (id === ctx.usuarioId && !ativo) throw new ErroNegocio("Você não pode desativar a si mesmo.");
+  const atual = await prisma.usuario.findFirst({
+    where: { ...escopoUsuario(ctx), id },
+    include: { perfis: true },
+  });
+  if (!atual) throw new ErroNegocio("Usuário não encontrado ou sem permissão.");
+  if (ctx.perfil === "IMOBILIARIA" && atual.perfis.some((p) => p.perfil !== "CORRETOR")) {
+    throw new ErroNegocio("Você só pode gerenciar corretores da sua imobiliária.");
+  }
+  if (ctx.perfil === "CORRESPONDENTE" && atual.perfis.some((p) => p.perfil !== "CORRESPONDENTE")) {
+    throw new ErroNegocio("Você só pode gerenciar membros da equipe do correspondente.");
+  }
+  await prisma.$transaction(async (tx) => {
+    await tx.usuario.update({ where: { id }, data: { ativo } });
+    await registrarHistorico(tx, ctx, "Usuario", id, "ativo", String(atual.ativo), String(ativo));
+  });
+}
+
+/** Exclui definitivamente um usuário sem movimentações vinculadas (somente Gestor ou Super-Admin). */
+export async function excluirUsuario(ctx: Contexto, id: string) {
+  if (ctx.perfil !== "GESTOR" && !ctx.superAdmin) {
+    throw new ErroNegocio("Somente Gestor ou Super-Admin podem excluir usuários.");
+  }
+  if (id === ctx.usuarioId) throw new ErroNegocio("Você não pode excluir o próprio usuário.");
+  const u = await prisma.usuario.findFirst({
+    where: { id, empresaId: ctx.empresaId },
+    include: {
+      _count: {
+        select: {
+          leadsResponsavel: true,
+          preCadastros: true,
+          reservas: true,
+          comissoes: true,
+          interacoes: true,
+          tarefas: true,
+        },
+      },
+    },
+  });
+  if (!u) throw new ErroNegocio("Usuário não encontrado.");
+  const vinculos =
+    u._count.leadsResponsavel +
+    u._count.preCadastros +
+    u._count.reservas +
+    u._count.comissoes +
+    u._count.interacoes +
+    u._count.tarefas;
+  if (vinculos > 0) {
+    throw new ErroNegocio(
+      `Não é possível excluir "${u.nome}" porque há ${vinculos} registro(s) vinculados (leads, pastas, reservas ou atividades). Use "Desativar" para cortar o acesso mantendo o histórico.`,
+    );
+  }
+  const [docsEnviados, msgsEnviadas] = await Promise.all([
+    prisma.documento.count({ where: { empresaId: ctx.empresaId, enviadoPorId: id } }),
+    prisma.mensagem.count({ where: { empresaId: ctx.empresaId, autorId: id } }),
+  ]);
+  if (docsEnviados > 0 || msgsEnviadas > 0) {
+    throw new ErroNegocio(
+      `Não é possível excluir "${u.nome}" porque há documentos ou mensagens enviadas por este usuário. Use "Desativar" para cortar o acesso mantendo o histórico.`,
+    );
+  }
+
+  await prisma.$transaction(async (tx) => {
+    await tx.historico.updateMany({ where: { usuarioId: id }, data: { usuarioId: null } });
+    await tx.notificacao.deleteMany({ where: { usuarioId: id } });
+    await tx.usuarioGrupoPermissao.deleteMany({ where: { usuarioId: id } });
+    await tx.usuarioPerfil.deleteMany({ where: { usuarioId: id } });
+    await tx.usuario.delete({ where: { id } });
+    await registrarHistorico(tx, ctx, "Usuario", id, "excluido", `${u.nome} (${u.email})`, null);
+  });
+}

@@ -2,10 +2,10 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Pencil, Plus } from "lucide-react";
+import { Loader2, Pencil, Plus, Trash2, UserCheck, UserX } from "lucide-react";
 import { toast } from "sonner";
 import type { Perfil } from "@/generated/prisma/enums";
-import { salvarUsuarioAction } from "@/app/actions/usuarios";
+import { alternarAtivoUsuarioAction, excluirUsuarioAction, salvarUsuarioAction } from "@/app/actions/usuarios";
 import { formatarTelefone } from "@/lib/format";
 import { PAINEIS } from "@/lib/paineis";
 import { Badge } from "@/components/ui/badge";
@@ -48,10 +48,32 @@ export function GerenciarUsuarios({
 }) {
   const router = useRouter();
   const [f, setF] = useState<Form | null>(null);
+  const [excluindo, setExcluindo] = useState<UsuarioLinha | null>(null);
   const [pendente, startTransition] = useTransition();
   const soCorretor = perfilAtual === "IMOBILIARIA" || perfilAtual === "COORDENADOR";
   const soCorrespondente = perfilAtual === "CORRESPONDENTE";
   const perfilRestrito = soCorretor || soCorrespondente;
+  const podeExcluir = perfilAtual === "GESTOR";
+
+  function alternarAtivo(u: UsuarioLinha) {
+    startTransition(async () => {
+      const r = await alternarAtivoUsuarioAction(perfilAtual, u.id, !u.ativo);
+      if (!r.ok) return void toast.error(r.erro);
+      toast.success(u.ativo ? `${u.nome} foi desativado(a).` : `${u.nome} foi reativado(a).`);
+      router.refresh();
+    });
+  }
+
+  function confirmarExclusao() {
+    if (!excluindo) return;
+    startTransition(async () => {
+      const r = await excluirUsuarioAction(perfilAtual, excluindo.id);
+      if (!r.ok) return void toast.error(r.erro);
+      toast.success(`Usuário "${excluindo.nome}" excluído.`);
+      setExcluindo(null);
+      router.refresh();
+    });
+  }
 
   const novo = (): Form => ({
     id: "",
@@ -122,9 +144,39 @@ export function GerenciarUsuarios({
                   <td className="py-2 text-right tabular-nums">{u.leads}</td>
                   <td className="py-2">{u.ativo ? <Badge className="bg-green-600 text-white">Ativo</Badge> : <Badge variant="outline">Inativo</Badge>}</td>
                   <td className="py-2 text-right">
-                    <Button variant="ghost" size="icon" aria-label={`Editar ${u.nome}`} onClick={() => setF({ ...u, telefone: u.telefone ?? "", creci: u.creci ?? "", senha: "" })}>
-                      <Pencil />
-                    </Button>
+                    <div className="inline-flex items-center justify-end gap-0.5">
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        title="Editar usuário"
+                        aria-label={`Editar ${u.nome}`}
+                        onClick={() => setF({ ...u, telefone: u.telefone ?? "", creci: u.creci ?? "", senha: "" })}
+                      >
+                        <Pencil className="size-4" />
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        disabled={pendente}
+                        title={u.ativo ? "Desativar usuário (corta o acesso na hora)" : "Reativar usuário"}
+                        aria-label={u.ativo ? `Desativar ${u.nome}` : `Reativar ${u.nome}`}
+                        onClick={() => alternarAtivo(u)}
+                      >
+                        {u.ativo ? <UserX className="size-4 text-amber-500" /> : <UserCheck className="size-4 text-emerald-500" />}
+                      </Button>
+                      {podeExcluir && (
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          disabled={pendente}
+                          title="Excluir usuário"
+                          aria-label={`Excluir ${u.nome}`}
+                          onClick={() => setExcluindo(u)}
+                        >
+                          <Trash2 className="size-4 text-destructive" />
+                        </Button>
+                      )}
+                    </div>
                   </td>
                 </tr>
               ))}
@@ -132,6 +184,39 @@ export function GerenciarUsuarios({
           </table>
         </div>
       </CardContent>
+
+      <Dialog open={!!excluindo} onOpenChange={(o) => !o && setExcluindo(null)}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Excluir usuário definitivamente?</DialogTitle>
+          </DialogHeader>
+          <p className="text-sm text-muted-foreground">
+            Deseja excluir <strong className="text-foreground">{excluindo?.nome}</strong> ({excluindo?.email})? Se o usuário já tiver leads, pastas ou atividades registradas, recomendamos usar <strong className="text-foreground">Desativar</strong> para preservar o histórico.
+          </p>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setExcluindo(null)}>
+              Cancelar
+            </Button>
+            {excluindo?.ativo && (
+              <Button
+                variant="secondary"
+                disabled={pendente}
+                onClick={() => {
+                  if (!excluindo) return;
+                  const alvo = excluindo;
+                  setExcluindo(null);
+                  alternarAtivo(alvo);
+                }}
+              >
+                Apenas desativar
+              </Button>
+            )}
+            <Button variant="destructive" disabled={pendente} onClick={confirmarExclusao}>
+              {pendente && <Loader2 className="size-4 animate-spin" />} Excluir
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={!!f} onOpenChange={(o) => !o && setF(null)}>
         <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
