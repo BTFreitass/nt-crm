@@ -17,7 +17,7 @@ import { FormsPreCadastro } from "./FormsPreCadastro";
 import { BotaoLinkDocumentos } from "./BotaoLinkDocumentos";
 import { FormDadosClientePreCadastro } from "./FormDadosClientePreCadastro";
 import { ComprovanteAprovacao } from "./ComprovanteAprovacao";
-import { TIPO_COMPROVANTE_APROVACAO } from "@/modules/documentos/catalogo-pf-pj";
+import { TIPO_COMPROVANTE_APROVACAO, TIPO_COMPROVANTE_CONDICIONADO } from "@/modules/documentos/catalogo-pf-pj";
 
 const n = (v: unknown) => (v === null || v === undefined ? "" : String(Number(v)).replace(".", ","));
 const moeda = (v: unknown) => formatarNumeroInput(v as number | string | null | undefined);
@@ -30,8 +30,17 @@ export async function FichaPreCadastro({ perfil, id }: { perfil: Perfil; id: str
   const mensagens = await mensagensParaChat(ctx, "PreCadastro", pc.id);
   const base = PAINEIS[perfil].rota;
   const encerrado = (pc.situacao.finaliza || pc.situacao.cancela) && perfil !== "CORRESPONDENTE";
+  const ehCondicionado = pc.situacao.nome.toLowerCase().includes("condicion");
   const comprovantesAprovacao = f.documentos
     .filter((d) => d.tipo === TIPO_COMPROVANTE_APROVACAO || d.tipo.toLowerCase().includes("aprova"))
+    .map((d) => ({
+      id: d.id,
+      nomeArquivo: d.nomeArquivo,
+      enviadoPor: d.enviadoPor.nome,
+      criadoEm: d.criadoEm.toISOString(),
+    }));
+  const comprovantesCondicionado = f.documentos
+    .filter((d) => d.tipo === TIPO_COMPROVANTE_CONDICIONADO || d.tipo.toLowerCase().includes("condicion"))
     .map((d) => ({
       id: d.id,
       nomeArquivo: d.nomeArquivo,
@@ -117,10 +126,20 @@ export async function FichaPreCadastro({ perfil, id }: { perfil: Perfil; id: str
           )}
           {(pc.situacao.finaliza || comprovantesAprovacao.length > 0) && (
             <ComprovanteAprovacao
+              modo="aprovado"
               perfil={perfil}
               preCadastroId={pc.id}
               podeAnexar={f.podeParecer}
               comprovantes={comprovantesAprovacao}
+            />
+          )}
+          {(ehCondicionado || comprovantesCondicionado.length > 0) && (
+            <ComprovanteAprovacao
+              modo="condicionado"
+              perfil={perfil}
+              preCadastroId={pc.id}
+              podeAnexar={f.podeParecer}
+              comprovantes={comprovantesCondicionado}
             />
           )}
           {pc.reservas.length > 0 && (

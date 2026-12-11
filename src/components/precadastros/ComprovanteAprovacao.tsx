@@ -2,11 +2,11 @@
 
 import { useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { CheckCircle2, Download, ExternalLink, Eye, FileCheck2, FileUp, Loader2, RotateCw, ZoomIn, ZoomOut } from "lucide-react";
+import { AlertCircle, CheckCircle2, Download, ExternalLink, Eye, FileCheck2, FileUp, Loader2, RotateCw, ZoomIn, ZoomOut } from "lucide-react";
 import { toast } from "sonner";
 import type { Perfil } from "@/generated/prisma/enums";
 import { enviarDocumentoAction } from "@/app/actions/documentos";
-import { TIPO_COMPROVANTE_APROVACAO } from "@/modules/documentos/catalogo-pf-pj";
+import { TIPO_COMPROVANTE_APROVACAO, TIPO_COMPROVANTE_CONDICIONADO } from "@/modules/documentos/catalogo-pf-pj";
 import { formatarDataHora } from "@/lib/format";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -24,11 +24,13 @@ export function ComprovanteAprovacao({
   preCadastroId,
   podeAnexar,
   comprovantes,
+  modo = "aprovado",
 }: {
   perfil: Perfil;
   preCadastroId: string;
   podeAnexar: boolean;
   comprovantes: DocComprovante[];
+  modo?: "aprovado" | "condicionado";
 }) {
   const router = useRouter();
   const formRef = useRef<HTMLFormElement>(null);
@@ -37,32 +39,50 @@ export function ComprovanteAprovacao({
   const [zoom, setZoom] = useState(100);
   const [rotacao, setRotacao] = useState(0);
 
+  const ehCond = modo === "condicionado";
+  const tipoDoc = ehCond ? TIPO_COMPROVANTE_CONDICIONADO : TIPO_COMPROVANTE_APROVACAO;
   const ehImagem = (nome: string) => /\.(jpe?g|png|webp|gif|bmp)$/i.test(nome);
   const ehPdf = (nome: string) => /\.pdf$/i.test(nome);
 
   function enviar(fd: FormData) {
-    fd.set("tipo", TIPO_COMPROVANTE_APROVACAO);
+    fd.set("tipo", tipoDoc);
     fd.set("categoriaPessoa", "PROCESSO");
     startTransition(async () => {
       const r = await enviarDocumentoAction(perfil, "PreCadastro", preCadastroId, fd);
       if (!r.ok) return void toast.error(r.erro);
-      toast.success("Comprovante de aprovação anexado com sucesso!");
+      toast.success(ehCond ? "Comprovante de condicionado anexado com sucesso!" : "Comprovante de aprovação anexado com sucesso!");
       formRef.current?.reset();
       router.refresh();
     });
   }
 
   return (
-    <div className="grid gap-3 rounded-lg border border-emerald-500/40 bg-emerald-500/5 p-3.5">
+    <div
+      className={
+        ehCond
+          ? "grid gap-3 rounded-lg border border-amber-500/40 bg-amber-500/5 p-3.5"
+          : "grid gap-3 rounded-lg border border-emerald-500/40 bg-emerald-500/5 p-3.5"
+      }
+    >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <CheckCircle2 className="size-4 text-emerald-500" />
+          {ehCond ? <AlertCircle className="size-4 text-amber-500" /> : <CheckCircle2 className="size-4 text-emerald-500" />}
           <div>
-            <p className="text-sm font-semibold text-emerald-700 dark:text-emerald-300">
-              Comprovante de aprovação de crédito (Carta / Espelho do banco)
+            <p
+              className={
+                ehCond
+                  ? "text-sm font-semibold text-amber-700 dark:text-amber-300"
+                  : "text-sm font-semibold text-emerald-700 dark:text-emerald-300"
+              }
+            >
+              {ehCond
+                ? "Comprovante de crédito condicionado (Espelho / Condições do banco)"
+                : "Comprovante de aprovação de crédito (Carta / Espelho do banco)"}
             </p>
             <p className="text-xs text-muted-foreground">
-              Anexe aqui o PDF ou imagem que comprova a aprovação do crédito pelo banco/correspondente.
+              {ehCond
+                ? "Anexe aqui o PDF ou imagem do retorno condicionado pelo banco/correspondente."
+                : "Anexe aqui o PDF ou imagem que comprova a aprovação do crédito pelo banco/correspondente."}
             </p>
           </div>
         </div>
@@ -73,7 +93,7 @@ export function ComprovanteAprovacao({
           {comprovantes.map((c) => (
             <li key={c.id} className="flex flex-wrap items-center justify-between gap-2 rounded-md border bg-background/80 px-3 py-2 text-xs">
               <div className="flex min-w-0 items-center gap-2">
-                <FileCheck2 className="size-4 shrink-0 text-emerald-500" />
+                <FileCheck2 className={ehCond ? "size-4 shrink-0 text-amber-500" : "size-4 shrink-0 text-emerald-500"} />
                 <div className="min-w-0">
                   <button
                     type="button"
@@ -119,9 +139,18 @@ export function ComprovanteAprovacao({
       {podeAnexar && (
         <form ref={formRef} action={enviar} className="flex flex-wrap items-center gap-2">
           <Input name="arquivo" type="file" accept=".pdf,image/*" required className="h-8 max-w-sm bg-background text-xs" />
-          <Button type="submit" size="sm" disabled={pendente} className="h-8 bg-emerald-600 text-white hover:bg-emerald-700">
+          <Button
+            type="submit"
+            size="sm"
+            disabled={pendente}
+            className={ehCond ? "h-8 bg-amber-600 text-white hover:bg-amber-700" : "h-8 bg-emerald-600 text-white hover:bg-emerald-700"}
+          >
             {pendente ? <Loader2 className="size-3.5 animate-spin" /> : <FileUp className="size-3.5" />}
-            {comprovantes.length > 0 ? "Anexar outro comprovante" : "Anexar comprovante de aprovação"}
+            {comprovantes.length > 0
+              ? "Anexar outro comprovante"
+              : ehCond
+                ? "Anexar comprovante de condicionado"
+                : "Anexar comprovante de aprovação"}
           </Button>
         </form>
       )}
@@ -133,7 +162,9 @@ export function ComprovanteAprovacao({
               <DialogHeader>
                 <div className="flex flex-wrap items-center justify-between gap-2 pr-6">
                   <div>
-                    <DialogTitle className="text-base">Comprovante de aprovação · {visualizando.nomeArquivo}</DialogTitle>
+                    <DialogTitle className="text-base">
+                      {ehCond ? "Comprovante de condicionado" : "Comprovante de aprovação"} · {visualizando.nomeArquivo}
+                    </DialogTitle>
                     <p className="text-xs text-muted-foreground">
                       Anexado por {visualizando.enviadoPor} · {formatarDataHora(visualizando.criadoEm)}
                     </p>

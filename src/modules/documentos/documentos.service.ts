@@ -11,6 +11,7 @@ import {
   DOCUMENTOS_PJ,
   DOCUMENTOS_PROCESSO,
   TIPO_COMPROVANTE_APROVACAO,
+  TIPO_COMPROVANTE_CONDICIONADO,
   TODOS_TIPOS_DOCUMENTO,
   inferirCategoriaDocumento,
   type CategoriaDocumento,
@@ -68,8 +69,10 @@ export async function enviarDocumento(
       ? categoriaInformada
       : inferirCategoriaDocumento(tipo);
 
+  const tipoLimpo = tipo.trim();
   const aprovadoAutomatico =
-    tipo.trim() === TIPO_COMPROVANTE_APROVACAO && podeAvaliarDocumentos(ctx, entidade);
+    (tipoLimpo === TIPO_COMPROVANTE_APROVACAO || tipoLimpo === TIPO_COMPROVANTE_CONDICIONADO) &&
+    podeAvaliarDocumentos(ctx, entidade);
 
   const chave = `${ctx.empresaId}/${entidade}/${entidadeId}/${randomUUID()}-${nomeSeguro(arquivo.name)}`;
   const ref = await salvarArquivo(chave, await arquivo.arrayBuffer(), arquivo.type || "application/octet-stream");
