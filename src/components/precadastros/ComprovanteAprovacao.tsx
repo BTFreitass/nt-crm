@@ -2,7 +2,7 @@
 
 import { useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { AlertCircle, CheckCircle2, Download, ExternalLink, Eye, FileCheck2, FileUp, Loader2, RotateCw, XCircle, ZoomIn, ZoomOut } from "lucide-react";
+import { AlertCircle, CheckCircle2, Download, ExternalLink, Eye, FileCheck2, FileUp, Loader2, XCircle } from "lucide-react";
 import { toast } from "sonner";
 import type { Perfil } from "@/generated/prisma/enums";
 import { enviarDocumentoAction } from "@/app/actions/documentos";
@@ -12,6 +12,7 @@ import {
   TIPO_COMPROVANTE_RESTRICAO,
 } from "@/modules/documentos/catalogo-pf-pj";
 import { formatarDataHora } from "@/lib/format";
+import { VisualizadorImagem } from "@/components/shared/VisualizadorImagem";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -79,8 +80,6 @@ export function ComprovanteAprovacao({
   const formRef = useRef<HTMLFormElement>(null);
   const [pendente, startTransition] = useTransition();
   const [visualizando, setVisualizando] = useState<DocComprovante | null>(null);
-  const [zoom, setZoom] = useState(100);
-  const [rotacao, setRotacao] = useState(0);
 
   const cfg = CONFIG_MODO[modo];
   const ehImagem = (nome: string) => /\.(jpe?g|png|webp|gif|bmp)$/i.test(nome);
@@ -125,11 +124,7 @@ export function ComprovanteAprovacao({
                 <div className="min-w-0">
                   <button
                     type="button"
-                    onClick={() => {
-                      setZoom(100);
-                      setRotacao(0);
-                      setVisualizando(c);
-                    }}
+                    onClick={() => setVisualizando(c)}
                     className="block truncate text-left font-medium hover:text-primary hover:underline"
                   >
                     {c.nomeArquivo}
@@ -145,11 +140,7 @@ export function ComprovanteAprovacao({
                   size="sm"
                   variant="outline"
                   className="h-7 gap-1 px-2 text-xs"
-                  onClick={() => {
-                    setZoom(100);
-                    setRotacao(0);
-                    setVisualizando(c);
-                  }}
+                  onClick={() => setVisualizando(c)}
                 >
                   <Eye className="size-3.5" /> Visualizar
                 </Button>
@@ -175,7 +166,7 @@ export function ComprovanteAprovacao({
       )}
 
       <Dialog open={!!visualizando} onOpenChange={(o) => !o && setVisualizando(null)}>
-        <DialogContent className="flex max-h-[92vh] flex-col gap-3 sm:max-w-4xl">
+        <DialogContent className="flex max-h-[94vh] flex-col gap-3 sm:max-w-5xl">
           {visualizando && (
             <>
               <DialogHeader>
@@ -188,45 +179,31 @@ export function ComprovanteAprovacao({
                       Anexado por {visualizando.enviadoPor} · {formatarDataHora(visualizando.criadoEm)}
                     </p>
                   </div>
-                  {ehImagem(visualizando.nomeArquivo) && (
-                    <div className="flex items-center gap-1">
-                      <Button type="button" size="icon" variant="outline" className="size-8" onClick={() => setZoom((z) => Math.max(50, z - 25))}>
-                        <ZoomOut className="size-4" />
-                      </Button>
-                      <span className="w-11 text-center text-xs font-medium tabular-nums">{zoom}%</span>
-                      <Button type="button" size="icon" variant="outline" className="size-8" onClick={() => setZoom((z) => Math.min(250, z + 25))}>
-                        <ZoomIn className="size-4" />
-                      </Button>
-                      <Button type="button" size="icon" variant="outline" className="size-8" onClick={() => setRotacao((r) => (r + 90) % 360)}>
-                        <RotateCw className="size-4" />
-                      </Button>
-                    </div>
-                  )}
                 </div>
               </DialogHeader>
-              <div className="flex min-h-[60vh] flex-1 items-center justify-center overflow-auto rounded-lg border bg-muted/40 p-3">
-                {ehImagem(visualizando.nomeArquivo) ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
-                    src={`/api/documentos/${visualizando.id}?perfil=${perfil}`}
-                    alt={visualizando.nomeArquivo}
-                    style={{ transform: `scale(${zoom / 100}) rotate(${rotacao}deg)` }}
-                    className="max-h-[65vh] max-w-full rounded object-contain transition-transform"
-                  />
-                ) : ehPdf(visualizando.nomeArquivo) ? (
-                  <iframe
-                    src={`/api/documentos/${visualizando.id}?perfil=${perfil}`}
-                    title={visualizando.nomeArquivo}
-                    className="h-[68vh] w-full rounded bg-white"
-                  />
-                ) : (
-                  <Button asChild size="sm">
-                    <a href={`/api/documentos/${visualizando.id}?perfil=${perfil}&baixar=1`} download={visualizando.nomeArquivo}>
-                      <Download className="size-4" /> Baixar arquivo
-                    </a>
-                  </Button>
-                )}
-              </div>
+              {ehImagem(visualizando.nomeArquivo) ? (
+                <VisualizadorImagem
+                  key={visualizando.id}
+                  src={`/api/documentos/${visualizando.id}?perfil=${perfil}`}
+                  alt={visualizando.nomeArquivo}
+                />
+              ) : (
+                <div className="flex min-h-[60vh] flex-1 items-center justify-center overflow-auto rounded-lg border bg-muted/40 p-3">
+                  {ehPdf(visualizando.nomeArquivo) ? (
+                    <iframe
+                      src={`/api/documentos/${visualizando.id}?perfil=${perfil}`}
+                      title={visualizando.nomeArquivo}
+                      className="h-[68vh] w-full rounded bg-white"
+                    />
+                  ) : (
+                    <Button asChild size="sm">
+                      <a href={`/api/documentos/${visualizando.id}?perfil=${perfil}&baixar=1`} download={visualizando.nomeArquivo}>
+                        <Download className="size-4" /> Baixar arquivo
+                      </a>
+                    </Button>
+                  )}
+                </div>
+              )}
               <div className="flex gap-2 border-t pt-2">
                 <Button asChild size="sm" variant="outline">
                   <a href={`/api/documentos/${visualizando.id}?perfil=${perfil}&baixar=1`} download={visualizando.nomeArquivo}>

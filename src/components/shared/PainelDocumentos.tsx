@@ -2,7 +2,7 @@
 
 import { useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Building2, Check, CircleAlert, Download, ExternalLink, Eye, FileText, FileUp, Loader2, RotateCcw, RotateCw, Trash2, User, X, ZoomIn, ZoomOut } from "lucide-react";
+import { Building2, Check, CircleAlert, Download, ExternalLink, Eye, FileText, FileUp, Loader2, RotateCcw, Trash2, User, X } from "lucide-react";
 import { toast } from "sonner";
 import type { Perfil } from "@/generated/prisma/enums";
 import { avaliarDocumentoAction, enviarDocumentoAction, excluirDocumentoAction } from "@/app/actions/documentos";
@@ -15,6 +15,7 @@ import {
 } from "@/modules/documentos/catalogo-pf-pj";
 import { formatarDataHora } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { VisualizadorImagem } from "@/components/shared/VisualizadorImagem";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -98,8 +99,6 @@ export function PainelDocumentos({
   const [visualizando, setVisualizando] = useState<DocLinha | null>(null);
   const [recusando, setRecusando] = useState<DocLinha | null>(null);
   const [motivoRecusa, setMotivoRecusa] = useState("");
-  const [zoom, setZoom] = useState(100);
-  const [rotacao, setRotacao] = useState(0);
 
   function abrirRecusa(doc: DocLinha) {
     setMotivoRecusa(doc.motivoRecusa ?? "");
@@ -107,8 +106,6 @@ export function PainelDocumentos({
   }
 
   function abrirVisualizador(doc: DocLinha) {
-    setZoom(100);
-    setRotacao(0);
     setVisualizando(doc);
   }
 
@@ -382,7 +379,7 @@ export function PainelDocumentos({
 
       {/* Visualizador próprio de documentos (imagens com zoom/rotação e PDF embutido) */}
       <Dialog open={!!visualizando} onOpenChange={(o) => !o && setVisualizando(null)}>
-        <DialogContent className="flex max-h-[92vh] flex-col gap-3 sm:max-w-4xl">
+        <DialogContent className="flex max-h-[94vh] flex-col gap-3 sm:max-w-5xl">
           {visualizando && (
             <>
               <DialogHeader>
@@ -398,52 +395,35 @@ export function PainelDocumentos({
                       {visualizando.nomeArquivo} · {visualizando.enviadoPor} · {formatarDataHora(visualizando.criadoEm)}
                     </p>
                   </div>
-                  {ehImagem(visualizando.nomeArquivo) && (
-                    <div className="flex items-center gap-1">
-                      <Button type="button" size="icon" variant="outline" className="size-8" title="Diminuir zoom" onClick={() => setZoom((z) => Math.max(50, z - 25))}>
-                        <ZoomOut className="size-4" />
-                      </Button>
-                      <span className="w-11 text-center text-xs font-medium tabular-nums">{zoom}%</span>
-                      <Button type="button" size="icon" variant="outline" className="size-8" title="Aumentar zoom" onClick={() => setZoom((z) => Math.min(250, z + 25))}>
-                        <ZoomIn className="size-4" />
-                      </Button>
-                      <Button type="button" size="icon" variant="outline" className="size-8" title="Girar 90°" onClick={() => setRotacao((r) => (r + 90) % 360)}>
-                        <RotateCw className="size-4" />
+                </div>
+              </DialogHeader>
+
+              {ehImagem(visualizando.nomeArquivo) ? (
+                <VisualizadorImagem
+                  key={visualizando.id}
+                  src={`/api/documentos/${visualizando.id}?perfil=${perfil}`}
+                  alt={visualizando.tipo}
+                />
+              ) : (
+                <div className="flex min-h-[60vh] flex-1 items-center justify-center overflow-auto rounded-lg border bg-muted/40 p-3">
+                  {ehPdf(visualizando.nomeArquivo) ? (
+                    <iframe
+                      src={`/api/documentos/${visualizando.id}?perfil=${perfil}`}
+                      title={visualizando.nomeArquivo}
+                      className="h-[68vh] w-full rounded bg-white"
+                    />
+                  ) : (
+                    <div className="text-center text-sm text-muted-foreground">
+                      <p>Pré-visualização não disponível para este formato de arquivo.</p>
+                      <Button asChild size="sm" className="mt-3">
+                        <a href={`/api/documentos/${visualizando.id}?perfil=${perfil}&baixar=1`} download={visualizando.nomeArquivo}>
+                          <Download className="size-4" /> Baixar arquivo
+                        </a>
                       </Button>
                     </div>
                   )}
                 </div>
-              </DialogHeader>
-
-              <div className="flex min-h-[60vh] flex-1 items-center justify-center overflow-auto rounded-lg border bg-muted/40 p-3">
-                {ehImagem(visualizando.nomeArquivo) ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
-                    src={`/api/documentos/${visualizando.id}?perfil=${perfil}`}
-                    alt={visualizando.tipo}
-                    style={{
-                      transform: `scale(${zoom / 100}) rotate(${rotacao}deg)`,
-                      transformOrigin: "center center",
-                    }}
-                    className="max-h-[65vh] max-w-full rounded object-contain transition-transform"
-                  />
-                ) : ehPdf(visualizando.nomeArquivo) ? (
-                  <iframe
-                    src={`/api/documentos/${visualizando.id}?perfil=${perfil}`}
-                    title={visualizando.nomeArquivo}
-                    className="h-[68vh] w-full rounded bg-white"
-                  />
-                ) : (
-                  <div className="text-center text-sm text-muted-foreground">
-                    <p>Pré-visualização não disponível para este formato de arquivo.</p>
-                    <Button asChild size="sm" className="mt-3">
-                      <a href={`/api/documentos/${visualizando.id}?perfil=${perfil}&baixar=1`} download={visualizando.nomeArquivo}>
-                        <Download className="size-4" /> Baixar arquivo
-                      </a>
-                    </Button>
-                  </div>
-                )}
-              </div>
+              )}
 
               <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-2">
                 <div className="flex flex-wrap gap-2">
