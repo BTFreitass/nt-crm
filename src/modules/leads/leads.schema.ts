@@ -143,24 +143,6 @@ export function camposObrigatoriosFaltandoCliente(
   }
   if (!p.possuiDependentes?.trim()) {
     faltando.push("Possui dependente(s)?");
-  } else if (p.possuiDependentes === "Sim") {
-    const deps = normalizarDependentesBanco(p.dependentes);
-    if (deps.length === 0) {
-      faltando.push("Dados dos dependentes");
-    } else {
-      const incompleto = deps.some(
-        (d) =>
-          !d.nome?.trim() ||
-          d.nome.trim().length < 2 ||
-          !d.nascimento?.trim() ||
-          !d.cpf?.trim() ||
-          !validarCpf(apenasDigitos(d.cpf)) ||
-          !d.parentesco?.trim(),
-      );
-      if (incompleto) {
-        faltando.push("Dados completos dos dependentes (Nome, Nascimento, CPF e Parentesco)");
-      }
-    }
   }
   return faltando;
 }
@@ -193,46 +175,6 @@ function validarRegrasCondicionais(
       path: ["regimeBens"],
       message: "Selecione o regime de bens do casamento.",
     });
-  }
-  if (d.possuiDependentes === "Sim") {
-    if (!d.dependentes || d.dependentes.length === 0) {
-      ctx.addIssue({
-        code: "custom",
-        path: ["dependentes"],
-        message: "Adicione pelo menos um dependente.",
-      });
-    } else {
-      d.dependentes.forEach((dep, idx) => {
-        if (!dep.nome || dep.nome.trim().length < 2) {
-          ctx.addIssue({
-            code: "custom",
-            path: ["dependentes", idx, "nome"],
-            message: "Informe o nome do dependente.",
-          });
-        }
-        if (!dep.nascimento?.trim()) {
-          ctx.addIssue({
-            code: "custom",
-            path: ["dependentes", idx, "nascimento"],
-            message: "Informe a data de nascimento.",
-          });
-        }
-        if (!dep.cpf?.trim()) {
-          ctx.addIssue({
-            code: "custom",
-            path: ["dependentes", idx, "cpf"],
-            message: "Informe o CPF do dependente.",
-          });
-        }
-        if (!dep.parentesco?.trim()) {
-          ctx.addIssue({
-            code: "custom",
-            path: ["dependentes", idx, "parentesco"],
-            message: "Informe o parentesco.",
-          });
-        }
-      });
-    }
   }
 }
 

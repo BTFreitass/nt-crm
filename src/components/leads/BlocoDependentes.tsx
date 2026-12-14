@@ -59,9 +59,9 @@ export function BlocoDependentes<T extends FieldValues>({
         <div className="flex items-center gap-2">
           <Users className="size-4 text-primary" />
           <div>
-            <p className="text-sm font-semibold">Dados dos dependentes ({fields.length})</p>
+            <p className="text-sm font-semibold">Dados dos dependentes ({fields.length}) <span className="font-normal text-muted-foreground">(opcional)</span></p>
             <p className="text-xs text-muted-foreground">
-              Preencha as informações de cada dependente e clique em &ldquo;+ Adicionar dependente&rdquo; se houver mais de um.
+              Preencha se já tiver os dados disponíveis e clique em &ldquo;+ Adicionar dependente&rdquo; se houver mais de um.
             </p>
           </div>
         </div>
@@ -88,7 +88,7 @@ export function BlocoDependentes<T extends FieldValues>({
             >
               <div className="grid gap-1">
                 <Label htmlFor={`${prefixoId}-dep-nome-${index}`} className="text-xs">
-                  Nome do dependente {index + 1} *
+                  Nome do dependente {index + 1}
                 </Label>
                 <Input
                   id={`${prefixoId}-dep-nome-${index}`}
@@ -100,7 +100,7 @@ export function BlocoDependentes<T extends FieldValues>({
 
               <div className="grid gap-1">
                 <Label htmlFor={`${prefixoId}-dep-nasc-${index}`} className="text-xs">
-                  Data de nascimento *
+                  Data de nascimento
                 </Label>
                 <Input
                   id={`${prefixoId}-dep-nasc-${index}`}
@@ -112,7 +112,7 @@ export function BlocoDependentes<T extends FieldValues>({
 
               <div className="grid gap-1">
                 <Label htmlFor={`${prefixoId}-dep-cpf-${index}`} className="text-xs">
-                  CPF *
+                  CPF
                 </Label>
                 <Input
                   id={`${prefixoId}-dep-cpf-${index}`}
@@ -125,7 +125,7 @@ export function BlocoDependentes<T extends FieldValues>({
 
               <div className="grid gap-1">
                 <Label htmlFor={`${prefixoId}-dep-par-${index}`} className="text-xs">
-                  Parentesco *
+                  Parentesco
                 </Label>
                 <select
                   id={`${prefixoId}-dep-par-${index}`}
