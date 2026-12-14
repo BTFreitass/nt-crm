@@ -506,16 +506,42 @@ export async function transferirLead(ctx: Contexto, id: string, corretorId: stri
   const corretor = (await listarCorretores(ctx)).find((c) => c.id === corretorId);
   if (!corretor) throw new ErroNegocio("Corretor inválido.");
   return prisma.$transaction(async (tx) => {
-    const lead = await tx.lead.findFirst({ where: { AND: [escopoLead(ctx), { id }] }, include: { corretor: true, pessoa: true } });
+    const lead = await tx.lead.findFirst({
+      where: { AND: [escopoLead(ctx), { id }] },
+      include: {
+        corretor: true,
+        pessoa: true,
+        preCadastros: { select: { id: true } },
+      },
+    });
     if (!lead) throw new ErroNegocio("Lead não encontrado ou sem permissão.");
     if (lead.corretorId === corretorId) return;
     await tx.lead.update({ where: { id }, data: { corretorId, imobiliariaId: corretor.imobiliariaId } });
     await registrarHistorico(tx, ctx, "Lead", id, "corretor", lead.corretor?.nome ?? null, corretor.nome);
+
+    // Transfere também todos os pré-cadastros (pastas) e tarefas em aberto vinculados a este lead
+    if (lead.preCadastros.length > 0) {
+      await tx.preCadastro.updateMany({
+        where: { empresaId: ctx.empresaId, leadId: id },
+        data: { corretorId },
+      });
+      for (const pc of lead.preCadastros) {
+        await registrarHistorico(tx, ctx, "PreCadastro", pc.id, "corretor", lead.corretor?.nome ?? null, corretor.nome);
+      }
+    }
+    await tx.tarefa.updateMany({
+      where: { empresaId: ctx.empresaId, leadId: id, concluida: false },
+      data: { responsavelId: corretorId },
+    });
+
     await notificar(tx, {
       empresaId: ctx.empresaId,
       usuarioId: corretorId,
       titulo: "Lead transferido para você",
-      texto: lead.pessoa.nome,
+      texto:
+        lead.preCadastros.length > 0
+          ? `${lead.pessoa.nome} (com ${lead.preCadastros.length} pasta(s) de pré-cadastro vinculada(s)).`
+          : lead.pessoa.nome,
       link: `${PAINEIS.CORRETOR.rota}/leads/${id}`,
     });
   });

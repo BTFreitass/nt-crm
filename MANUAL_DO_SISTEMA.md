@@ -252,4 +252,5 @@ Todas as páginas públicas são isoladas por `slug` da empresa:
 | 10/12/2026 | `8143907` / `87c0b80` / `cb354c5` | **Som nas notificações em tempo real** (com controle de silenciar), **destaque visual em todas as abas**, e **alerta/toast/rolagem automática listando campos obrigatórios faltantes** nos cadastros. |
 | 10/12/2026 | `557791e` | **Tipo de imóvel no cadastro do Lead:** campo **Novo / Usado / Novo e Usado (ambas as opções)** salvo no banco e exibido na ficha do lead. |
 | 11/12/2026 | `4269829` / `3ac98c3` | **Comprovantes de Crédito Condicionado e Restrição/Reprovação no Pré-cadastro** (cards amarelo e vermelho no topo da pasta, igual ao de Aprovado). |
-| 11/12/2026 | Atual | **Botões diretos de Desativar/Reativar e Excluir usuário** na tabela de Usuários (`/gestor/usuarios` e equipes), cortando o acesso na hora ao desativar e permitindo excluir usuários sem movimentações vinculadas. |
+| 11/12/2026 | `3855ec7` / `81b2ecb` | **Botões diretos de Desativar/Reativar e Excluir usuário** na tabela de Usuários (`/gestor/usuarios` e equipes). |
+| 14/12/2026 | Atual | **Transferência completa de Lead:** ao transferir um lead para outro corretor, todos os **pré-cadastros (pastas)** e **tarefas em aberto** vinculados ao lead são transferidos automaticamente junto, com registro no Histórico de cada pasta. |
