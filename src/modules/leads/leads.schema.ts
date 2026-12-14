@@ -90,6 +90,81 @@ export function combinarEstadoCivilComRegime(estadoCivil?: string | null, regime
   return base;
 }
 
+/**
+ * Verifica os campos obrigatórios completos do cadastro do cliente (usado como trava
+ * antes de avançar um Pré-cadastro para "Aguardando correspondente").
+ */
+export function camposObrigatoriosFaltandoCliente(
+  p: {
+    tipoPessoa?: string | null;
+    nome?: string | null;
+    razaoSocial?: string | null;
+    cpf?: string | null;
+    cnpj?: string | null;
+    nascimento?: Date | string | null;
+    rg?: string | null;
+    regimeTrabalho?: string | null;
+    profissao?: string | null;
+    ocupacao?: string | null;
+    rendaFamiliar?: unknown;
+    tem3AnosCarteira?: string | null;
+    telefone?: string | null;
+    email?: string | null;
+    estadoCivil?: string | null;
+    possuiDependentes?: string | null;
+    dependentes?: unknown;
+  },
+  rendaFallback?: unknown,
+): string[] {
+  const faltando: string[] = [];
+  if (!p.nome?.trim() || p.nome.trim().length < 3) faltando.push("Nome completo");
+  if (!p.nascimento) faltando.push("Data de nascimento");
+  if (p.tipoPessoa === "PJ") {
+    if (!p.cnpj?.trim()) faltando.push("CNPJ");
+    if (!p.razaoSocial?.trim()) faltando.push("Razão Social");
+  } else {
+    if (!p.cpf?.trim()) faltando.push("CPF");
+  }
+  if (!p.rg?.trim()) faltando.push("RG");
+  if (!p.regimeTrabalho?.trim()) faltando.push("Regime de trabalho / Autônomo");
+  if (!p.profissao?.trim()) faltando.push("Profissão");
+  if (ehAutonomoTexto(p.regimeTrabalho, p.profissao) && !p.ocupacao?.trim()) {
+    faltando.push("Ocupação (Autônomo)");
+  }
+  const renda = Number(p.rendaFamiliar ?? rendaFallback ?? 0);
+  if (!Number.isFinite(renda) || renda <= 0) faltando.push("Renda");
+  if (!p.tem3AnosCarteira?.trim()) faltando.push("Tem 3 anos de carteira assinada?");
+  if (!p.telefone || apenasDigitos(p.telefone).length < 10) faltando.push("Telefone");
+  if (!p.email?.trim()) faltando.push("E-mail");
+  if (!p.estadoCivil?.trim()) {
+    faltando.push("Estado civil");
+  } else if (ehCasadoTexto(p.estadoCivil) && !extrairRegimeBens(p.estadoCivil)) {
+    faltando.push("Regime de bens do casamento");
+  }
+  if (!p.possuiDependentes?.trim()) {
+    faltando.push("Possui dependente(s)?");
+  } else if (p.possuiDependentes === "Sim") {
+    const deps = normalizarDependentesBanco(p.dependentes);
+    if (deps.length === 0) {
+      faltando.push("Dados dos dependentes");
+    } else {
+      const incompleto = deps.some(
+        (d) =>
+          !d.nome?.trim() ||
+          d.nome.trim().length < 2 ||
+          !d.nascimento?.trim() ||
+          !d.cpf?.trim() ||
+          !validarCpf(apenasDigitos(d.cpf)) ||
+          !d.parentesco?.trim(),
+      );
+      if (incompleto) {
+        faltando.push("Dados completos dos dependentes (Nome, Nascimento, CPF e Parentesco)");
+      }
+    }
+  }
+  return faltando;
+}
+
 const textoObrigatorio = (msg: string) =>
   z.preprocess((v) => (typeof v === "string" ? v.trim() : ""), z.string().min(1, msg));
 

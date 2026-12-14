@@ -8,6 +8,7 @@ import { PAINEIS } from "@/lib/paineis";
 import { registrarDiferencas, registrarHistorico } from "@/modules/historico/historico.service";
 import { notificar, notificarLideranca } from "@/modules/notificacoes/notificacoes.service";
 import { camposFaltando, documentosFaltando, mensagemCamposFaltando, mensagemDocumentosFaltando } from "./workflow.campos";
+import { camposObrigatoriosFaltandoCliente } from "@/modules/leads/leads.schema";
 import { aplicarEfeitosReserva } from "@/modules/reservas/reservas.efeitos";
 import { podeConfigurarWorkflow } from "./workflow.policy";
 import { situacaoSchema, type SituacaoInput } from "./workflow.schema";
@@ -290,6 +291,22 @@ export async function moverNaTransacao(tx: Tx, ctx: Contexto, entidade: Entidade
   }
 
   if (!livreCorrespondente) {
+    const destinoNorm = destino.nome
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .toLowerCase();
+    if (entidade === "PreCadastro" && destinoNorm.includes("aguardando correspondente")) {
+      const pc = atual.registro as {
+        rendaComprovada?: unknown;
+        pessoa: Parameters<typeof camposObrigatoriosFaltandoCliente>[0];
+      };
+      const faltamCliente = camposObrigatoriosFaltandoCliente(pc.pessoa, pc.rendaComprovada);
+      if (faltamCliente.length > 0) {
+        throw new ErroNegocio(
+          `Para mover para "${destino.nome}", preencha os campos obrigatórios do cliente: ${faltamCliente.join(", ")}.`,
+        );
+      }
+    }
     const faltando = camposFaltando(atual.registro as never, destino.camposObrigatorios, processo);
     if (faltando.length) throw new ErroNegocio(mensagemCamposFaltando(destino.nome, faltando));
     if (destino.documentosObrigatorios.length) {
