@@ -70,8 +70,8 @@ export async function FichaPreCadastro({ perfil, id }: { perfil: Perfil; id: str
 
   return (
     <div className="grid gap-4">
-      <Link href={`${base}/pre-cadastros`} className="text-sm text-muted-foreground hover:underline">
-        ← Pré-cadastros
+      <Link href={`${base}/pre-cadastros/kanban`} className="w-fit text-sm text-muted-foreground hover:underline">
+        ← Voltar para o Kanban
       </Link>
       <Card>
         <CardContent className="grid gap-4">
