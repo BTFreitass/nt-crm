@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { exigirContexto, signOut, unstable_update } from "@/lib/auth";
 import type { Perfil } from "@/generated/prisma/enums";
 import { buscaGlobal, type ResultadoBusca } from "@/modules/busca/busca.service";
-import { listarNotificacoes, marcarTodasComoLidas } from "@/modules/notificacoes/notificacoes.service";
+import { listarNotificacoes, marcarNotificacaoComoLida, marcarTodasComoLidas } from "@/modules/notificacoes/notificacoes.service";
 import { executar, type Resultado } from "@/lib/result";
 import { PAINEIS } from "@/lib/paineis";
 import { redirect } from "next/navigation";
@@ -39,6 +39,13 @@ export async function marcarNotificacoesLidasAction(perfil: Perfil): Promise<Res
   return executar(async () => {
     await marcarTodasComoLidas(await exigirContexto(perfil));
     revalidatePath(PAINEIS[perfil].rota, "layout");
+    return undefined;
+  });
+}
+
+export async function marcarNotificacaoLidaAction(perfil: Perfil, id: string): Promise<Resultado<undefined>> {
+  return executar(async () => {
+    await marcarNotificacaoComoLida(await exigirContexto(perfil), id);
     return undefined;
   });
 }

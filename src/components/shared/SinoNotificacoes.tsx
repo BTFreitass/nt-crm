@@ -2,11 +2,11 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { Bell, Loader2, Volume2, VolumeX } from "lucide-react";
 import { toast } from "sonner";
 import type { Perfil } from "@/generated/prisma/enums";
-import { carregarNotificacoesAction, marcarNotificacoesLidasAction } from "@/app/actions/shell";
+import { carregarNotificacoesAction, marcarNotificacaoLidaAction, marcarNotificacoesLidasAction } from "@/app/actions/shell";
 import { formatarDataHora } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -108,6 +108,16 @@ export function SinoNotificacoes({ perfil, naoLidas: naoLidasInicial }: { perfil
     if (proximo) tocarSomNotificacao();
   }
 
+  const marcarUmaComoLida = useCallback(
+    (n: Item) => {
+      if (n.lida) return;
+      setNaoLidas((prev) => Math.max(0, prev - 1));
+      setItens((prev) => (prev ? prev.map((i) => (i.id === n.id ? { ...i, lida: true } : i)) : prev));
+      void marcarNotificacaoLidaAction(perfil, n.id);
+    },
+    [perfil],
+  );
+
   // Polling leve para disparar pop-up automático sempre que chegar uma nova notificação
   useEffect(() => {
     let cancelado = false;
@@ -137,7 +147,10 @@ export function SinoNotificacoes({ perfil, naoLidas: naoLidasInicial }: { perfil
             action: n.link
               ? {
                   label: "Abrir",
-                  onClick: () => router.push(n.link!),
+                  onClick: () => {
+                    marcarUmaComoLida(n);
+                    router.push(n.link!);
+                  },
                 }
               : undefined,
           });
@@ -162,7 +175,7 @@ export function SinoNotificacoes({ perfil, naoLidas: naoLidasInicial }: { perfil
       window.clearInterval(timer);
       document.removeEventListener("visibilitychange", aoFocar);
     };
-  }, [router]);
+  }, [marcarUmaComoLida, router]);
 
   const lista = itens ?? [];
   const visiveis = soNaoLidas ? lista.filter((i) => !i.lida) : lista;
@@ -261,11 +274,21 @@ export function SinoNotificacoes({ perfil, naoLidas: naoLidasInicial }: { perfil
                 </div>
               );
               return n.link ? (
-                <Link key={n.id} href={n.link} onClick={() => setAberto(false)} className="block hover:bg-accent">
+                <Link
+                  key={n.id}
+                  href={n.link}
+                  onClick={() => {
+                    marcarUmaComoLida(n);
+                    setAberto(false);
+                  }}
+                  className="block hover:bg-accent"
+                >
                   {conteudo}
                 </Link>
               ) : (
-                <div key={n.id}>{conteudo}</div>
+                <div key={n.id} onClick={() => marcarUmaComoLida(n)} className="cursor-pointer hover:bg-accent">
+                  {conteudo}
+                </div>
               );
             })
           )}

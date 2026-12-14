@@ -28,6 +28,13 @@ export async function marcarTodasComoLidas(ctx: Contexto) {
   });
 }
 
+export async function marcarNotificacaoComoLida(ctx: Contexto, id: string) {
+  await prisma.notificacao.updateMany({
+    where: { id, empresaId: ctx.empresaId, usuarioId: ctx.usuarioId, lida: false },
+    data: { lida: true },
+  });
+}
+
 export async function notificar(
   tx: Tx,
   dados: { empresaId: string; usuarioId: string; titulo: string; texto: string; link?: string },
