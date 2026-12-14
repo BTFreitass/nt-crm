@@ -38,7 +38,7 @@ export async function AppShell({ perfil, children }: { perfil: Perfil; children:
   return (
     <div className="flex min-h-screen flex-col bg-muted/30" style={estiloMarca}>
       <header className="no-print sticky top-0 z-40 border-b bg-background/95 backdrop-blur">
-        <div className="mx-auto flex h-14 max-w-[1600px] items-center gap-1.5 px-2.5 sm:gap-3 sm:px-4">
+        <div className="flex h-14 w-full items-center gap-1.5 px-2.5 sm:gap-3 sm:px-5">
           <Link href={painel.rota} className="flex shrink-0 items-center gap-2" aria-label="Início">
             {empresa?.logoUrl ? (
               // eslint-disable-next-line @next/next/no-img-element
@@ -91,7 +91,7 @@ export async function AppShell({ perfil, children }: { perfil: Perfil; children:
       </header>
       {ehSuperAdmin && perfil !== "GESTOR" && (
         <div className="no-print border-b bg-primary/5">
-          <div className="mx-auto flex max-w-[1600px] flex-wrap items-center justify-between gap-2 px-3 py-1.5 text-xs sm:px-4">
+          <div className="flex w-full flex-wrap items-center justify-between gap-2 px-3 py-1.5 text-xs sm:px-5">
             <span className="text-muted-foreground">
               Modo Super-Admin: <strong className="text-foreground">{painel.nome}</strong>
             </span>
@@ -109,7 +109,7 @@ export async function AppShell({ perfil, children }: { perfil: Perfil; children:
         </div>
       )}
       <RastreadorAcesso perfil={perfil} />
-      <main className="mx-auto w-full max-w-[1600px] flex-1 px-3 py-4 pb-24 sm:px-4 sm:py-6 md:pb-6">{children}</main>
+      <main className="w-full flex-1 px-3 py-4 pb-24 sm:px-5 sm:py-6 md:pb-6">{children}</main>
       <BarraMobile perfil={perfil} />
     </div>
   );
