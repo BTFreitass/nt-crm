@@ -8,6 +8,7 @@ import { formatarNumeroInput } from "@/lib/format";
 import { PAINEIS } from "@/lib/paineis";
 import { prisma } from "@/lib/prisma";
 import { fichaLead } from "@/modules/leads/leads.service";
+import { normalizarDependentesBanco } from "@/modules/leads/leads.schema";
 import { podeTransferirLead } from "@/modules/leads/leads.policy";
 import { listarTemplatesAtivos } from "@/modules/comercial/comercial.service";
 import { sugerirImoveisParaLead } from "@/modules/match/match.service";
@@ -165,6 +166,7 @@ export async function FichaLead({ perfil, id, aba }: { perfil: Perfil; id: strin
           dataAdmissao: p.dataAdmissao ? p.dataAdmissao.toISOString().slice(0, 10) : "",
           tem3AnosCarteira: p.tem3AnosCarteira ?? "",
           possuiDependentes: p.possuiDependentes ?? "",
+          dependentes: normalizarDependentesBanco(p.dependentes),
           nascimento: p.nascimento ? p.nascimento.toISOString().slice(0, 10) : "",
           cep: p.cep ?? "",
           endereco: p.endereco ?? "",

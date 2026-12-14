@@ -20,7 +20,9 @@ import {
   ORIGENS,
   REGIMES_TRABALHO,
   TIPOS_IMOVEL_LEAD,
+  type DependenteDados,
 } from "@/modules/leads/leads.schema";
+import { BlocoDependentes } from "./BlocoDependentes";
 import { apenasDigitos, mascaraMoeda } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -45,6 +47,7 @@ const ROTULOS_CAMPOS_LEAD: Record<string, string> = {
   email: "E-mail",
   estadoCivil: "Estado civil",
   possuiDependentes: "Possui dependente(s)?",
+  dependentes: "Dados dos dependentes",
   empreendimentoId: "Empreendimento",
   corretorId: "Corretor responsável",
   cep: "CEP",
@@ -54,7 +57,9 @@ const ROTULOS_CAMPOS_LEAD: Record<string, string> = {
 type Entrada = z.input<typeof novoLeadSchema>;
 const sel = "h-9 w-full rounded-md border border-input bg-background px-2 text-sm shadow-xs";
 
-export type ValoresLead = Partial<Record<keyof Entrada, string>>;
+export type ValoresLead = Partial<Record<Exclude<keyof Entrada, "dependentes">, string>> & {
+  dependentes?: DependenteDados[];
+};
 
 export function FormLead({
   perfil,
@@ -99,8 +104,10 @@ export function FormLead({
   const tipoPessoaAtual = useWatch({ control, name: "tipoPessoa" });
   const regimeAtual = useWatch({ control, name: "regimeTrabalho" });
   const profissaoAtual = useWatch({ control, name: "profissao" });
+  const possuiDependentesAtual = useWatch({ control, name: "possuiDependentes" });
   const ehAutonomo = ehAutonomoTexto(String(regimeAtual ?? ""), String(profissaoAtual ?? ""));
   const ehPJ = tipoPessoaAtual === "PJ";
+  const temDependentes = possuiDependentesAtual === "Sim";
 
   async function checarDuplicidade() {
     if (modo !== "novo") return;
@@ -359,6 +366,14 @@ export function FormLead({
             </select>
           </div>
         )}
+
+        <BlocoDependentes
+          control={control}
+          register={register}
+          errors={formState.errors}
+          visivel={temDependentes}
+          prefixoId="f"
+        />
       </div>
 
       <button type="button" className="flex w-fit items-center gap-1 text-sm font-medium text-primary" onClick={() => setMais(!mais)}>

@@ -9,7 +9,16 @@ import { ChevronDown, Loader2, Save, TriangleAlert, UserRound } from "lucide-rea
 import { toast } from "sonner";
 import type { Perfil } from "@/generated/prisma/enums";
 import { atualizarClientePreCadastroAction } from "@/app/actions/precadastros";
-import { dadosPessoaSchema, ehAutonomoTexto, ESTADOS_CIVIS, OPCOES_3_ANOS_CARTEIRA, OPCOES_DEPENDENTES, REGIMES_TRABALHO } from "@/modules/leads/leads.schema";
+import {
+  dadosPessoaSchema,
+  ehAutonomoTexto,
+  ESTADOS_CIVIS,
+  OPCOES_3_ANOS_CARTEIRA,
+  OPCOES_DEPENDENTES,
+  REGIMES_TRABALHO,
+  type DependenteDados,
+} from "@/modules/leads/leads.schema";
+import { BlocoDependentes } from "@/components/leads/BlocoDependentes";
 import { apenasDigitos, mascaraMoeda } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -31,7 +40,9 @@ const ROTULOS_CAMPOS_CLIENTE: Record<string, string> = {
 };
 
 type EntradaPessoa = z.input<typeof dadosPessoaSchema>;
-export type ValoresPessoaPreCadastro = Partial<Record<keyof EntradaPessoa, string>>;
+export type ValoresPessoaPreCadastro = Partial<Record<Exclude<keyof EntradaPessoa, "dependentes">, string>> & {
+  dependentes?: DependenteDados[];
+};
 const sel = "h-9 w-full rounded-md border border-input bg-background px-2 text-sm shadow-xs";
 
 export function FormDadosClientePreCadastro({
@@ -61,7 +72,9 @@ export function FormDadosClientePreCadastro({
   const e = formState.errors as Record<string, { message?: string } | undefined>;
   const regimeAtual = useWatch({ control, name: "regimeTrabalho" });
   const profissaoAtual = useWatch({ control, name: "profissao" });
+  const possuiDependentesAtual = useWatch({ control, name: "possuiDependentes" });
   const ehAutonomo = ehAutonomoTexto(String(regimeAtual ?? ""), String(profissaoAtual ?? ""));
+  const temDependentes = possuiDependentesAtual === "Sim";
 
   async function buscarCep() {
     const cep = apenasDigitos(String(getValues("cep") ?? ""));
@@ -257,6 +270,14 @@ export function FormDadosClientePreCadastro({
                   ))}
                 </select>
               </div>
+
+              <BlocoDependentes
+                control={control}
+                register={register}
+                errors={formState.errors}
+                visivel={temDependentes}
+                prefixoId="pc-cli"
+              />
 
               <div className="grid gap-1">
                 <Label htmlFor="pc-cli-cep" className="text-xs">

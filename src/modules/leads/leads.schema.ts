@@ -21,7 +21,37 @@ export const REGIMES_TRABALHO = [
 ];
 export const OPCOES_3_ANOS_CARTEIRA = ["Sim", "Não", "Sem informação"] as const;
 export const OPCOES_DEPENDENTES = ["Sim", "Não"] as const;
+export const PARENTESCOS_DEPENDENTE = ["Filho(a)", "Enteado(a)", "Cônjuge / Companheiro(a)", "Pai / Mãe", "Irmão / Irmã", "Outro"] as const;
 export const TIPOS_IMOVEL_LEAD = ["Novo", "Usado", "Novo e Usado"] as const;
+
+export const dependenteSchema = z.object({
+  nome: z.string().trim().min(2, "Informe o nome do dependente."),
+  cpf: z.preprocess(
+    (v) => (typeof v === "string" ? apenasDigitos(v) || null : v),
+    z.string().refine(validarCpf, "CPF do dependente inválido.").nullable().optional(),
+  ),
+  nascimento: textoOpcional,
+  parentesco: textoOpcional,
+});
+
+export type DependenteDados = {
+  nome: string;
+  cpf?: string | null;
+  nascimento?: string | null;
+  parentesco?: string | null;
+};
+
+export function normalizarDependentesBanco(raw: unknown): DependenteDados[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === "object")
+    .map((item) => ({
+      nome: typeof item.nome === "string" ? item.nome : "",
+      cpf: typeof item.cpf === "string" ? item.cpf : "",
+      nascimento: typeof item.nascimento === "string" ? item.nascimento : "",
+      parentesco: typeof item.parentesco === "string" ? item.parentesco : "",
+    }));
+}
 
 export function ehAutonomoTexto(regime?: string | null, profissao?: string | null) {
   const norm = (s?: string | null) =>
@@ -63,6 +93,7 @@ function validarLeadCompleto(
     ocupacao?: string | null;
     tem3AnosCarteira?: string | null;
     possuiDependentes?: string | null;
+    dependentes?: DependenteDados[];
     rendaFamiliar?: number | null;
   },
   ctx: z.RefinementCtx,
@@ -88,6 +119,9 @@ function validarLeadCompleto(
   if (!d.estadoCivil?.trim()) ctx.addIssue({ code: "custom", path: ["estadoCivil"], message: "Informe o estado civil." });
   if (!d.possuiDependentes?.trim()) {
     ctx.addIssue({ code: "custom", path: ["possuiDependentes"], message: "Informe se possui dependente(s)." });
+  }
+  if (d.possuiDependentes === "Sim" && (!d.dependentes || d.dependentes.length === 0)) {
+    ctx.addIssue({ code: "custom", path: ["dependentes"], message: "Adicione pelo menos um dependente." });
   }
 }
 
@@ -127,6 +161,7 @@ export const pessoaCampos = {
   dataAdmissao: dataOpcional,
   tem3AnosCarteira: textoOpcional,
   possuiDependentes: textoOpcional,
+  dependentes: z.array(dependenteSchema).max(20).optional().default([]),
   nascimento: dataOpcional,
   cep: z.preprocess((v) => (typeof v === "string" ? apenasDigitos(v) || null : v), z.string().length(8, "CEP com 8 dígitos.").nullable().optional()),
   endereco: textoOpcional,

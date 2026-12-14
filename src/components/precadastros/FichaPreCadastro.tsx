@@ -17,11 +17,8 @@ import { FormsPreCadastro } from "./FormsPreCadastro";
 import { BotaoLinkDocumentos } from "./BotaoLinkDocumentos";
 import { FormDadosClientePreCadastro } from "./FormDadosClientePreCadastro";
 import { ComprovanteAprovacao } from "./ComprovanteAprovacao";
-import {
-  TIPO_COMPROVANTE_APROVACAO,
-  TIPO_COMPROVANTE_CONDICIONADO,
-  TIPO_COMPROVANTE_RESTRICAO,
-} from "@/modules/documentos/catalogo-pf-pj";
+import { TIPO_COMPROVANTE_APROVACAO, TIPO_COMPROVANTE_CONDICIONADO, TIPO_COMPROVANTE_RESTRICAO } from "@/modules/documentos/catalogo-pf-pj";
+import { normalizarDependentesBanco } from "@/modules/leads/leads.schema";
 
 const n = (v: unknown) => (v === null || v === undefined ? "" : String(Number(v)).replace(".", ","));
 const moeda = (v: unknown) => formatarNumeroInput(v as number | string | null | undefined);
@@ -246,6 +243,7 @@ export async function FichaPreCadastro({ perfil, id }: { perfil: Perfil; id: str
               dataAdmissao: pc.pessoa.dataAdmissao ? pc.pessoa.dataAdmissao.toISOString().slice(0, 10) : "",
               tem3AnosCarteira: pc.pessoa.tem3AnosCarteira ?? "",
               possuiDependentes: pc.pessoa.possuiDependentes ?? "",
+              dependentes: normalizarDependentesBanco(pc.pessoa.dependentes),
               nascimento: pc.pessoa.nascimento ? pc.pessoa.nascimento.toISOString().slice(0, 10) : "",
               cep: pc.pessoa.cep ?? "",
               endereco: pc.pessoa.endereco ?? "",

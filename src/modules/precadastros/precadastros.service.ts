@@ -231,6 +231,7 @@ export async function atualizarClientePreCadastro(ctx: Contexto, id: string, dad
     dataAdmissao: d.dataAdmissao ?? null,
     tem3AnosCarteira: d.tem3AnosCarteira ?? null,
     possuiDependentes: d.possuiDependentes ?? null,
+    dependentes: d.possuiDependentes === "Sim" ? (d.dependentes ?? []) : [],
     nascimento: d.nascimento ?? null,
     cep: d.cep ?? null,
     endereco: d.endereco ?? null,

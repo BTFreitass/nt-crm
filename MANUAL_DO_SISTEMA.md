@@ -253,4 +253,5 @@ Todas as páginas públicas são isoladas por `slug` da empresa:
 | 10/12/2026 | `557791e` | **Tipo de imóvel no cadastro do Lead:** campo **Novo / Usado / Novo e Usado (ambas as opções)** salvo no banco e exibido na ficha do lead. |
 | 11/12/2026 | `4269829` / `3ac98c3` | **Comprovantes de Crédito Condicionado e Restrição/Reprovação no Pré-cadastro** (cards amarelo e vermelho no topo da pasta, igual ao de Aprovado). |
 | 11/12/2026 | `3855ec7` / `81b2ecb` | **Botões diretos de Desativar/Reativar e Excluir usuário** na tabela de Usuários (`/gestor/usuarios` e equipes). |
-| 14/12/2026 | Atual | **Transferência completa de Lead:** ao transferir um lead para outro corretor, todos os **pré-cadastros (pastas)** e **tarefas em aberto** vinculados ao lead são transferidos automaticamente junto, com registro no Histórico de cada pasta. |
+| 14/12/2026 | `b1fae30` | **Transferência completa de Lead:** transfere também todos os pré-cadastros (pastas) e tarefas em aberto vinculados. |
+| 14/12/2026 | Atual | **Cadastro dinâmico de Dependentes:** ao selecionar **Possui dependente(s)? = Sim**, abre automaticamente os campos de dados dos dependentes (Nome, Nascimento, CPF e Parentesco) com botão **+ Adicionar dependente** para incluir quantos forem necessários, tanto no Lead quanto na aba do Correspondente. |

@@ -475,6 +475,7 @@ model Pessoa {
   dataAdmissao      DateTime?
   tem3AnosCarteira  String?
   possuiDependentes String?
+  dependentes       Json?
   rendaFamiliar     Decimal?  @db.Decimal(14, 2)
   cep             String?
   endereco        String?
