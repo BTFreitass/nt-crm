@@ -12,12 +12,16 @@ import { atualizarLeadAction, criarLeadAction, verificarDuplicidadeAction } from
 import {
   dadosLeadSchema,
   ehAutonomoTexto,
+  ehCasadoTexto,
   ESTADOS_CIVIS,
+  extrairRegimeBens,
+  normalizarEstadoCivilBase,
   novoLeadSchema,
   novoLeadSemEmpreendimentoSchema,
   OPCOES_3_ANOS_CARTEIRA,
   OPCOES_DEPENDENTES,
   ORIGENS,
+  REGIMES_BENS_CASAMENTO,
   REGIMES_TRABALHO,
   TIPOS_IMOVEL_LEAD,
   type DependenteDados,
@@ -46,6 +50,7 @@ const ROTULOS_CAMPOS_LEAD: Record<string, string> = {
   telefone: "Telefone",
   email: "E-mail",
   estadoCivil: "Estado civil",
+  regimeBens: "Regime de bens (Casamento)",
   possuiDependentes: "Possui dependente(s)?",
   dependentes: "Dados dos dependentes",
   empreendimentoId: "Empreendimento",
@@ -97,6 +102,8 @@ export function FormLead({
       origem: "Cadastro manual",
       empreendimentoId: empreendimentos.length === 1 ? empreendimentos[0].id : "",
       ...inicial,
+      estadoCivil: normalizarEstadoCivilBase(inicial?.estadoCivil),
+      regimeBens: extrairRegimeBens(inicial?.estadoCivil),
     } as Entrada,
   });
   const { register, formState, setValue, getValues, control } = form;
@@ -104,8 +111,10 @@ export function FormLead({
   const tipoPessoaAtual = useWatch({ control, name: "tipoPessoa" });
   const regimeAtual = useWatch({ control, name: "regimeTrabalho" });
   const profissaoAtual = useWatch({ control, name: "profissao" });
+  const estadoCivilAtual = useWatch({ control, name: "estadoCivil" });
   const possuiDependentesAtual = useWatch({ control, name: "possuiDependentes" });
   const ehAutonomo = ehAutonomoTexto(String(regimeAtual ?? ""), String(profissaoAtual ?? ""));
+  const ehCasado = ehCasadoTexto(String(estadoCivilAtual ?? ""));
   const ehPJ = tipoPessoaAtual === "PJ";
   const temDependentes = possuiDependentesAtual === "Sim";
 
@@ -157,7 +166,7 @@ export function FormLead({
   }
 
   const camposComErro = Object.entries(e)
-    .filter(([, err]) => Boolean(err?.message))
+    .filter(([, err]) => Boolean(err && (err.message || Array.isArray(err))))
     .map(([k, err]) => ({
       campo: k,
       rotulo: ROTULOS_CAMPOS_LEAD[k] ?? k,
@@ -311,12 +320,30 @@ export function FormLead({
           <Label htmlFor="f-estadoCivil">Estado civil *</Label>
           <select id="f-estadoCivil" className={sel} {...register("estadoCivil")}>
             <option value="">Selecione…</option>
-            {[...new Set([...(inicial?.estadoCivil ? [inicial.estadoCivil] : []), ...ESTADOS_CIVIS])].map((o) => (
+            {[...new Set([...(normalizarEstadoCivilBase(inicial?.estadoCivil) ? [normalizarEstadoCivilBase(inicial?.estadoCivil)] : []), ...ESTADOS_CIVIS])].map((o) => (
               <option key={o}>{o}</option>
             ))}
           </select>
           {e.estadoCivil?.message && <p className="text-xs text-destructive">{e.estadoCivil?.message}</p>}
         </div>
+        {ehCasado && (
+          <div className="grid gap-1.5 sm:col-span-2">
+            <Label htmlFor="f-regimeBens">Regime de bens do casamento *</Label>
+            <select
+              id="f-regimeBens"
+              className={cn(sel, "border-amber-500 ring-1 ring-amber-500/30")}
+              {...register("regimeBens")}
+            >
+              <option value="">Selecione o regime de bens…</option>
+              {REGIMES_BENS_CASAMENTO.map((r) => (
+                <option key={r} value={r}>
+                  {r}
+                </option>
+              ))}
+            </select>
+            {e.regimeBens?.message && <p className="text-xs text-destructive">{e.regimeBens?.message}</p>}
+          </div>
+        )}
         <div className="grid gap-1.5">
           <Label htmlFor="f-possuiDependentes">Possui dependente(s)? *</Label>
           <select id="f-possuiDependentes" className={sel} {...register("possuiDependentes")}>

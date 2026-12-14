@@ -10,6 +10,11 @@ const dataOpcional = z.preprocess((v) => (v === "" || v === null ? null : v), z.
 
 export const ORIGENS = ["Site", "Facebook Ads", "Instagram", "Google", "Portal ZAP", "Indicação", "Plantão", "WhatsApp", "Telefone", "Cadastro manual", "Outro"];
 export const ESTADOS_CIVIS = ["Solteiro(a)", "Casado(a)", "União estável", "Divorciado(a)", "Viúvo(a)"];
+export const REGIMES_BENS_CASAMENTO = [
+  "Casado(a) com comunhão total de bens",
+  "Casado(a) com separação de bens",
+  "Casado(a) com comunhão parcial de bens",
+] as const;
 export const REGIMES_TRABALHO = [
   "CLT",
   "Autônomo",
@@ -25,7 +30,7 @@ export const PARENTESCOS_DEPENDENTE = ["Filho(a)", "Enteado(a)", "Cônjuge / Com
 export const TIPOS_IMOVEL_LEAD = ["Novo", "Usado", "Novo e Usado"] as const;
 
 export const dependenteSchema = z.object({
-  nome: z.string().trim().min(2, "Informe o nome do dependente."),
+  nome: z.preprocess((v) => (typeof v === "string" ? v.trim() : ""), z.string()),
   cpf: z.preprocess(
     (v) => (typeof v === "string" ? apenasDigitos(v) || null : v),
     z.string().refine(validarCpf, "CPF do dependente inválido.").nullable().optional(),
@@ -62,11 +67,42 @@ export function ehAutonomoTexto(regime?: string | null, profissao?: string | nul
   return norm(regime).includes("autonomo") || norm(profissao).includes("autonomo");
 }
 
+export function ehCasadoTexto(estadoCivil?: string | null) {
+  return (estadoCivil ?? "").trim().toLowerCase().startsWith("casado");
+}
+
+export function extrairRegimeBens(estadoCivil?: string | null): string {
+  if (!estadoCivil) return "";
+  return REGIMES_BENS_CASAMENTO.find((r) => r.toLowerCase() === estadoCivil.trim().toLowerCase()) ?? "";
+}
+
+export function normalizarEstadoCivilBase(estadoCivil?: string | null): string {
+  if (!estadoCivil) return "";
+  return ehCasadoTexto(estadoCivil) ? "Casado(a)" : estadoCivil;
+}
+
+export function combinarEstadoCivilComRegime(estadoCivil?: string | null, regimeBens?: string | null): string | null {
+  const base = estadoCivil?.trim() || "";
+  if (!base) return null;
+  if (ehCasadoTexto(base)) {
+    return regimeBens?.trim() || extrairRegimeBens(base) || base;
+  }
+  return base;
+}
+
 const textoObrigatorio = (msg: string) =>
   z.preprocess((v) => (typeof v === "string" ? v.trim() : ""), z.string().min(1, msg));
 
-function validarAutonomo(
-  d: { regimeTrabalho?: string | null; profissao?: string | null; ocupacao?: string | null },
+function validarRegrasCondicionais(
+  d: {
+    regimeTrabalho?: string | null;
+    profissao?: string | null;
+    ocupacao?: string | null;
+    estadoCivil?: string | null;
+    regimeBens?: string | null;
+    possuiDependentes?: string | null;
+    dependentes?: DependenteDados[];
+  },
   ctx: z.RefinementCtx,
 ) {
   if (ehAutonomoTexto(d.regimeTrabalho, d.profissao) && !d.ocupacao?.trim()) {
@@ -75,6 +111,53 @@ function validarAutonomo(
       path: ["ocupacao"],
       message: "Para autônomo, informe a ocupação / atividade exercida.",
     });
+  }
+  if (ehCasadoTexto(d.estadoCivil) && !d.regimeBens?.trim() && !extrairRegimeBens(d.estadoCivil)) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["regimeBens"],
+      message: "Selecione o regime de bens do casamento.",
+    });
+  }
+  if (d.possuiDependentes === "Sim") {
+    if (!d.dependentes || d.dependentes.length === 0) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["dependentes"],
+        message: "Adicione pelo menos um dependente.",
+      });
+    } else {
+      d.dependentes.forEach((dep, idx) => {
+        if (!dep.nome || dep.nome.trim().length < 2) {
+          ctx.addIssue({
+            code: "custom",
+            path: ["dependentes", idx, "nome"],
+            message: "Informe o nome do dependente.",
+          });
+        }
+        if (!dep.nascimento?.trim()) {
+          ctx.addIssue({
+            code: "custom",
+            path: ["dependentes", idx, "nascimento"],
+            message: "Informe a data de nascimento.",
+          });
+        }
+        if (!dep.cpf?.trim()) {
+          ctx.addIssue({
+            code: "custom",
+            path: ["dependentes", idx, "cpf"],
+            message: "Informe o CPF do dependente.",
+          });
+        }
+        if (!dep.parentesco?.trim()) {
+          ctx.addIssue({
+            code: "custom",
+            path: ["dependentes", idx, "parentesco"],
+            message: "Informe o parentesco.",
+          });
+        }
+      });
+    }
   }
 }
 
@@ -88,6 +171,7 @@ function validarLeadCompleto(
     rg?: string | null;
     nascimento?: Date | null;
     estadoCivil?: string | null;
+    regimeBens?: string | null;
     regimeTrabalho?: string | null;
     profissao?: string | null;
     ocupacao?: string | null;
@@ -98,7 +182,7 @@ function validarLeadCompleto(
   },
   ctx: z.RefinementCtx,
 ) {
-  validarAutonomo(d, ctx);
+  validarRegrasCondicionais(d, ctx);
   if (d.tipoPessoa === "PJ") {
     if (!d.cnpj) ctx.addIssue({ code: "custom", path: ["cnpj"], message: "Informe o CNPJ." });
     if (!d.razaoSocial?.trim()) ctx.addIssue({ code: "custom", path: ["razaoSocial"], message: "Informe a Razão Social." });
@@ -119,9 +203,6 @@ function validarLeadCompleto(
   if (!d.estadoCivil?.trim()) ctx.addIssue({ code: "custom", path: ["estadoCivil"], message: "Informe o estado civil." });
   if (!d.possuiDependentes?.trim()) {
     ctx.addIssue({ code: "custom", path: ["possuiDependentes"], message: "Informe se possui dependente(s)." });
-  }
-  if (d.possuiDependentes === "Sim" && (!d.dependentes || d.dependentes.length === 0)) {
-    ctx.addIssue({ code: "custom", path: ["dependentes"], message: "Adicione pelo menos um dependente." });
   }
 }
 
@@ -154,6 +235,7 @@ export const pessoaCampos = {
   ),
   rendaFamiliar: numeroOpcional,
   estadoCivil: textoOpcional,
+  regimeBens: textoOpcional,
   regimeTrabalho: textoOpcional,
   profissao: textoOpcional,
   ocupacao: textoOpcional,
@@ -206,7 +288,7 @@ export const dadosLeadSchema = z
   })
   .superRefine(validarLeadCompleto);
 
-export const dadosPessoaSchema = z.object({ ...pessoaCampos }).superRefine(validarAutonomo);
+export const dadosPessoaSchema = z.object({ ...pessoaCampos }).superRefine(validarRegrasCondicionais);
 
 export const interacaoSchema = z.object({
   tipo: z.enum(["ANOTACAO", "WHATSAPP", "LIGACAO", "EMAIL", "VISITA", "SMS"]),

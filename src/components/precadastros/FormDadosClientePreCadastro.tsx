@@ -12,9 +12,13 @@ import { atualizarClientePreCadastroAction } from "@/app/actions/precadastros";
 import {
   dadosPessoaSchema,
   ehAutonomoTexto,
+  ehCasadoTexto,
   ESTADOS_CIVIS,
+  extrairRegimeBens,
+  normalizarEstadoCivilBase,
   OPCOES_3_ANOS_CARTEIRA,
   OPCOES_DEPENDENTES,
+  REGIMES_BENS_CASAMENTO,
   REGIMES_TRABALHO,
   type DependenteDados,
 } from "@/modules/leads/leads.schema";
@@ -35,6 +39,8 @@ const ROTULOS_CAMPOS_CLIENTE: Record<string, string> = {
   cpf: "CPF",
   cnpj: "CNPJ",
   cpfConjuge: "CPF do cônjuge",
+  regimeBens: "Regime de bens (Casamento)",
+  dependentes: "Dados dos dependentes",
   ocupacao: "Ocupação (Autônomo)",
   cep: "CEP",
 };
@@ -65,6 +71,8 @@ export function FormDadosClientePreCadastro({
     defaultValues: {
       tipoPessoa: "PF",
       ...inicial,
+      estadoCivil: normalizarEstadoCivilBase(inicial.estadoCivil),
+      regimeBens: extrairRegimeBens(inicial.estadoCivil),
     } as EntradaPessoa,
   });
 
@@ -72,8 +80,10 @@ export function FormDadosClientePreCadastro({
   const e = formState.errors as Record<string, { message?: string } | undefined>;
   const regimeAtual = useWatch({ control, name: "regimeTrabalho" });
   const profissaoAtual = useWatch({ control, name: "profissao" });
+  const estadoCivilAtual = useWatch({ control, name: "estadoCivil" });
   const possuiDependentesAtual = useWatch({ control, name: "possuiDependentes" });
   const ehAutonomo = ehAutonomoTexto(String(regimeAtual ?? ""), String(profissaoAtual ?? ""));
+  const ehCasado = ehCasadoTexto(String(estadoCivilAtual ?? ""));
   const temDependentes = possuiDependentesAtual === "Sim";
 
   async function buscarCep() {
@@ -98,7 +108,7 @@ export function FormDadosClientePreCadastro({
   }
 
   const camposComErro = Object.entries(e)
-    .filter(([, err]) => Boolean(err?.message))
+    .filter(([, err]) => Boolean(err && (err.message || Array.isArray(err))))
     .map(([k, err]) => ({
       campo: k,
       rotulo: ROTULOS_CAMPOS_CLIENTE[k] ?? k,
@@ -192,11 +202,31 @@ export function FormDadosClientePreCadastro({
                 </Label>
                 <select id="pc-cli-estadoCivil" className={sel} {...register("estadoCivil")}>
                   <option value="">—</option>
-                  {[...new Set([...(inicial.estadoCivil ? [inicial.estadoCivil] : []), ...ESTADOS_CIVIS])].map((o) => (
+                  {[...new Set([...(normalizarEstadoCivilBase(inicial.estadoCivil) ? [normalizarEstadoCivilBase(inicial.estadoCivil)] : []), ...ESTADOS_CIVIS])].map((o) => (
                     <option key={o}>{o}</option>
                   ))}
                 </select>
               </div>
+              {ehCasado && (
+                <div className="grid gap-1 sm:col-span-2">
+                  <Label htmlFor="pc-cli-regimeBens" className="text-xs">
+                    Regime de bens do casamento *
+                  </Label>
+                  <select
+                    id="pc-cli-regimeBens"
+                    className={cn(sel, "border-amber-500 ring-1 ring-amber-500/30")}
+                    {...register("regimeBens")}
+                  >
+                    <option value="">Selecione o regime de bens…</option>
+                    {REGIMES_BENS_CASAMENTO.map((r) => (
+                      <option key={r} value={r}>
+                        {r}
+                      </option>
+                    ))}
+                  </select>
+                  {e.regimeBens?.message && <p className="text-xs text-destructive">{e.regimeBens?.message}</p>}
+                </div>
+              )}
 
               {campo("nacionalidade", "Nacionalidade", { placeholder: "Brasileira" })}
               {campo("naturalidade", "Naturalidade (Cidade/UF)")}

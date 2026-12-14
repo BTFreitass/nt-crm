@@ -12,6 +12,7 @@ import { sortearCorretorNaTransacao } from "@/modules/distribuicao/distribuicao.
 import { calcularScore } from "./score";
 import { criaLeadParaSi, empreendimentoOpcionalNoLead, escolheCorretorAoCriar, podeCriarLead, podeTransferirLead } from "./leads.policy";
 import {
+  combinarEstadoCivilComRegime,
   dadosLeadSchema,
   filtroLeadsSchema,
   interacaoSchema,
@@ -320,7 +321,7 @@ export async function criarLead(ctx: Contexto, dados: unknown) {
       nomeConjuge: d.nomeConjuge ?? null,
       cpfConjuge: d.cpfConjuge ?? null,
       rendaFamiliar: d.rendaFamiliar ?? null,
-      estadoCivil: d.estadoCivil ?? null,
+      estadoCivil: combinarEstadoCivilComRegime(d.estadoCivil, d.regimeBens),
       regimeTrabalho: d.regimeTrabalho ?? null,
       profissao: d.profissao ?? null,
       ocupacao: d.ocupacao ?? null,
@@ -453,7 +454,7 @@ export async function atualizarDadosLead(ctx: Contexto, id: string, dados: unkno
       nomeConjuge: d.nomeConjuge ?? null,
       cpfConjuge: d.cpfConjuge ?? null,
       rendaFamiliar: d.rendaFamiliar ?? null,
-      estadoCivil: d.estadoCivil ?? null,
+      estadoCivil: combinarEstadoCivilComRegime(d.estadoCivil, d.regimeBens),
       regimeTrabalho: d.regimeTrabalho ?? null,
       profissao: d.profissao ?? null,
       ocupacao: d.ocupacao ?? null,

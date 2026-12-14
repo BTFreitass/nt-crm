@@ -11,7 +11,7 @@ import { sincronizarLead } from "@/modules/reservas/reservas.efeitos";
 import { checklistDocumentos, listarDocumentos, podeAvaliarDocumentos } from "@/modules/documentos/documentos.service";
 import { opcoesEmpreendimentos } from "@/modules/empreendimentos/empreendimentos.service";
 import { dadosPreCadastroSchema, filtroPreCadastrosSchema, novoPreCadastroSchema, parecerSchema } from "./precadastros.schema";
-import { dadosPessoaSchema } from "@/modules/leads/leads.schema";
+import { combinarEstadoCivilComRegime, dadosPessoaSchema } from "@/modules/leads/leads.schema";
 
 export const POR_PAGINA = 25;
 export const podeDarParecer = (ctx: Contexto) => ctx.perfil === "GESTOR" || ctx.perfil === "CORRESPONDENTE";
@@ -223,7 +223,7 @@ export async function atualizarClientePreCadastro(ctx: Contexto, id: string, dad
     nomeConjuge: d.nomeConjuge ?? null,
     cpfConjuge: d.cpfConjuge ?? null,
     rendaFamiliar: d.rendaFamiliar ?? null,
-    estadoCivil: d.estadoCivil ?? null,
+    estadoCivil: combinarEstadoCivilComRegime(d.estadoCivil, d.regimeBens),
     regimeTrabalho: d.regimeTrabalho ?? null,
     profissao: d.profissao ?? null,
     ocupacao: d.ocupacao ?? null,

@@ -43,7 +43,12 @@ export function BlocoDependentes<T extends FieldValues>({
 
   const erroLista = errors.dependentes as
     | { message?: string; root?: { message?: string } }
-    | Array<{ nome?: { message?: string }; cpf?: { message?: string } }>
+    | Array<{
+        nome?: { message?: string };
+        nascimento?: { message?: string };
+        cpf?: { message?: string };
+        parentesco?: { message?: string };
+      }>
     | undefined;
   const mensagemGeral =
     !Array.isArray(erroLista) ? (erroLista?.message ?? erroLista?.root?.message) : undefined;
@@ -95,18 +100,19 @@ export function BlocoDependentes<T extends FieldValues>({
 
               <div className="grid gap-1">
                 <Label htmlFor={`${prefixoId}-dep-nasc-${index}`} className="text-xs">
-                  Data de nascimento
+                  Data de nascimento *
                 </Label>
                 <Input
                   id={`${prefixoId}-dep-nasc-${index}`}
                   type="date"
                   {...register(`dependentes.${index}.nascimento` as Path<T>)}
                 />
+                {itemErro?.nascimento?.message && <p className="text-xs text-destructive">{itemErro.nascimento.message}</p>}
               </div>
 
               <div className="grid gap-1">
                 <Label htmlFor={`${prefixoId}-dep-cpf-${index}`} className="text-xs">
-                  CPF
+                  CPF *
                 </Label>
                 <Input
                   id={`${prefixoId}-dep-cpf-${index}`}
@@ -119,7 +125,7 @@ export function BlocoDependentes<T extends FieldValues>({
 
               <div className="grid gap-1">
                 <Label htmlFor={`${prefixoId}-dep-par-${index}`} className="text-xs">
-                  Parentesco
+                  Parentesco *
                 </Label>
                 <select
                   id={`${prefixoId}-dep-par-${index}`}
@@ -133,6 +139,7 @@ export function BlocoDependentes<T extends FieldValues>({
                     </option>
                   ))}
                 </select>
+                {itemErro?.parentesco?.message && <p className="text-xs text-destructive">{itemErro.parentesco.message}</p>}
               </div>
 
               <Button
