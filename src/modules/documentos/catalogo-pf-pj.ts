@@ -10,6 +10,7 @@ export const DOCUMENTOS_PF = [
   "Carteira de trabalho (CTPS)",
   "Extrato do FGTS",
   "Carta de cancelamento",
+  "Declaração de Cancelamento CCA",
 ] as const;
 
 export const DOCUMENTOS_PJ = [

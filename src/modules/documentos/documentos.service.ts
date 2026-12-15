@@ -112,6 +112,47 @@ export async function avaliarDocumento(ctx: Contexto, id: string, status: Status
   });
 }
 
+export async function renomearDocumento(ctx: Contexto, id: string, novoTipo: string, novoNomeArquivo?: string) {
+  const d = await prisma.documento.findFirst({ where: { id, empresaId: ctx.empresaId } });
+  if (!d) throw new ErroNegocio("Documento não encontrado.");
+  await exigirAcessoEntidade(ctx, d.entidade as EntidadeDoc, d.entidadeId);
+  const podeEditar =
+    d.enviadoPorId === ctx.usuarioId ||
+    ctx.perfil === "GESTOR" ||
+    ctx.perfil === "COORDENADOR" ||
+    ctx.perfil === "CORRESPONDENTE" ||
+    Boolean(ctx.superAdmin);
+  if (!podeEditar) throw new ErroNegocio("Seu perfil não tem permissão para renomear este documento.");
+
+  const tipoLimpo = novoTipo.trim().slice(0, 120);
+  if (tipoLimpo.length < 2) throw new ErroNegocio("Informe um nome/tipo com pelo menos 2 caracteres.");
+
+  let nomeArquivoFinal = d.nomeArquivo;
+  if (typeof novoNomeArquivo === "string" && novoNomeArquivo.trim().length > 0) {
+    const extOriginal = d.nomeArquivo.match(/(\.[a-z0-9]{1,8})$/i)?.[1] ?? "";
+    const digitado = novoNomeArquivo.trim().slice(0, 190);
+    const temExt = /\.[a-z0-9]{1,8}$/i.test(digitado);
+    nomeArquivoFinal = temExt || !extOriginal ? digitado : `${digitado}${extOriginal}`;
+  }
+
+  await prisma.$transaction(async (tx) => {
+    await tx.documento.update({
+      where: { id },
+      data: { tipo: tipoLimpo, nomeArquivo: nomeArquivoFinal },
+    });
+    await registrarHistorico(
+      tx,
+      ctx,
+      d.entidade,
+      d.entidadeId,
+      "documento renomeado",
+      `${d.tipo}: ${d.nomeArquivo}`,
+      `${tipoLimpo}: ${nomeArquivoFinal}`,
+    );
+  });
+  return { tipo: tipoLimpo, nomeArquivo: nomeArquivoFinal };
+}
+
 export async function excluirDocumento(ctx: Contexto, id: string) {
   const d = await prisma.documento.findFirst({ where: { id, empresaId: ctx.empresaId } });
   if (!d) throw new ErroNegocio("Documento não encontrado.");

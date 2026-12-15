@@ -2,14 +2,15 @@
 
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Building2, Check, ChevronLeft, ChevronRight, CircleAlert, Columns2, Download, ExternalLink, Eye, FileText, FileUp, Loader2, RotateCcw, Trash2, User, X } from "lucide-react";
+import { Building2, Check, ChevronLeft, ChevronRight, CircleAlert, Columns2, Download, ExternalLink, Eye, FileText, FileUp, Loader2, Pencil, RotateCcw, Trash2, User, X } from "lucide-react";
 import { toast } from "sonner";
 import type { Perfil } from "@/generated/prisma/enums";
-import { avaliarDocumentoAction, enviarDocumentoAction, excluirDocumentoAction } from "@/app/actions/documentos";
+import { avaliarDocumentoAction, enviarDocumentoAction, excluirDocumentoAction, renomearDocumentoAction } from "@/app/actions/documentos";
 import {
   DOCUMENTOS_PF,
   DOCUMENTOS_PJ,
   DOCUMENTOS_PROCESSO,
+  TODOS_TIPOS_DOCUMENTO,
   inferirCategoriaDocumento,
   type CategoriaDocumento,
 } from "@/modules/documentos/catalogo-pf-pj";
@@ -101,10 +102,19 @@ export function PainelDocumentos({
   const [segundoDocId, setSegundoDocId] = useState<string | null>(null);
   const [recusando, setRecusando] = useState<DocLinha | null>(null);
   const [motivoRecusa, setMotivoRecusa] = useState("");
+  const [renomeando, setRenomeando] = useState<DocLinha | null>(null);
+  const [novoTipo, setNovoTipo] = useState("");
+  const [novoNomeArquivo, setNovoNomeArquivo] = useState("");
 
   function abrirRecusa(doc: DocLinha) {
     setMotivoRecusa(doc.motivoRecusa ?? "");
     setRecusando(doc);
+  }
+
+  function abrirRenomear(doc: DocLinha) {
+    setNovoTipo(doc.tipo);
+    setNovoNomeArquivo(doc.nomeArquivo);
+    setRenomeando(doc);
   }
 
   function abrirVisualizador(doc: DocLinha) {
@@ -165,7 +175,7 @@ export function PainelDocumentos({
 
   // Navegação rápida pelo teclado (setas ← / →) enquanto o visualizador está aberto
   useEffect(() => {
-    if (!visualizandoId || recusando) return;
+    if (!visualizandoId || recusando || renomeando) return;
     function aoTeclar(ev: KeyboardEvent) {
       const tag = (ev.target as HTMLElement | null)?.tagName;
       if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
@@ -179,7 +189,7 @@ export function PainelDocumentos({
     }
     window.addEventListener("keydown", aoTeclar);
     return () => window.removeEventListener("keydown", aoTeclar);
-  }, [visualizandoId, recusando, indiceAtual, listaModal]);
+  }, [visualizandoId, recusando, renomeando, indiceAtual, listaModal]);
 
   function avaliarOtimista(docId: string, novoStatus: "PENDENTE" | "OK" | "RECUSADO", msg: string, motivo?: string, depois?: () => void) {
     const anterior = docs;
@@ -194,6 +204,27 @@ export function PainelDocumentos({
         return void toast.error(r.erro);
       }
       toast.success(msg);
+    });
+  }
+
+  function renomearOtimista(docId: string, tipoNovo: string, nomeNovo: string) {
+    const anterior = docs;
+    const tipoLimpo = tipoNovo.trim();
+    const nomeLimpo = nomeNovo.trim();
+    setDocs((prev) =>
+      prev.map((d) => (d.id === docId ? { ...d, tipo: tipoLimpo, nomeArquivo: nomeLimpo || d.nomeArquivo } : d)),
+    );
+    setRenomeando(null);
+    startTransition(async () => {
+      const r = await renomearDocumentoAction(perfil, docId, tipoLimpo, nomeLimpo);
+      if (!r.ok) {
+        setDocs(anterior);
+        return void toast.error(r.erro);
+      }
+      setDocs((prev) =>
+        prev.map((d) => (d.id === docId ? { ...d, tipo: r.data.tipo, nomeArquivo: r.data.nomeArquivo } : d)),
+      );
+      toast.success("Nome do documento atualizado.");
     });
   }
 
@@ -369,6 +400,23 @@ export function PainelDocumentos({
                 >
                   <Eye className="size-4" />
                 </Button>
+                {(d.enviadoPorId === usuarioId ||
+                  podeAvaliar ||
+                  perfil === "GESTOR" ||
+                  perfil === "COORDENADOR" ||
+                  perfil === "CORRESPONDENTE") && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    title="Clique para editar o nome/tipo do documento"
+                    aria-label={`Renomear ${d.tipo}`}
+                    disabled={pendente}
+                    onClick={() => abrirRenomear(d)}
+                  >
+                    <Pencil className="size-4" />
+                  </Button>
+                )}
                 <Button asChild variant="ghost" size="icon" title="Baixar documento" aria-label={`Baixar ${d.tipo}`}>
                   <a href={`/api/documentos/${d.id}?perfil=${perfil}&baixar=1`} download={d.nomeArquivo}>
                     <Download />
@@ -778,6 +826,63 @@ export function PainelDocumentos({
               }}
             >
               {pendente && <Loader2 className="size-4 animate-spin" />} Confirmar recusa
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Modal para renomear/alterar o tipo do documento já anexado */}
+      <Dialog open={!!renomeando} onOpenChange={(o) => !o && setRenomeando(null)}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Alterar nome do documento</DialogTitle>
+            <DialogDescription>
+              Escolha um tipo padrão ou digite o nome desejado para o documento anexado.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="grid gap-3">
+            <div className="grid gap-1.5">
+              <Label htmlFor="doc-renomear-tipo">Nome / Tipo do documento *</Label>
+              <Input
+                id="doc-renomear-tipo"
+                list="doc-tipos-sugestoes"
+                autoFocus
+                value={novoTipo}
+                onChange={(e) => setNovoTipo(e.target.value)}
+                placeholder="Ex.: Declaração de Cancelamento CCA, Carta de cancelamento…"
+              />
+              <datalist id="doc-tipos-sugestoes">
+                {TODOS_TIPOS_DOCUMENTO.map((t) => (
+                  <option key={t} value={t} />
+                ))}
+              </datalist>
+              {novoTipo.trim().length > 0 && novoTipo.trim().length < 2 && (
+                <p className="text-xs text-destructive">Informe pelo menos 2 caracteres.</p>
+              )}
+            </div>
+            <div className="grid gap-1.5">
+              <Label htmlFor="doc-renomear-arquivo">Nome do arquivo (opcional)</Label>
+              <Input
+                id="doc-renomear-arquivo"
+                value={novoNomeArquivo}
+                onChange={(e) => setNovoNomeArquivo(e.target.value)}
+                placeholder="A extensão (.pdf, .jpg) é preservada automaticamente"
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button type="button" variant="ghost" onClick={() => setRenomeando(null)}>
+              Cancelar
+            </Button>
+            <Button
+              type="button"
+              disabled={pendente || novoTipo.trim().length < 2}
+              onClick={() => {
+                if (!renomeando) return;
+                renomearOtimista(renomeando.id, novoTipo, novoNomeArquivo);
+              }}
+            >
+              {pendente && <Loader2 className="size-4 animate-spin" />} Salvar nome
             </Button>
           </DialogFooter>
         </DialogContent>

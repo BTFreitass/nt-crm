@@ -5,7 +5,7 @@ import type { Perfil, StatusDocumento } from "@/generated/prisma/enums";
 import { exigirContexto } from "@/lib/auth";
 import { executar, type Resultado } from "@/lib/result";
 import { PAINEIS } from "@/lib/paineis";
-import { avaliarDocumento, enviarDocumento, excluirDocumento, type EntidadeDoc } from "@/modules/documentos/documentos.service";
+import { avaliarDocumento, enviarDocumento, excluirDocumento, renomearDocumento, type EntidadeDoc } from "@/modules/documentos/documentos.service";
 import { gerarLinkEnvioDocumentos } from "@/modules/documentos/envio-publico.service";
 
 export async function enviarDocumentoAction(perfil: Perfil, entidade: EntidadeDoc, entidadeId: string, fd: FormData): Promise<Resultado<undefined>> {
@@ -30,6 +30,19 @@ export async function avaliarDocumentoAction(perfil: Perfil, id: string, status:
     await avaliarDocumento(await exigirContexto(perfil), id, status, motivo);
     revalidatePath(PAINEIS[perfil].rota, "layout");
     return undefined;
+  });
+}
+
+export async function renomearDocumentoAction(
+  perfil: Perfil,
+  id: string,
+  tipo: string,
+  nomeArquivo?: string,
+): Promise<Resultado<{ tipo: string; nomeArquivo: string }>> {
+  return executar(async () => {
+    const res = await renomearDocumento(await exigirContexto(perfil), id, tipo, nomeArquivo);
+    revalidatePath(PAINEIS[perfil].rota, "layout");
+    return res;
   });
 }
 
