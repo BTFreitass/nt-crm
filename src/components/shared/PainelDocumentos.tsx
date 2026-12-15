@@ -10,7 +10,6 @@ import {
   DOCUMENTOS_PF,
   DOCUMENTOS_PJ,
   DOCUMENTOS_PROCESSO,
-  TODOS_TIPOS_DOCUMENTO,
   inferirCategoriaDocumento,
   type CategoriaDocumento,
 } from "@/modules/documentos/catalogo-pf-pj";
@@ -103,7 +102,9 @@ export function PainelDocumentos({
   const [recusando, setRecusando] = useState<DocLinha | null>(null);
   const [motivoRecusa, setMotivoRecusa] = useState("");
   const [renomeando, setRenomeando] = useState<DocLinha | null>(null);
-  const [novoTipo, setNovoTipo] = useState("");
+  const [novaCategoria, setNovaCategoria] = useState<CategoriaDocumento>("PF");
+  const [tipoSelecionado, setTipoSelecionado] = useState("");
+  const [novoTipoPersonalizado, setNovoTipoPersonalizado] = useState("");
   const [novoNomeArquivo, setNovoNomeArquivo] = useState("");
 
   function abrirRecusa(doc: DocLinha) {
@@ -112,7 +113,16 @@ export function PainelDocumentos({
   }
 
   function abrirRenomear(doc: DocLinha) {
-    setNovoTipo(doc.tipo);
+    const cat = categoriaDoDoc(doc);
+    const opcoes = opcoesDaCategoria(cat);
+    setNovaCategoria(cat);
+    if (opcoes.includes(doc.tipo)) {
+      setTipoSelecionado(doc.tipo);
+      setNovoTipoPersonalizado("");
+    } else {
+      setTipoSelecionado("__CUSTOM__");
+      setNovoTipoPersonalizado(doc.tipo);
+    }
     setNovoNomeArquivo(doc.nomeArquivo);
     setRenomeando(doc);
   }
@@ -207,24 +217,32 @@ export function PainelDocumentos({
     });
   }
 
-  function renomearOtimista(docId: string, tipoNovo: string, nomeNovo: string) {
+  function renomearOtimista(docId: string, tipoNovo: string, nomeNovo: string, catNova: CategoriaDocumento) {
     const anterior = docs;
     const tipoLimpo = tipoNovo.trim();
     const nomeLimpo = nomeNovo.trim();
     setDocs((prev) =>
-      prev.map((d) => (d.id === docId ? { ...d, tipo: tipoLimpo, nomeArquivo: nomeLimpo || d.nomeArquivo } : d)),
+      prev.map((d) =>
+        d.id === docId
+          ? { ...d, tipo: tipoLimpo, nomeArquivo: nomeLimpo || d.nomeArquivo, categoriaPessoa: catNova }
+          : d,
+      ),
     );
     setRenomeando(null);
     startTransition(async () => {
-      const r = await renomearDocumentoAction(perfil, docId, tipoLimpo, nomeLimpo);
+      const r = await renomearDocumentoAction(perfil, docId, tipoLimpo, nomeLimpo, catNova);
       if (!r.ok) {
         setDocs(anterior);
         return void toast.error(r.erro);
       }
       setDocs((prev) =>
-        prev.map((d) => (d.id === docId ? { ...d, tipo: r.data.tipo, nomeArquivo: r.data.nomeArquivo } : d)),
+        prev.map((d) =>
+          d.id === docId
+            ? { ...d, tipo: r.data.tipo, nomeArquivo: r.data.nomeArquivo, categoriaPessoa: r.data.categoriaPessoa }
+            : d,
+        ),
       );
-      toast.success("Nome do documento atualizado.");
+      toast.success("Documento atualizado.");
     });
   }
 
@@ -831,60 +849,100 @@ export function PainelDocumentos({
         </DialogContent>
       </Dialog>
 
-      {/* Modal para renomear/alterar o tipo do documento já anexado */}
+      {/* Modal para renomear/alterar o tipo e categoria do documento já anexado */}
       <Dialog open={!!renomeando} onOpenChange={(o) => !o && setRenomeando(null)}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>Alterar nome do documento</DialogTitle>
+            <DialogTitle>Alterar tipo e nome do documento</DialogTitle>
             <DialogDescription>
-              Escolha um tipo padrão ou digite o nome desejado para o documento anexado.
+              Altere a categoria, o tipo do documento ou o nome do arquivo já anexado.
             </DialogDescription>
           </DialogHeader>
-          <div className="grid gap-3">
-            <div className="grid gap-1.5">
-              <Label htmlFor="doc-renomear-tipo">Nome / Tipo do documento *</Label>
-              <Input
-                id="doc-renomear-tipo"
-                list="doc-tipos-sugestoes"
-                autoFocus
-                value={novoTipo}
-                onChange={(e) => setNovoTipo(e.target.value)}
-                placeholder="Ex.: Declaração de Cancelamento CCA, Carta de cancelamento…"
-              />
-              <datalist id="doc-tipos-sugestoes">
-                {TODOS_TIPOS_DOCUMENTO.map((t) => (
-                  <option key={t} value={t} />
-                ))}
-              </datalist>
-              {novoTipo.trim().length > 0 && novoTipo.trim().length < 2 && (
-                <p className="text-xs text-destructive">Informe pelo menos 2 caracteres.</p>
-              )}
-            </div>
-            <div className="grid gap-1.5">
-              <Label htmlFor="doc-renomear-arquivo">Nome do arquivo (opcional)</Label>
-              <Input
-                id="doc-renomear-arquivo"
-                value={novoNomeArquivo}
-                onChange={(e) => setNovoNomeArquivo(e.target.value)}
-                placeholder="A extensão (.pdf, .jpg) é preservada automaticamente"
-              />
-            </div>
-          </div>
-          <DialogFooter>
-            <Button type="button" variant="ghost" onClick={() => setRenomeando(null)}>
-              Cancelar
-            </Button>
-            <Button
-              type="button"
-              disabled={pendente || novoTipo.trim().length < 2}
-              onClick={() => {
-                if (!renomeando) return;
-                renomearOtimista(renomeando.id, novoTipo, novoNomeArquivo);
-              }}
-            >
-              {pendente && <Loader2 className="size-4 animate-spin" />} Salvar nome
-            </Button>
-          </DialogFooter>
+          {(() => {
+            const opcoesRenomear = opcoesDaCategoria(novaCategoria);
+            const tipoFinal = tipoSelecionado === "__CUSTOM__" ? novoTipoPersonalizado : tipoSelecionado;
+            return (
+              <>
+                <div className="grid gap-3">
+                  <div className="grid gap-1.5">
+                    <Label htmlFor="doc-renomear-cat">Categoria (PF / PJ / Processo)</Label>
+                    <select
+                      id="doc-renomear-cat"
+                      className={sel}
+                      value={novaCategoria}
+                      onChange={(e) => {
+                        const cat = e.target.value as CategoriaDocumento;
+                        setNovaCategoria(cat);
+                        const lista = opcoesDaCategoria(cat);
+                        if (tipoSelecionado !== "__CUSTOM__" && lista[0]) {
+                          setTipoSelecionado(lista[0]);
+                        }
+                      }}
+                    >
+                      <option value="PF">Pessoa Física (PF)</option>
+                      <option value="PJ">Pessoa Jurídica (PJ)</option>
+                      <option value="PROCESSO">Processo / Imóvel</option>
+                    </select>
+                  </div>
+                  <div className="grid gap-1.5">
+                    <Label htmlFor="doc-renomear-tipo-sel">Tipo do documento *</Label>
+                    <select
+                      id="doc-renomear-tipo-sel"
+                      className={sel}
+                      value={tipoSelecionado}
+                      onChange={(e) => setTipoSelecionado(e.target.value)}
+                    >
+                      {opcoesRenomear.map((t) => (
+                        <option key={t} value={t}>
+                          {t}
+                        </option>
+                      ))}
+                      <option value="__CUSTOM__">Outro (digitar nome personalizado…)</option>
+                    </select>
+                  </div>
+                  {tipoSelecionado === "__CUSTOM__" && (
+                    <div className="grid gap-1.5">
+                      <Label htmlFor="doc-renomear-tipo-custom">Nome personalizado *</Label>
+                      <Input
+                        id="doc-renomear-tipo-custom"
+                        autoFocus
+                        value={novoTipoPersonalizado}
+                        onChange={(e) => setNovoTipoPersonalizado(e.target.value)}
+                        placeholder="Ex.: Declaração de Cancelamento CCA, Holerite Jan/2026…"
+                      />
+                      {novoTipoPersonalizado.trim().length > 0 && novoTipoPersonalizado.trim().length < 2 && (
+                        <p className="text-xs text-destructive">Informe pelo menos 2 caracteres.</p>
+                      )}
+                    </div>
+                  )}
+                  <div className="grid gap-1.5">
+                    <Label htmlFor="doc-renomear-arquivo">Nome do arquivo (opcional)</Label>
+                    <Input
+                      id="doc-renomear-arquivo"
+                      value={novoNomeArquivo}
+                      onChange={(e) => setNovoNomeArquivo(e.target.value)}
+                      placeholder="A extensão (.pdf, .jpg) é preservada automaticamente"
+                    />
+                  </div>
+                </div>
+                <DialogFooter>
+                  <Button type="button" variant="ghost" onClick={() => setRenomeando(null)}>
+                    Cancelar
+                  </Button>
+                  <Button
+                    type="button"
+                    disabled={pendente || tipoFinal.trim().length < 2}
+                    onClick={() => {
+                      if (!renomeando) return;
+                      renomearOtimista(renomeando.id, tipoFinal, novoNomeArquivo, novaCategoria);
+                    }}
+                  >
+                    {pendente && <Loader2 className="size-4 animate-spin" />} Salvar alterações
+                  </Button>
+                </DialogFooter>
+              </>
+            );
+          })()}
         </DialogContent>
       </Dialog>
     </div>

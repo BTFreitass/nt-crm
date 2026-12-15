@@ -112,7 +112,13 @@ export async function avaliarDocumento(ctx: Contexto, id: string, status: Status
   });
 }
 
-export async function renomearDocumento(ctx: Contexto, id: string, novoTipo: string, novoNomeArquivo?: string) {
+export async function renomearDocumento(
+  ctx: Contexto,
+  id: string,
+  novoTipo: string,
+  novoNomeArquivo?: string,
+  novaCategoria?: string,
+) {
   const d = await prisma.documento.findFirst({ where: { id, empresaId: ctx.empresaId } });
   if (!d) throw new ErroNegocio("Documento não encontrado.");
   await exigirAcessoEntidade(ctx, d.entidade as EntidadeDoc, d.entidadeId);
@@ -127,6 +133,11 @@ export async function renomearDocumento(ctx: Contexto, id: string, novoTipo: str
   const tipoLimpo = novoTipo.trim().slice(0, 120);
   if (tipoLimpo.length < 2) throw new ErroNegocio("Informe um nome/tipo com pelo menos 2 caracteres.");
 
+  const categoriaFinal: CategoriaDocumento =
+    novaCategoria === "PF" || novaCategoria === "PJ" || novaCategoria === "PROCESSO"
+      ? novaCategoria
+      : inferirCategoriaDocumento(tipoLimpo);
+
   let nomeArquivoFinal = d.nomeArquivo;
   if (typeof novoNomeArquivo === "string" && novoNomeArquivo.trim().length > 0) {
     const extOriginal = d.nomeArquivo.match(/(\.[a-z0-9]{1,8})$/i)?.[1] ?? "";
@@ -138,7 +149,7 @@ export async function renomearDocumento(ctx: Contexto, id: string, novoTipo: str
   await prisma.$transaction(async (tx) => {
     await tx.documento.update({
       where: { id },
-      data: { tipo: tipoLimpo, nomeArquivo: nomeArquivoFinal },
+      data: { tipo: tipoLimpo, nomeArquivo: nomeArquivoFinal, categoriaPessoa: categoriaFinal },
     });
     await registrarHistorico(
       tx,
@@ -146,11 +157,11 @@ export async function renomearDocumento(ctx: Contexto, id: string, novoTipo: str
       d.entidade,
       d.entidadeId,
       "documento renomeado",
-      `${d.tipo}: ${d.nomeArquivo}`,
-      `${tipoLimpo}: ${nomeArquivoFinal}`,
+      `[${d.categoriaPessoa}] ${d.tipo}: ${d.nomeArquivo}`,
+      `[${categoriaFinal}] ${tipoLimpo}: ${nomeArquivoFinal}`,
     );
   });
-  return { tipo: tipoLimpo, nomeArquivo: nomeArquivoFinal };
+  return { tipo: tipoLimpo, nomeArquivo: nomeArquivoFinal, categoriaPessoa: categoriaFinal };
 }
 
 export async function excluirDocumento(ctx: Contexto, id: string) {

@@ -38,9 +38,10 @@ export async function renomearDocumentoAction(
   id: string,
   tipo: string,
   nomeArquivo?: string,
-): Promise<Resultado<{ tipo: string; nomeArquivo: string }>> {
+  categoriaPessoa?: string,
+): Promise<Resultado<{ tipo: string; nomeArquivo: string; categoriaPessoa: string }>> {
   return executar(async () => {
-    const res = await renomearDocumento(await exigirContexto(perfil), id, tipo, nomeArquivo);
+    const res = await renomearDocumento(await exigirContexto(perfil), id, tipo, nomeArquivo, categoriaPessoa);
     revalidatePath(PAINEIS[perfil].rota, "layout");
     return res;
   });
