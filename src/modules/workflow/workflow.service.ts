@@ -265,6 +265,14 @@ export async function moverNaTransacao(tx: Tx, ctx: Contexto, entidade: Entidade
   if (destino.id === atual.situacao.id) return { mudou: false };
   const livreCorrespondente = ctx.perfil === "CORRESPONDENTE" && (entidade === "PreCadastro" || entidade === "Repasse");
 
+  const atualNorm = atual.situacao.nome
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase();
+  if (entidade === "PreCadastro" && /\bqv\b/.test(atualNorm) && ctx.perfil !== "CORRESPONDENTE" && !ctx.superAdmin) {
+    throw new ErroNegocio(`Somente o Correspondente pode mover um pré-cadastro que está em "${atual.situacao.nome}".`);
+  }
+
   // Se for Pré-cadastro indo para "Aguardando correspondente" sem correspondente vinculado,
   // vincula automaticamente o correspondente ativo da empresa para não travar o corretor.
   if (
