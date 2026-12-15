@@ -9,6 +9,7 @@ export const DOCUMENTOS_PF = [
   "Declaração de IRPF + Recibo",
   "Carteira de trabalho (CTPS)",
   "Extrato do FGTS",
+  "Carta de cancelamento",
 ] as const;
 
 export const DOCUMENTOS_PJ = [
