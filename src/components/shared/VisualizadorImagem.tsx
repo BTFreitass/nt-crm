@@ -14,7 +14,7 @@ const ZOOM_PASSO = 25;
  * - Zoom de 50% a 400% pelos botões, roda do mouse ou duplo clique
  * - Rotação de 90° e reset rápido para centralizar
  */
-export function VisualizadorImagem({ src, alt }: { src: string; alt: string }) {
+export function VisualizadorImagem({ src, alt, compacto = false }: { src: string; alt: string; compacto?: boolean }) {
   const [zoom, setZoom] = useState(100);
   const [rotacao, setRotacao] = useState(0);
   const [pos, setPos] = useState({ x: 0, y: 0 });
@@ -76,11 +76,11 @@ export function VisualizadorImagem({ src, alt }: { src: string; alt: string }) {
   }
 
   return (
-    <div className="flex h-full min-h-[62vh] w-full flex-col gap-2">
+    <div className={`flex h-full w-full flex-col gap-2 ${compacto ? "min-h-[48vh]" : "min-h-[56vh]"}`}>
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border bg-background px-2.5 py-1.5">
         <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
-          <Move className="size-3.5" />
-          Arraste a imagem para mover · Roda do mouse ou duplo clique para zoom
+          <Move className="size-3.5 shrink-0" />
+          {compacto ? "Arraste · Scroll/duplo clique: zoom" : "Arraste a imagem para mover · Roda do mouse ou duplo clique para zoom"}
         </span>
         <div className="flex items-center gap-1">
           <Button
@@ -144,9 +144,9 @@ export function VisualizadorImagem({ src, alt }: { src: string; alt: string }) {
         onPointerUp={aoSoltar}
         onPointerCancel={aoSoltar}
         onDoubleClick={aoDuploClique}
-        className={`relative flex min-h-[58vh] flex-1 items-center justify-center overflow-hidden rounded-lg border bg-muted/40 select-none touch-none ${
-          arrastando ? "cursor-grabbing" : "cursor-grab"
-        }`}
+        className={`relative flex flex-1 items-center justify-center overflow-hidden rounded-lg border bg-muted/40 select-none touch-none ${
+          compacto ? "min-h-[46vh]" : "min-h-[54vh]"
+        } ${arrastando ? "cursor-grabbing" : "cursor-grab"}`}
       >
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
@@ -157,7 +157,7 @@ export function VisualizadorImagem({ src, alt }: { src: string; alt: string }) {
             transform: `translate3d(${pos.x}px, ${pos.y}px, 0) scale(${zoom / 100}) rotate(${rotacao}deg)`,
             transformOrigin: "center center",
           }}
-          className={`max-h-[56vh] max-w-full rounded object-contain ${arrastando ? "" : "transition-transform duration-150"}`}
+          className={`${compacto ? "max-h-[46vh]" : "max-h-[52vh]"} max-w-full rounded object-contain ${arrastando ? "" : "transition-transform duration-150"}`}
         />
       </div>
     </div>

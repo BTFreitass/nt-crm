@@ -1,8 +1,8 @@
 "use client";
 
-import { useRef, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Building2, Check, CircleAlert, Download, ExternalLink, Eye, FileText, FileUp, Loader2, RotateCcw, Trash2, User, X } from "lucide-react";
+import { Building2, Check, ChevronLeft, ChevronRight, CircleAlert, Columns2, Download, ExternalLink, Eye, FileText, FileUp, Loader2, RotateCcw, Trash2, User, X } from "lucide-react";
 import { toast } from "sonner";
 import type { Perfil } from "@/generated/prisma/enums";
 import { avaliarDocumentoAction, enviarDocumentoAction, excluirDocumentoAction } from "@/app/actions/documentos";
@@ -96,7 +96,9 @@ export function PainelDocumentos({
     setDocs(documentos);
   }
   const [pendente, startTransition] = useTransition();
-  const [visualizando, setVisualizando] = useState<DocLinha | null>(null);
+  const [visualizandoId, setVisualizandoId] = useState<string | null>(null);
+  const [comparando, setComparando] = useState(false);
+  const [segundoDocId, setSegundoDocId] = useState<string | null>(null);
   const [recusando, setRecusando] = useState<DocLinha | null>(null);
   const [motivoRecusa, setMotivoRecusa] = useState("");
 
@@ -106,7 +108,15 @@ export function PainelDocumentos({
   }
 
   function abrirVisualizador(doc: DocLinha) {
-    setVisualizando(doc);
+    setVisualizandoId(doc.id);
+    setComparando(false);
+    setSegundoDocId(null);
+  }
+
+  function fecharVisualizador() {
+    setVisualizandoId(null);
+    setComparando(false);
+    setSegundoDocId(null);
   }
 
   const ehImagem = (nome: string) => /\.(jpe?g|png|webp|gif|bmp)$/i.test(nome);
@@ -131,6 +141,45 @@ export function PainelDocumentos({
   const qtdPJ = docs.filter((d) => categoriaDoDoc(d) === "PJ").length;
   const qtdProc = docs.filter((d) => categoriaDoDoc(d) === "PROCESSO").length;
   const docsVisiveis = aba === "TODOS" ? docs : docs.filter((d) => categoriaDoDoc(d) === aba);
+
+  const listaModal = docsVisiveis.length > 0 ? docsVisiveis : docs;
+  const indiceAtual = visualizandoId ? listaModal.findIndex((d) => d.id === visualizandoId) : -1;
+  const visualizando =
+    indiceAtual >= 0 ? listaModal[indiceAtual] : visualizandoId ? (docs.find((d) => d.id === visualizandoId) ?? null) : null;
+  const segundoDoc = comparando && segundoDocId ? (docs.find((d) => d.id === segundoDocId) ?? null) : null;
+
+  function alternarComparar() {
+    if (!visualizando) return;
+    if (comparando) {
+      setComparando(false);
+      return;
+    }
+    const proximo =
+      listaModal[indiceAtual + 1] ??
+      listaModal[indiceAtual - 1] ??
+      docs.find((d) => d.id !== visualizando.id) ??
+      visualizando;
+    setSegundoDocId(proximo.id);
+    setComparando(true);
+  }
+
+  // Navegação rápida pelo teclado (setas ← / →) enquanto o visualizador está aberto
+  useEffect(() => {
+    if (!visualizandoId || recusando) return;
+    function aoTeclar(ev: KeyboardEvent) {
+      const tag = (ev.target as HTMLElement | null)?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+      if (ev.key === "ArrowLeft" && indiceAtual > 0) {
+        ev.preventDefault();
+        setVisualizandoId(listaModal[indiceAtual - 1].id);
+      } else if (ev.key === "ArrowRight" && indiceAtual >= 0 && indiceAtual < listaModal.length - 1) {
+        ev.preventDefault();
+        setVisualizandoId(listaModal[indiceAtual + 1].id);
+      }
+    }
+    window.addEventListener("keydown", aoTeclar);
+    return () => window.removeEventListener("keydown", aoTeclar);
+  }, [visualizandoId, recusando, indiceAtual, listaModal]);
 
   function avaliarOtimista(docId: string, novoStatus: "PENDENTE" | "OK" | "RECUSADO", msg: string, motivo?: string, depois?: () => void) {
     const anterior = docs;
@@ -377,112 +426,313 @@ export function PainelDocumentos({
         </ul>
       )}
 
-      {/* Visualizador próprio de documentos (imagens com zoom/rotação e PDF embutido) */}
-      <Dialog open={!!visualizando} onOpenChange={(o) => !o && setVisualizando(null)}>
-        <DialogContent className="flex max-h-[94vh] flex-col gap-3 sm:max-w-5xl">
+      {/* Visualizador próprio de documentos (navegação rápida + modo lado a lado + zoom/arrastar/rotação) */}
+      <Dialog open={!!visualizando} onOpenChange={(o) => !o && fecharVisualizador()}>
+        <DialogContent
+          className={cn(
+            "flex max-h-[95vh] flex-col gap-2.5",
+            comparando ? "w-[96vw] max-w-[96vw] sm:max-w-[96vw]" : "sm:max-w-5xl",
+          )}
+        >
           {visualizando && (
             <>
               <DialogHeader>
-                <div className="flex flex-wrap items-center justify-between gap-2 pr-6">
-                  <div>
-                    <DialogTitle className="flex items-center gap-2 text-base">
-                      {visualizando.tipo}
-                      <Badge className={STATUS[visualizando.status].cls} variant="outline">
-                        {STATUS[visualizando.status].nome}
-                      </Badge>
+                <div className="flex flex-wrap items-center justify-between gap-2 pr-8">
+                  <div className="min-w-0">
+                    <DialogTitle className="flex flex-wrap items-center gap-2 text-base">
+                      {comparando ? "Comparação de documentos (lado a lado)" : visualizando.tipo}
+                      {!comparando && (
+                        <Badge className={STATUS[visualizando.status].cls} variant="outline">
+                          {STATUS[visualizando.status].nome}
+                        </Badge>
+                      )}
                     </DialogTitle>
-                    <p className="text-xs text-muted-foreground">
-                      {visualizando.nomeArquivo} · {visualizando.enviadoPor} · {formatarDataHora(visualizando.criadoEm)}
-                    </p>
+                    {!comparando && (
+                      <p className="truncate text-xs text-muted-foreground">
+                        {visualizando.nomeArquivo} · {visualizando.enviadoPor} · {formatarDataHora(visualizando.criadoEm)}
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {listaModal.length > 1 && (
+                      <div className="flex items-center gap-1 rounded-md border bg-muted/40 p-0.5">
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="ghost"
+                          className="h-7 px-2 text-xs"
+                          disabled={indiceAtual <= 0}
+                          onClick={() => indiceAtual > 0 && setVisualizandoId(listaModal[indiceAtual - 1].id)}
+                          title="Documento anterior (seta ←)"
+                        >
+                          <ChevronLeft className="size-3.5" /> Anterior
+                        </Button>
+                        <span className="px-1.5 text-xs font-medium tabular-nums text-muted-foreground">
+                          {indiceAtual >= 0 ? `${indiceAtual + 1} / ${listaModal.length}` : `1 / ${listaModal.length}`}
+                        </span>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="ghost"
+                          className="h-7 px-2 text-xs"
+                          disabled={indiceAtual < 0 || indiceAtual >= listaModal.length - 1}
+                          onClick={() =>
+                            indiceAtual >= 0 &&
+                            indiceAtual < listaModal.length - 1 &&
+                            setVisualizandoId(listaModal[indiceAtual + 1].id)
+                          }
+                          title="Próximo documento (seta →)"
+                        >
+                          Próximo <ChevronRight className="size-3.5" />
+                        </Button>
+                      </div>
+                    )}
+                    {docs.length > 1 && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant={comparando ? "default" : "outline"}
+                        className="h-8 gap-1.5 text-xs"
+                        onClick={alternarComparar}
+                        title="Abrir dois documentos lado a lado para comparar"
+                      >
+                        <Columns2 className="size-3.5" />
+                        {comparando ? "Sair do lado a lado" : "Comparar 2 docs"}
+                      </Button>
+                    )}
                   </div>
                 </div>
               </DialogHeader>
 
-              {ehImagem(visualizando.nomeArquivo) ? (
-                <VisualizadorImagem
-                  key={visualizando.id}
-                  src={`/api/documentos/${visualizando.id}?perfil=${perfil}`}
-                  alt={visualizando.tipo}
-                />
-              ) : (
-                <div className="flex min-h-[60vh] flex-1 items-center justify-center overflow-auto rounded-lg border bg-muted/40 p-3">
-                  {ehPdf(visualizando.nomeArquivo) ? (
-                    <iframe
-                      src={`/api/documentos/${visualizando.id}?perfil=${perfil}`}
-                      title={visualizando.nomeArquivo}
-                      className="h-[68vh] w-full rounded bg-white"
-                    />
-                  ) : (
-                    <div className="text-center text-sm text-muted-foreground">
-                      <p>Pré-visualização não disponível para este formato de arquivo.</p>
-                      <Button asChild size="sm" className="mt-3">
-                        <a href={`/api/documentos/${visualizando.id}?perfil=${perfil}&baixar=1`} download={visualizando.nomeArquivo}>
-                          <Download className="size-4" /> Baixar arquivo
-                        </a>
-                      </Button>
-                    </div>
-                  )}
+              {/* Faixa clicável para trocar rapidamente de documento sem fechar o visualizador */}
+              {listaModal.length > 1 && !comparando && (
+                <div className="flex gap-1.5 overflow-x-auto pb-1">
+                  {listaModal.map((d, idx) => {
+                    const ativo = d.id === visualizando.id;
+                    const corPonto =
+                      d.status === "OK" ? "bg-emerald-500" : d.status === "RECUSADO" ? "bg-red-500" : "bg-amber-500";
+                    return (
+                      <button
+                        key={d.id}
+                        type="button"
+                        onClick={() => setVisualizandoId(d.id)}
+                        className={cn(
+                          "flex shrink-0 items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium transition-colors",
+                          ativo
+                            ? "border-primary bg-primary text-primary-foreground shadow-xs"
+                            : "border-border bg-muted/40 text-foreground hover:bg-muted",
+                        )}
+                      >
+                        <span className={cn("size-2 rounded-full", ativo ? "bg-white" : corPonto)} />
+                        <span className="max-w-44 truncate">
+                          {idx + 1}. {d.tipo}
+                        </span>
+                      </button>
+                    );
+                  })}
                 </div>
               )}
 
-              <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-2">
-                <div className="flex flex-wrap gap-2">
-                  <Button asChild size="sm" variant="outline">
-                    <a href={`/api/documentos/${visualizando.id}?perfil=${perfil}&baixar=1`} download={visualizando.nomeArquivo}>
-                      <Download className="size-3.5" /> Baixar
-                    </a>
-                  </Button>
-                  <Button asChild size="sm" variant="ghost">
-                    <a href={`/api/documentos/${visualizando.id}?perfil=${perfil}`} target="_blank" rel="noreferrer">
-                      <ExternalLink className="size-3.5" /> Abrir em nova aba
-                    </a>
-                  </Button>
+              {comparando ? (
+                <div className="grid min-h-0 flex-1 gap-3 overflow-y-auto lg:grid-cols-2">
+                  {[
+                    { doc: visualizando, rotulo: "Documento 1", aoTrocar: (id: string) => setVisualizandoId(id) },
+                    { doc: segundoDoc ?? visualizando, rotulo: "Documento 2", aoTrocar: (id: string) => setSegundoDocId(id) },
+                  ].map((painel, i) => (
+                    <div key={i} className="flex min-w-0 flex-col gap-2 rounded-lg border bg-background p-2.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <select
+                          aria-label={painel.rotulo}
+                          className="h-8 min-w-0 flex-1 rounded-md border border-input bg-background px-2 text-xs font-medium"
+                          value={painel.doc.id}
+                          onChange={(ev) => painel.aoTrocar(ev.target.value)}
+                        >
+                          {docs.map((d, idx) => (
+                            <option key={d.id} value={d.id}>
+                              {idx + 1}. {d.tipo} ({STATUS[d.status].nome}) — {d.nomeArquivo}
+                            </option>
+                          ))}
+                        </select>
+                        <Badge className={STATUS[painel.doc.status].cls} variant="outline">
+                          {STATUS[painel.doc.status].nome}
+                        </Badge>
+                      </div>
+
+                      {ehImagem(painel.doc.nomeArquivo) ? (
+                        <VisualizadorImagem
+                          key={`${i}-${painel.doc.id}`}
+                          src={`/api/documentos/${painel.doc.id}?perfil=${perfil}`}
+                          alt={painel.doc.tipo}
+                          compacto
+                        />
+                      ) : ehPdf(painel.doc.nomeArquivo) ? (
+                        <iframe
+                          src={`/api/documentos/${painel.doc.id}?perfil=${perfil}`}
+                          title={painel.doc.nomeArquivo}
+                          className="h-[52vh] w-full rounded border bg-white"
+                        />
+                      ) : (
+                        <div className="flex min-h-[46vh] items-center justify-center rounded-lg border bg-muted/40 p-4 text-center text-xs text-muted-foreground">
+                          <Button asChild size="sm">
+                            <a href={`/api/documentos/${painel.doc.id}?perfil=${perfil}&baixar=1`} download={painel.doc.nomeArquivo}>
+                              <Download className="size-3.5" /> Baixar arquivo
+                            </a>
+                          </Button>
+                        </div>
+                      )}
+
+                      <div className="flex flex-wrap items-center justify-between gap-1.5 border-t pt-2">
+                        <div className="flex flex-wrap gap-1.5">
+                          <Button asChild size="sm" variant="outline" className="h-7 px-2 text-xs">
+                            <a href={`/api/documentos/${painel.doc.id}?perfil=${perfil}&baixar=1`} download={painel.doc.nomeArquivo}>
+                              <Download className="size-3" /> Baixar
+                            </a>
+                          </Button>
+                          <Button asChild size="sm" variant="ghost" className="h-7 px-2 text-xs">
+                            <a href={`/api/documentos/${painel.doc.id}?perfil=${perfil}`} target="_blank" rel="noreferrer">
+                              <ExternalLink className="size-3" /> Nova aba
+                            </a>
+                          </Button>
+                        </div>
+                        {podeAvaliar && (
+                          <div className="flex flex-wrap gap-1.5">
+                            {painel.doc.status !== "OK" && (
+                              <Button
+                                size="sm"
+                                className="h-7 bg-emerald-600 px-2 text-xs text-white hover:bg-emerald-700"
+                                disabled={pendente}
+                                onClick={() => avaliarOtimista(painel.doc.id, "OK", "Documento aprovado.")}
+                              >
+                                <Check className="size-3" /> Aprovar
+                              </Button>
+                            )}
+                            {painel.doc.status !== "PENDENTE" && (
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                className="h-7 px-2 text-xs"
+                                disabled={pendente}
+                                onClick={() =>
+                                  avaliarOtimista(
+                                    painel.doc.id,
+                                    "PENDENTE",
+                                    painel.doc.status === "OK" ? "Aprovação removida." : "Voltou para análise.",
+                                  )
+                                }
+                              >
+                                <RotateCcw className="size-3 text-amber-500" /> Análise
+                              </Button>
+                            )}
+                            {painel.doc.status !== "RECUSADO" && (
+                              <Button
+                                size="sm"
+                                variant="destructive"
+                                className="h-7 px-2 text-xs"
+                                disabled={pendente}
+                                onClick={() => abrirRecusa(painel.doc)}
+                              >
+                                <X className="size-3" /> Recusar
+                              </Button>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  ))}
                 </div>
-                {podeAvaliar && (
-                  <div className="flex flex-wrap gap-2">
-                    {visualizando.status !== "OK" && (
-                      <Button
-                        size="sm"
-                        className="bg-emerald-600 text-white hover:bg-emerald-700"
-                        disabled={pendente}
-                        onClick={() =>
-                          avaliarOtimista(visualizando.id, "OK", "Documento aprovado.", undefined, () => setVisualizando(null))
-                        }
-                      >
-                        <Check className="size-3.5" /> Aprovar documento
+              ) : (
+                <>
+                  {ehImagem(visualizando.nomeArquivo) ? (
+                    <VisualizadorImagem
+                      key={visualizando.id}
+                      src={`/api/documentos/${visualizando.id}?perfil=${perfil}`}
+                      alt={visualizando.tipo}
+                    />
+                  ) : (
+                    <div className="flex min-h-[58vh] flex-1 items-center justify-center overflow-auto rounded-lg border bg-muted/40 p-3">
+                      {ehPdf(visualizando.nomeArquivo) ? (
+                        <iframe
+                          src={`/api/documentos/${visualizando.id}?perfil=${perfil}`}
+                          title={visualizando.nomeArquivo}
+                          className="h-[64vh] w-full rounded bg-white"
+                        />
+                      ) : (
+                        <div className="text-center text-sm text-muted-foreground">
+                          <p>Pré-visualização não disponível para este formato de arquivo.</p>
+                          <Button asChild size="sm" className="mt-3">
+                            <a href={`/api/documentos/${visualizando.id}?perfil=${perfil}&baixar=1`} download={visualizando.nomeArquivo}>
+                              <Download className="size-4" /> Baixar arquivo
+                            </a>
+                          </Button>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-2">
+                    <div className="flex flex-wrap gap-2">
+                      <Button asChild size="sm" variant="outline">
+                        <a href={`/api/documentos/${visualizando.id}?perfil=${perfil}&baixar=1`} download={visualizando.nomeArquivo}>
+                          <Download className="size-3.5" /> Baixar
+                        </a>
                       </Button>
-                    )}
-                    {visualizando.status !== "PENDENTE" && (
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        disabled={pendente}
-                        onClick={() =>
-                          avaliarOtimista(
-                            visualizando.id,
-                            "PENDENTE",
-                            visualizando.status === "OK" ? "Aprovação removida (voltou para análise)." : "Documento voltou para análise.",
-                            undefined,
-                            () => setVisualizando(null),
-                          )
-                        }
-                      >
-                        <RotateCcw className="size-3.5 text-amber-500" /> {visualizando.status === "OK" ? "Tirar aprovação" : "Voltar para análise"}
+                      <Button asChild size="sm" variant="ghost">
+                        <a href={`/api/documentos/${visualizando.id}?perfil=${perfil}`} target="_blank" rel="noreferrer">
+                          <ExternalLink className="size-3.5" /> Abrir em nova aba
+                        </a>
                       </Button>
-                    )}
-                    {visualizando.status !== "RECUSADO" && (
-                      <Button
-                        size="sm"
-                        variant="destructive"
-                        disabled={pendente}
-                        onClick={() => abrirRecusa(visualizando)}
-                      >
-                        <X className="size-3.5" /> Recusar
-                      </Button>
+                    </div>
+                    {podeAvaliar && (
+                      <div className="flex flex-wrap gap-2">
+                        {visualizando.status !== "OK" && (
+                          <Button
+                            size="sm"
+                            className="bg-emerald-600 text-white hover:bg-emerald-700"
+                            disabled={pendente}
+                            onClick={() =>
+                              avaliarOtimista(visualizando.id, "OK", "Documento aprovado.", undefined, () => {
+                                if (indiceAtual >= 0 && indiceAtual < listaModal.length - 1) {
+                                  setVisualizandoId(listaModal[indiceAtual + 1].id);
+                                }
+                              })
+                            }
+                          >
+                            <Check className="size-3.5" />{" "}
+                            {indiceAtual >= 0 && indiceAtual < listaModal.length - 1 ? "Aprovar e próximo" : "Aprovar documento"}
+                          </Button>
+                        )}
+                        {visualizando.status !== "PENDENTE" && (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            disabled={pendente}
+                            onClick={() =>
+                              avaliarOtimista(
+                                visualizando.id,
+                                "PENDENTE",
+                                visualizando.status === "OK" ? "Aprovação removida (voltou para análise)." : "Documento voltou para análise.",
+                              )
+                            }
+                          >
+                            <RotateCcw className="size-3.5 text-amber-500" /> {visualizando.status === "OK" ? "Tirar aprovação" : "Voltar para análise"}
+                          </Button>
+                        )}
+                        {visualizando.status !== "RECUSADO" && (
+                          <Button
+                            size="sm"
+                            variant="destructive"
+                            disabled={pendente}
+                            onClick={() => abrirRecusa(visualizando)}
+                          >
+                            <X className="size-3.5" /> Recusar
+                          </Button>
+                        )}
+                      </div>
                     )}
                   </div>
-                )}
-              </div>
+                </>
+              )}
             </>
           )}
         </DialogContent>
@@ -524,7 +774,6 @@ export function PainelDocumentos({
                 const motivo = motivoRecusa.trim();
                 avaliarOtimista(docId, "RECUSADO", "Documento recusado.", motivo, () => {
                   setRecusando(null);
-                  setVisualizando(null);
                 });
               }}
             >
