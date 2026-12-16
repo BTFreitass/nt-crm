@@ -46,6 +46,7 @@ export async function obterDashboardsExecutivos(ctx: Contexto) {
         select: {
           id: true,
           origem: true,
+          midia: true,
           score: true,
           criadoEm: true,
           atualizadoEm: true,
@@ -375,6 +376,80 @@ export async function obterDashboardsExecutivos(ctx: Contexto) {
     percentual: totalLeads > 0 ? Number(((q.quantidade / totalLeads) * 100).toFixed(1)) : 0,
   }));
 
+  // Funil Personalizado (OLX · Face · Tráfego · Leads/Listas · Indicação · Orgânico -> Prospecção -> Documentação -> Aprov/Cond -> Vendas)
+  const normTxt = (s?: string | null) =>
+    (s ?? "")
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .toLowerCase();
+
+  const CANAIS_FUNIL = [
+    { chave: "olx", nome: "OLX" },
+    { chave: "face", nome: "FACE" },
+    { chave: "trafego", nome: "TRÁFEGO" },
+    { chave: "leads_listas", nome: "LEADS / LISTAS" },
+    { chave: "indicacao", nome: "INDICAÇÃO" },
+    { chave: "organico", nome: "ORGÂNICO" },
+  ] as const;
+
+  const contagemCanais = new Map<string, number>(CANAIS_FUNIL.map((c) => [c.chave, 0]));
+  for (const l of leads) {
+    const txt = `${normTxt(l.origem)} ${normTxt(l.midia)}`;
+    let chave: (typeof CANAIS_FUNIL)[number]["chave"] = "organico";
+    if (txt.includes("olx")) chave = "olx";
+    else if (txt.includes("face") || txt.includes("insta") || txt.includes("meta")) chave = "face";
+    else if (txt.includes("trafego") || txt.includes("google") || txt.includes("ads") || txt.includes("site") || txt.includes("portal") || txt.includes("zap")) chave = "trafego";
+    else if (txt.includes("lista") || txt.includes("planilha") || txt.includes("import") || txt.includes("manual") || txt.includes("lead")) chave = "leads_listas";
+    else if (txt.includes("indicac") || txt.includes("parceiro")) chave = "indicacao";
+    else chave = "organico";
+    contagemCanais.set(chave, (contagemCanais.get(chave) ?? 0) + 1);
+  }
+
+  const canaisFunil = CANAIS_FUNIL.map((c) => {
+    const quantidade = contagemCanais.get(c.chave) ?? 0;
+    return {
+      chave: c.chave,
+      nome: c.nome,
+      quantidade,
+      percentual: totalLeads > 0 ? Number(((quantidade / totalLeads) * 100).toFixed(1)) : 0,
+    };
+  });
+
+  const qtdDocumentacao = preCadastros.length;
+  const qtdPreAprovados = preCadastros.filter((p) => {
+    const n = normTxt(p.situacao.nome);
+    return !p.situacao.cancela && (p.situacao.finaliza || (n.includes("aprov") && !n.includes("reprov")));
+  }).length;
+  const qtdPreCondicionados = preCadastros.filter((p) => {
+    const n = normTxt(p.situacao.nome);
+    return !p.situacao.cancela && !p.situacao.finaliza && n.includes("condic");
+  }).length;
+  const qtdAprovCond = qtdPreAprovados + qtdPreCondicionados;
+  const valorAprovCond = preCadastros
+    .filter((p) => {
+      const n = normTxt(p.situacao.nome);
+      return !p.situacao.cancela && (p.situacao.finaliza || (n.includes("aprov") && !n.includes("reprov")) || n.includes("condic"));
+    })
+    .reduce((acc, p) => acc + Number(p.valorFinanciamento ?? p.valorAvaliacao ?? 0), 0);
+
+  const pct = (parte: number, base: number) => (base > 0 ? Number(((parte / base) * 100).toFixed(1)) : 0);
+
+  const funilPersonalizado = {
+    canais: canaisFunil,
+    prospeccao: totalLeads,
+    documentacao: qtdDocumentacao,
+    aprovados: qtdPreAprovados,
+    condicionados: qtdPreCondicionados,
+    aprovCond: qtdAprovCond,
+    vendas: qtdVendas,
+    vgvVendas: vgvVendido,
+    valorAprovCond,
+    taxaProspeccaoDoc: pct(qtdDocumentacao, totalLeads),
+    taxaDocAprovCond: pct(qtdAprovCond, qtdDocumentacao),
+    taxaAprovCondVendas: pct(qtdVendas, qtdAprovCond),
+    taxaGeralVendas: pct(qtdVendas, totalLeads),
+  };
+
   return {
     kpis: {
       vgvVendido,
@@ -389,6 +464,7 @@ export async function obterDashboardsExecutivos(ctx: Contexto) {
     },
     evolucaoMensal,
     funil,
+    funilPersonalizado,
     origens,
     empreendimentos,
     estoqueUnidades,

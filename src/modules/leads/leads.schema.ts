@@ -8,7 +8,23 @@ const numeroOpcional = z.preprocess(
 );
 const dataOpcional = z.preprocess((v) => (v === "" || v === null ? null : v), z.coerce.date().nullable().optional());
 
-export const ORIGENS = ["Site", "Facebook Ads", "Instagram", "Google", "Portal ZAP", "Indicação", "Plantão", "WhatsApp", "Telefone", "Cadastro manual", "Outro"];
+export const ORIGENS = [
+  "OLX",
+  "Facebook Ads",
+  "Instagram",
+  "Tráfego pago",
+  "Google",
+  "Site",
+  "Portal ZAP",
+  "Leads / Listas",
+  "Indicação",
+  "Orgânico",
+  "Plantão",
+  "WhatsApp",
+  "Telefone",
+  "Cadastro manual",
+  "Outro",
+];
 export const ESTADOS_CIVIS = ["Solteiro(a)", "Casado(a)", "União estável", "Divorciado(a)", "Viúvo(a)"];
 export const REGIMES_BENS_CASAMENTO = [
   "Casado(a) com comunhão total de bens",
