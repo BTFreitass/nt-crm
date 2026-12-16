@@ -584,12 +584,16 @@ export async function excluirLead(ctx: Contexto, id: string) {
       include: {
         pessoa: { select: { nome: true } },
         reservas: { select: { id: true }, take: 1 },
-        preCadastros: { select: { id: true } },
+        preCadastros: { select: { id: true, situacao: { select: { nome: true, finaliza: true } } } },
       },
     });
     if (!lead) throw new ErroNegocio("Lead não encontrado.");
     if (lead.reservas.length > 0) {
       throw new ErroNegocio("Este lead possui reserva vinculada e não pode ser excluído.");
+    }
+    const aprovado = lead.preCadastros.find((p) => p.situacao.finaliza);
+    if (aprovado) {
+      throw new ErroNegocio(`Este lead possui pré-cadastro em "${aprovado.situacao.nome}" e não pode ser excluído.`);
     }
     const pcIds = lead.preCadastros.map((p) => p.id);
     if (pcIds.length > 0) {
