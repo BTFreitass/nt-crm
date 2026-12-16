@@ -269,8 +269,14 @@ export async function moverNaTransacao(tx: Tx, ctx: Contexto, entidade: Entidade
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase();
-  if (entidade === "PreCadastro" && /\bqv\b/.test(atualNorm) && ctx.perfil !== "CORRESPONDENTE" && !ctx.superAdmin) {
-    throw new ErroNegocio(`Somente o Correspondente pode mover um pré-cadastro que está em "${atual.situacao.nome}".`);
+  if (
+    entidade === "PreCadastro" &&
+    /\bqv\b/.test(atualNorm) &&
+    ctx.perfil !== "CORRESPONDENTE" &&
+    ctx.perfil !== "GESTOR" &&
+    !ctx.superAdmin
+  ) {
+    throw new ErroNegocio(`Somente o Correspondente, Gestor ou Super-Admin pode mover um pré-cadastro que está em "${atual.situacao.nome}".`);
   }
 
   // Se for Pré-cadastro indo para "Aguardando correspondente" sem correspondente vinculado,
