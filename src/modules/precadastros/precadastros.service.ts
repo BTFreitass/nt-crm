@@ -102,9 +102,6 @@ export async function criarPreCadastro(ctx: Contexto, dados: unknown) {
   if (!corretorResponsavelId) throw new ErroNegocio("O lead precisa ter um corretor responsável.");
   const empreendimentoId = d.empreendimentoId || lead.empreendimentoId;
   if (!empreendimentoId || !(await opcoesEmpreendimentos(ctx)).some((e) => e.id === empreendimentoId)) throw new ErroNegocio("Escolha um empreendimento válido.");
-  const aberto = await prisma.preCadastro.findFirst({ where: { leadId: lead.id, situacao: { finaliza: false, cancela: false } } });
-  if (aberto) throw new ErroNegocio("Este lead já tem um pré-cadastro em andamento.");
-
   let correspondenteId = d.correspondenteId ?? null;
   const correspondentes = await opcoesCorrespondentes(ctx, empreendimentoId);
   if (correspondenteId && !correspondentes.some((c) => c.id === correspondenteId)) throw new ErroNegocio("Correspondente inválido.");
@@ -114,6 +111,29 @@ export async function criarPreCadastro(ctx: Contexto, dados: unknown) {
   if (!primeira) throw new ErroNegocio("Configure as situações de pré-cadastro no workflow.");
 
   return prisma.$transaction(async (tx) => {
+    const filtrosDup: Prisma.PreCadastroWhereInput[] = [
+      { leadId: lead.id },
+      { pessoaId: lead.pessoaId },
+    ];
+    if (lead.pessoa.cpf) filtrosDup.push({ pessoa: { cpf: lead.pessoa.cpf } });
+    if (lead.pessoa.cnpj) filtrosDup.push({ pessoa: { cnpj: lead.pessoa.cnpj } });
+
+    const existente = await tx.preCadastro.findFirst({
+      where: { empresaId: ctx.empresaId, OR: filtrosDup },
+      select: {
+        id: true,
+        pessoa: { select: { nome: true } },
+        situacao: { select: { nome: true } },
+        corretor: { select: { nome: true } },
+      },
+      orderBy: { criadoEm: "desc" },
+    });
+    if (existente) {
+      throw new ErroNegocio(
+        `Já existe uma pasta de pré-cadastro para "${existente.pessoa.nome}" (etapa: ${existente.situacao.nome} · corretor: ${existente.corretor.nome}). Não é possível cadastrar o mesmo cliente duas vezes.`,
+      );
+    }
+
     const pc = await tx.preCadastro.create({
       data: {
         empresaId: ctx.empresaId,
