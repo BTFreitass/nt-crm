@@ -29,6 +29,8 @@ export async function AppShell({ perfil, children }: { perfil: Perfil; children:
   const ehSuperAdmin = Boolean(session?.user.superAdmin);
   const perfis = perfisAcessiveis(perfisUsuario, ehSuperAdmin);
   const painel = PAINEIS[perfil];
+  const modulosDesativados = empresa?.modulosDesativados ?? [];
+  const off = new Set(modulosDesativados);
 
   const estiloMarca =
     empresa?.corPrimaria && /^#[0-9a-fA-F]{6}$/.test(empresa.corPrimaria)
@@ -51,27 +53,30 @@ export async function AppShell({ perfil, children }: { perfil: Perfil; children:
             )}
           </Link>
           <SeletorPainel perfilAtual={perfil} perfisDisponiveis={perfis} ehAdmin={ehSuperAdmin} />
-          <TopMenu itens={menuDoPainel(perfil)} />
+          <TopMenu itens={menuDoPainel(perfil, modulosDesativados)} />
           <div className="ml-auto flex shrink-0 items-center gap-0.5 sm:gap-1">
             <BuscaGlobal perfil={perfil} />
-            {(perfil === "GESTOR" ||
-              perfil === "COORDENADOR" ||
-              perfil === "IMOBILIARIA" ||
-              perfil === "CORRETOR" ||
-              perfil === "CORRESPONDENTE" ||
-              perfil === "CONSORCIO") && (
-              <Link
-                href={`${painel.rota}/mensagens`}
-                title="Central de Mensagens: converse direto com Correspondente, Gestor e Corretores"
-                aria-label="Central de Mensagens"
-                className="relative hidden size-9 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground sm:inline-flex"
-              >
-                <MessageSquare className="size-4" />
-              </Link>
+            {!off.has("mensagens") &&
+              (perfil === "GESTOR" ||
+                perfil === "COORDENADOR" ||
+                perfil === "IMOBILIARIA" ||
+                perfil === "CORRETOR" ||
+                perfil === "CORRESPONDENTE" ||
+                perfil === "CONSORCIO") && (
+                <Link
+                  href={`${painel.rota}/mensagens`}
+                  title="Central de Mensagens: converse direto com Correspondente, Gestor e Corretores"
+                  aria-label="Central de Mensagens"
+                  className="relative hidden size-9 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground sm:inline-flex"
+                >
+                  <MessageSquare className="size-4" />
+                </Link>
+              )}
+            {!off.has("calculadora") && (
+              <div className="hidden sm:inline-flex">
+                <CalculadoraRapida />
+              </div>
             )}
-            <div className="hidden sm:inline-flex">
-              <CalculadoraRapida />
-            </div>
             <div className="hidden md:inline-flex">
               <BotaoPrivacidade />
             </div>
@@ -110,7 +115,7 @@ export async function AppShell({ perfil, children }: { perfil: Perfil; children:
       )}
       <RastreadorAcesso perfil={perfil} />
       <main className="w-full flex-1 px-3 py-4 pb-24 sm:px-5 sm:py-6 md:pb-6">{children}</main>
-      <BarraMobile perfil={perfil} />
+      <BarraMobile perfil={perfil} modulosDesativados={modulosDesativados} />
     </div>
   );
 }

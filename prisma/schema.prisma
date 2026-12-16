@@ -178,6 +178,7 @@ model Empresa {
   versaoTermos          String?
   logoUrl               String?
   corPrimaria           String?
+  modulosDesativados    String[]         @default([])
   ativa                 Boolean          @default(true)
   criadoEm              DateTime         @default(now())
 

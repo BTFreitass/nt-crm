@@ -1,4 +1,5 @@
 import type { Perfil } from "@/generated/prisma/enums";
+import type { ChaveModulo } from "@/lib/modulos";
 
 export const TODOS_OS_PERFIS: Perfil[] = [
   "GESTOR",
@@ -37,13 +38,32 @@ export function perfilDaRota(pathname: string): Perfil | null {
   return achado?.perfil ?? null;
 }
 
-export type ItemMenu = { titulo: string; href?: string; fase?: number; itens?: ItemMenu[] };
+export type ItemMenu = { titulo: string; href?: string; fase?: number; modulo?: ChaveModulo; itens?: ItemMenu[] };
+
+/** Remove do menu os itens e subitens pertencentes a módulos desativados pela empresa. */
+export function filtrarMenuPorModulos(itens: ItemMenu[], desativados: readonly string[]): ItemMenu[] {
+  if (!desativados.length) return itens;
+  const off = new Set(desativados);
+  const saida: ItemMenu[] = [];
+  for (const item of itens) {
+    if (item.modulo && off.has(item.modulo)) continue;
+    if (item.itens) {
+      const filhos = filtrarMenuPorModulos(item.itens, desativados);
+      if (filhos.length === 0) continue;
+      saida.push({ ...item, itens: filhos });
+    } else {
+      saida.push(item);
+    }
+  }
+  return saida;
+}
 
 /** Menu superior por painel (módulos com dropdown, como no CV). `fase` = disponível na fase N. */
-export function menuDoPainel(perfil: Perfil): ItemMenu[] {
+export function menuDoPainel(perfil: Perfil, modulosDesativados: readonly string[] = []): ItemMenu[] {
   const base = PAINEIS[perfil].rota;
   const leads: ItemMenu = {
     titulo: "Leads",
+    modulo: "leads",
     itens: [
       { titulo: "Gestão de leads", href: `${base}/leads` },
       { titulo: "Andamento (kanban)", href: `${base}/leads/kanban` },
@@ -54,26 +74,27 @@ export function menuDoPainel(perfil: Perfil): ItemMenu[] {
   const disponibilidade: ItemMenu = {
     titulo: "Disponibilidade",
     itens: [
-      { titulo: "Espelho de vendas", href: `${base}/disponibilidade` },
-      { titulo: "Tabelas de preço", href: `${base}/tabelas-preco` },
+      { titulo: "Espelho de vendas", href: `${base}/disponibilidade`, modulo: "disponibilidade" },
+      { titulo: "Tabelas de preço", href: `${base}/tabelas-preco`, modulo: "disponibilidade" },
       ...(perfil === "GESTOR" || perfil === "COORDENADOR" || perfil === "IMOBILIARIA" || perfil === "CORRETOR"
         ? [
-            { titulo: "Imóveis avulsos", href: `${base}/imoveis` },
-            { titulo: "Materiais e avisos", href: `${base}/materiais` },
+            { titulo: "Imóveis avulsos", href: `${base}/imoveis`, modulo: "imoveis_avulsos" as ChaveModulo },
+            { titulo: "Materiais e avisos", href: `${base}/materiais`, modulo: "materiais" as ChaveModulo },
           ]
         : []),
       ...(perfil === "GESTOR" || perfil === "CORRETOR"
         ? [
-            { titulo: "Avaliador de imóveis (PDF)", href: `${base}/avaliador` },
-            { titulo: "Quadro de chaves", href: `${base}/chaves` },
-            { titulo: "Academia e treinamentos", href: `${base}/treinamentos` },
+            { titulo: "Avaliador de imóveis (PDF)", href: `${base}/avaliador`, modulo: "avaliador" as ChaveModulo },
+            { titulo: "Quadro de chaves", href: `${base}/chaves`, modulo: "chaves" as ChaveModulo },
+            { titulo: "Academia e treinamentos", href: `${base}/treinamentos`, modulo: "treinamentos" as ChaveModulo },
           ]
         : []),
     ],
   };
-  const agenda: ItemMenu = { titulo: "Agenda", href: `${base}/agenda` };
+  const agenda: ItemMenu = { titulo: "Agenda", href: `${base}/agenda`, modulo: "agenda" };
   const reservas: ItemMenu = {
     titulo: "Reservas",
+    modulo: "reservas",
     itens: [
       { titulo: "Lista", href: `${base}/reservas` },
       { titulo: "Andamento (kanban)", href: `${base}/reservas/kanban` },
@@ -82,17 +103,19 @@ export function menuDoPainel(perfil: Perfil): ItemMenu[] {
   };
   const preCadastros: ItemMenu = {
     titulo: "Pré-cadastros",
+    modulo: "precadastros",
     itens: [
       { titulo: "Lista", href: `${base}/pre-cadastros` },
       { titulo: "Andamento (kanban)", href: `${base}/pre-cadastros/kanban` },
     ],
   };
 
+  let bruto: ItemMenu[];
   switch (perfil) {
     case "CORRETOR":
-      return [
+      bruto = [
         { titulo: "Início", href: base },
-        { titulo: "Meu Desempenho", href: `${base}/dashboards` },
+        { titulo: "Meu Desempenho", href: `${base}/dashboards`, modulo: "dashboards" },
         leads,
         preCadastros,
         disponibilidade,
@@ -100,39 +123,41 @@ export function menuDoPainel(perfil: Perfil): ItemMenu[] {
         {
           titulo: "Financeiro",
           itens: [
-            { titulo: "Minhas comissões", href: `${base}/comissoes` },
-            { titulo: "Repasses", href: `${base}/repasses` },
-            { titulo: "Locações", href: `${base}/locacoes` },
-            { titulo: "Consórcios", href: `${base}/consorcios` },
-            { titulo: "Simulador de financiamento", href: `${base}/simulador` },
+            { titulo: "Minhas comissões", href: `${base}/comissoes`, modulo: "comissoes" },
+            { titulo: "Repasses", href: `${base}/repasses`, modulo: "repasses" },
+            { titulo: "Locações", href: `${base}/locacoes`, modulo: "locacoes" },
+            { titulo: "Consórcios", href: `${base}/consorcios`, modulo: "consorcios" },
+            { titulo: "Simulador de financiamento", href: `${base}/simulador`, modulo: "simulador" },
           ],
         },
         agenda,
       ];
+      break;
     case "COORDENADOR":
-      return [
+      bruto = [
         { titulo: "Início", href: base },
-        { titulo: "Dashboards", href: `${base}/dashboards` },
+        { titulo: "Dashboards", href: `${base}/dashboards`, modulo: "dashboards" },
         leads,
         preCadastros,
         disponibilidade,
         reservas,
         { titulo: "Equipe", href: `${base}/equipe` },
-        { titulo: "Metas", href: `${base}/metas` },
+        { titulo: "Metas", href: `${base}/metas`, modulo: "metas" },
         {
           titulo: "Financeiro",
           itens: [
-            { titulo: "Comissões", href: `${base}/comissoes` },
-            { titulo: "Repasses", href: `${base}/repasses` },
-            { titulo: "Consórcios", href: `${base}/consorcios` },
+            { titulo: "Comissões", href: `${base}/comissoes`, modulo: "comissoes" },
+            { titulo: "Repasses", href: `${base}/repasses`, modulo: "repasses" },
+            { titulo: "Consórcios", href: `${base}/consorcios`, modulo: "consorcios" },
           ],
         },
         agenda,
       ];
+      break;
     case "IMOBILIARIA":
-      return [
+      bruto = [
         { titulo: "Início", href: base },
-        { titulo: "Dashboards", href: `${base}/dashboards` },
+        { titulo: "Dashboards", href: `${base}/dashboards`, modulo: "dashboards" },
         leads,
         preCadastros,
         disponibilidade,
@@ -142,20 +167,22 @@ export function menuDoPainel(perfil: Perfil): ItemMenu[] {
         {
           titulo: "Financeiro",
           itens: [
-            { titulo: "Comissões", href: `${base}/comissoes` },
-            { titulo: "Repasses", href: `${base}/repasses` },
-            { titulo: "Locações", href: `${base}/locacoes` },
-            { titulo: "Consórcios", href: `${base}/consorcios` },
+            { titulo: "Comissões", href: `${base}/comissoes`, modulo: "comissoes" },
+            { titulo: "Repasses", href: `${base}/repasses`, modulo: "repasses" },
+            { titulo: "Locações", href: `${base}/locacoes`, modulo: "locacoes" },
+            { titulo: "Consórcios", href: `${base}/consorcios`, modulo: "consorcios" },
           ],
         },
         agenda,
       ];
+      break;
     case "GESTOR":
-      return [
+      bruto = [
         { titulo: "Início", href: base },
-        { titulo: "Dashboards", href: `${base}/dashboards` },
+        { titulo: "Dashboards", href: `${base}/dashboards`, modulo: "dashboards" },
         {
           titulo: "Leads",
+          modulo: "leads",
           itens: [
             ...(leads.itens ?? []),
             { titulo: "Importar planilha (CSV)", href: `${base}/leads/importar` },
@@ -173,40 +200,41 @@ export function menuDoPainel(perfil: Perfil): ItemMenu[] {
         {
           titulo: "Venda",
           itens: [
-            { titulo: "Pré-cadastros", href: `${base}/pre-cadastros` },
-            { titulo: "Pré-cadastros (kanban)", href: `${base}/pre-cadastros/kanban` },
-            { titulo: "Reservas", href: `${base}/reservas` },
-            { titulo: "Reservas (kanban)", href: `${base}/reservas/kanban` },
-            { titulo: "Tabelas de preço", href: `${base}/tabelas-preco` },
-            { titulo: "Modelos de contrato", href: `${base}/contratos/modelos` },
-            { titulo: "Assinatura eletrônica", href: `${base}/assinaturas` },
-            { titulo: "Plantão / PDV", href: `${base}/plantao` },
-            { titulo: "Metas e gamificação", href: `${base}/metas` },
+            { titulo: "Pré-cadastros", href: `${base}/pre-cadastros`, modulo: "precadastros" },
+            { titulo: "Pré-cadastros (kanban)", href: `${base}/pre-cadastros/kanban`, modulo: "precadastros" },
+            { titulo: "Reservas", href: `${base}/reservas`, modulo: "reservas" },
+            { titulo: "Reservas (kanban)", href: `${base}/reservas/kanban`, modulo: "reservas" },
+            { titulo: "Tabelas de preço", href: `${base}/tabelas-preco`, modulo: "disponibilidade" },
+            { titulo: "Modelos de contrato", href: `${base}/contratos/modelos`, modulo: "contratos" },
+            { titulo: "Assinatura eletrônica", href: `${base}/assinaturas`, modulo: "contratos" },
+            { titulo: "Plantão / PDV", href: `${base}/plantao`, modulo: "plantao" },
+            { titulo: "Metas e gamificação", href: `${base}/metas`, modulo: "metas" },
           ],
         },
         {
           titulo: "Pós-venda",
           itens: [
-            { titulo: "Repasses", href: `${base}/repasses` },
-            { titulo: "Repasses (kanban)", href: `${base}/repasses/kanban` },
-            { titulo: "Comissões", href: `${base}/comissoes` },
-            { titulo: "Regras de comissão", href: `${base}/comissoes/regras` },
-            { titulo: "Lotes de pagamento", href: `${base}/comissoes/lotes` },
-            { titulo: "Financeiro interno", href: `${base}/financeiro` },
-            { titulo: "Locações", href: `${base}/locacoes` },
-            { titulo: "Consórcios", href: `${base}/consorcios` },
-            { titulo: "Índices (INCC/IPCA/IGP-M)", href: `${base}/indices` },
-            { titulo: "Seguros imobiliários", href: `${base}/seguros` },
-            { titulo: "Assistência técnica", href: `${base}/pos-venda/assistencia` },
-            { titulo: "Pesquisas (NPS)", href: `${base}/pos-venda/pesquisas` },
+            { titulo: "Repasses", href: `${base}/repasses`, modulo: "repasses" },
+            { titulo: "Repasses (kanban)", href: `${base}/repasses/kanban`, modulo: "repasses" },
+            { titulo: "Comissões", href: `${base}/comissoes`, modulo: "comissoes" },
+            { titulo: "Regras de comissão", href: `${base}/comissoes/regras`, modulo: "comissoes" },
+            { titulo: "Lotes de pagamento", href: `${base}/comissoes/lotes`, modulo: "comissoes" },
+            { titulo: "Financeiro interno", href: `${base}/financeiro`, modulo: "financeiro" },
+            { titulo: "Locações", href: `${base}/locacoes`, modulo: "locacoes" },
+            { titulo: "Consórcios", href: `${base}/consorcios`, modulo: "consorcios" },
+            { titulo: "Índices (INCC/IPCA/IGP-M)", href: `${base}/indices`, modulo: "indices" },
+            { titulo: "Seguros imobiliários", href: `${base}/seguros`, modulo: "seguros" },
+            { titulo: "Assistência técnica", href: `${base}/pos-venda/assistencia`, modulo: "pos_venda" },
+            { titulo: "Pesquisas (NPS)", href: `${base}/pos-venda/pesquisas`, modulo: "pos_venda" },
           ],
         },
-        { titulo: "Relatórios", href: `${base}/relatorios` },
-        { titulo: "IA", href: `${base}/ia` },
+        { titulo: "Relatórios", href: `${base}/relatorios`, modulo: "relatorios" },
+        { titulo: "IA", href: `${base}/ia`, modulo: "ia" },
         agenda,
         {
           titulo: "Configurações",
           itens: [
+            { titulo: "Módulos e ferramentas", href: `${base}/configuracoes/modulos` },
             { titulo: "Identidade visual (White-Label)", href: `${base}/configuracoes/identidade` },
             { titulo: "Workflow", href: `${base}/configuracoes/workflow` },
             { titulo: "Grupos e permissões", href: `${base}/configuracoes/grupos` },
@@ -217,12 +245,14 @@ export function menuDoPainel(perfil: Perfil): ItemMenu[] {
           ],
         },
       ];
+      break;
     case "CORRESPONDENTE":
-      return [
+      bruto = [
         { titulo: "Início", href: base },
         preCadastros,
         {
           titulo: "Repasses",
+          modulo: "repasses",
           itens: [
             { titulo: "Lista", href: `${base}/repasses` },
             { titulo: "Andamento (kanban)", href: `${base}/repasses/kanban` },
@@ -231,16 +261,18 @@ export function menuDoPainel(perfil: Perfil): ItemMenu[] {
         disponibilidade,
         { titulo: "Equipe", href: `${base}/equipe` },
         { titulo: "Grupos e permissões", href: `${base}/grupos` },
-        { titulo: "Consórcios", href: `${base}/consorcios` },
-        { titulo: "Simulador", href: `${base}/simulador` },
+        { titulo: "Consórcios", href: `${base}/consorcios`, modulo: "consorcios" },
+        { titulo: "Simulador", href: `${base}/simulador`, modulo: "simulador" },
       ];
+      break;
     case "CONSORCIO":
-      return [
+      bruto = [
         { titulo: "Início (Cotas)", href: base },
-        { titulo: "Simulador", href: `${base}/simulador` },
-        { titulo: "Andamento (Kanban)", href: `${base}/kanban` },
+        { titulo: "Simulador", href: `${base}/simulador`, modulo: "simulador" },
+        { titulo: "Andamento (Kanban)", href: `${base}/kanban`, modulo: "consorcios" },
         {
           titulo: "Leads",
+          modulo: "leads",
           itens: [
             { titulo: "Meus leads", href: `${base}/leads` },
             { titulo: "Kanban de leads", href: `${base}/leads/kanban` },
@@ -249,20 +281,24 @@ export function menuDoPainel(perfil: Perfil): ItemMenu[] {
         },
         agenda,
       ];
+      break;
     case "PDV":
-      return [
+      bruto = [
         { titulo: "Início", href: base },
         disponibilidade,
-        { titulo: "Recepção", href: `${base}/recepcao` },
-        { titulo: "Corretor da vez", href: `${base}/corretor-da-vez` },
+        { titulo: "Recepção", href: `${base}/recepcao`, modulo: "plantao" },
+        { titulo: "Corretor da vez", href: `${base}/corretor-da-vez`, modulo: "plantao" },
       ];
+      break;
     case "CLIENTE":
-      return [
+      bruto = [
         { titulo: "Início", href: base },
         { titulo: "Minhas unidades", href: `${base}/unidades` },
-        { titulo: "Financeiro", href: `${base}/financeiro` },
+        { titulo: "Financeiro", href: `${base}/financeiro`, modulo: "financeiro" },
         { titulo: "Obra", href: `${base}/obra` },
-        { titulo: "Chamados", href: `${base}/chamados` },
+        { titulo: "Chamados", href: `${base}/chamados`, modulo: "pos_venda" },
       ];
+      break;
   }
+  return filtrarMenuPorModulos(bruto, modulosDesativados);
 }

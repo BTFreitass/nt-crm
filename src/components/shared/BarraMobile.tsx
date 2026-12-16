@@ -8,35 +8,44 @@ import { PAINEIS } from "@/lib/paineis";
 import { cn } from "@/lib/utils";
 
 /** Barra inferior estilo aplicativo nativo (PWA) visível apenas no celular (md:hidden). */
-export function BarraMobile({ perfil }: { perfil: Perfil }) {
+export function BarraMobile({
+  perfil,
+  modulosDesativados = [],
+}: {
+  perfil: Perfil;
+  modulosDesativados?: readonly string[];
+}) {
   const pathname = usePathname();
   const base = PAINEIS[perfil].rota;
+  const off = new Set(modulosDesativados);
 
   if (perfil === "CLIENTE" || perfil === "PDV") return null;
 
-  const itens =
+  const itensBrutos =
     perfil === "CORRESPONDENTE"
       ? [
           { titulo: "Início", href: base, icone: Home },
-          { titulo: "Pastas", href: `${base}/pre-cadastros/kanban`, icone: Columns3 },
-          { titulo: "Espelho", href: `${base}/disponibilidade`, icone: LayoutGrid },
-          { titulo: "Chat", href: `${base}/mensagens`, icone: MessageSquare },
+          { titulo: "Pastas", href: `${base}/pre-cadastros/kanban`, icone: Columns3, modulo: "precadastros" },
+          { titulo: "Espelho", href: `${base}/disponibilidade`, icone: LayoutGrid, modulo: "disponibilidade" },
+          { titulo: "Chat", href: `${base}/mensagens`, icone: MessageSquare, modulo: "mensagens" },
         ]
       : perfil === "CONSORCIO"
         ? [
             { titulo: "Cotas", href: base, icone: Home },
-            { titulo: "Simulador", href: `${base}/simulador`, icone: LayoutGrid },
-            { titulo: "Kanban", href: `${base}/kanban`, icone: Columns3 },
-            { titulo: "Agenda", href: `${base}/agenda`, icone: CalendarDays },
-            { titulo: "Chat", href: `${base}/mensagens`, icone: MessageSquare },
+            { titulo: "Simulador", href: `${base}/simulador`, icone: LayoutGrid, modulo: "simulador" },
+            { titulo: "Kanban", href: `${base}/kanban`, icone: Columns3, modulo: "consorcios" },
+            { titulo: "Agenda", href: `${base}/agenda`, icone: CalendarDays, modulo: "agenda" },
+            { titulo: "Chat", href: `${base}/mensagens`, icone: MessageSquare, modulo: "mensagens" },
           ]
         : [
-          { titulo: "Início", href: base, icone: Home },
-          { titulo: "Kanban", href: `${base}/leads/kanban`, icone: Columns3 },
-          { titulo: "Espelho", href: `${base}/disponibilidade`, icone: LayoutGrid },
-          { titulo: "Chat", href: `${base}/mensagens`, icone: MessageSquare },
-          { titulo: "Agenda", href: `${base}/agenda`, icone: CalendarDays },
-        ];
+            { titulo: "Início", href: base, icone: Home },
+            { titulo: "Kanban", href: `${base}/leads/kanban`, icone: Columns3, modulo: "leads" },
+            { titulo: "Espelho", href: `${base}/disponibilidade`, icone: LayoutGrid, modulo: "disponibilidade" },
+            { titulo: "Chat", href: `${base}/mensagens`, icone: MessageSquare, modulo: "mensagens" },
+            { titulo: "Agenda", href: `${base}/agenda`, icone: CalendarDays, modulo: "agenda" },
+          ];
+
+  const itens = itensBrutos.filter((i) => !i.modulo || !off.has(i.modulo));
 
   return (
     <nav
