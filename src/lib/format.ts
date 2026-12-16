@@ -28,30 +28,62 @@ export function mascaraMoeda(valor: string): string {
 
 export function formatarData(d: Date | string | null | undefined) {
   if (!d) return "—";
-  return new Intl.DateTimeFormat("pt-BR", { timeZone: FUSO, dateStyle: "short" }).format(new Date(d));
+  const dt = new Date(d);
+  if (Number.isNaN(dt.getTime())) return "—";
+  try {
+    return new Intl.DateTimeFormat("pt-BR", { timeZone: FUSO, dateStyle: "short" }).format(dt);
+  } catch {
+    return "—";
+  }
 }
 
 export function formatarDataHora(d: Date | string | null | undefined) {
   if (!d) return "—";
-  return new Intl.DateTimeFormat("pt-BR", {
-    timeZone: FUSO,
-    day: "2-digit",
-    month: "2-digit",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  }).format(new Date(d));
+  const dt = new Date(d);
+  if (Number.isNaN(dt.getTime())) return "—";
+  try {
+    return new Intl.DateTimeFormat("pt-BR", {
+      timeZone: FUSO,
+      day: "2-digit",
+      month: "2-digit",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    }).format(dt);
+  } catch {
+    return "—";
+  }
 }
 
 export function formatarHora(d: Date | string) {
-  return new Intl.DateTimeFormat("pt-BR", { timeZone: FUSO, hour: "2-digit", minute: "2-digit" }).format(
-    new Date(d),
-  );
+  const dt = new Date(d);
+  if (Number.isNaN(dt.getTime())) return "—";
+  try {
+    return new Intl.DateTimeFormat("pt-BR", { timeZone: FUSO, hour: "2-digit", minute: "2-digit" }).format(dt);
+  } catch {
+    return "—";
+  }
+}
+
+/** Converte Date/string para YYYY-MM-DD (input type="date") de forma segura sem lançar erro com datas inválidas. */
+export function formatarDataIsoInput(d: Date | string | null | undefined): string {
+  if (!d) return "";
+  const dt = d instanceof Date ? d : new Date(d);
+  if (Number.isNaN(dt.getTime())) return "";
+  const ano = dt.getUTCFullYear();
+  if (ano < 1900 || ano > 2100) return "";
+  try {
+    return dt.toISOString().slice(0, 10);
+  } catch {
+    return "";
+  }
 }
 
 /** Dias inteiros entre a data e agora. */
 export function diasDesde(d: Date | string, agora: Date = new Date()) {
-  const ms = agora.getTime() - new Date(d).getTime();
+  const dt = new Date(d);
+  if (Number.isNaN(dt.getTime())) return 0;
+  const ms = agora.getTime() - dt.getTime();
   return Math.max(0, Math.floor(ms / 86_400_000));
 }
 

@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import type { Perfil } from "@/generated/prisma/enums";
 import { exigirContexto } from "@/lib/auth";
 import { agoraMs, diaSP } from "@/lib/datas";
-import { formatarNumeroInput } from "@/lib/format";
+import { formatarDataIsoInput, formatarNumeroInput } from "@/lib/format";
 import { PAINEIS } from "@/lib/paineis";
 import { prisma } from "@/lib/prisma";
 import { fichaLead } from "@/modules/leads/leads.service";
@@ -17,7 +17,16 @@ import { AbasLead } from "./AbasLead";
 import { WhatsAppTemplates } from "./WhatsAppTemplates";
 import { MatchImoveis } from "./MatchImoveis";
 
-const iso = (d: Date | null | undefined) => (d ? d.toISOString() : null);
+const iso = (d: Date | null | undefined) => {
+  if (!d) return null;
+  const dt = d instanceof Date ? d : new Date(d);
+  if (Number.isNaN(dt.getTime())) return null;
+  try {
+    return dt.toISOString();
+  } catch {
+    return null;
+  }
+};
 
 async function BlocoMatchImoveis({
   ctx,
@@ -38,7 +47,8 @@ async function BlocoMatchImoveis({
   cidade: string | null;
   bairro: string | null;
 }) {
-  const match = await sugerirImoveisParaLead(ctx, { empreendimentoId, rendaFamiliar, cidade, bairro });
+  const match = await sugerirImoveisParaLead(ctx, { empreendimentoId, rendaFamiliar, cidade, bairro }).catch(() => null);
+  if (!match) return null;
   return (
     <MatchImoveis
       empresaSlug={empresaSlug}
@@ -163,11 +173,11 @@ export async function FichaLead({ perfil, id, aba }: { perfil: Perfil; id: strin
           profissao: p.profissao ?? "",
           ocupacao: p.ocupacao ?? "",
           empresaTrabalho: p.empresaTrabalho ?? "",
-          dataAdmissao: p.dataAdmissao ? p.dataAdmissao.toISOString().slice(0, 10) : "",
+          dataAdmissao: formatarDataIsoInput(p.dataAdmissao),
           tem3AnosCarteira: p.tem3AnosCarteira ?? "",
           possuiDependentes: p.possuiDependentes ?? "",
           dependentes: normalizarDependentesBanco(p.dependentes),
-          nascimento: p.nascimento ? p.nascimento.toISOString().slice(0, 10) : "",
+          nascimento: formatarDataIsoInput(p.nascimento),
           cep: p.cep ?? "",
           endereco: p.endereco ?? "",
           numero: p.numero ?? "",

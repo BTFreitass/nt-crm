@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { Perfil } from "@/generated/prisma/enums";
 import { exigirContexto } from "@/lib/auth";
-import { formatarCnpj, formatarCpf, formatarData, formatarDataHora, formatarMoeda, formatarNumeroInput, formatarTelefone } from "@/lib/format";
+import { formatarCnpj, formatarCpf, formatarData, formatarDataHora, formatarDataIsoInput, formatarMoeda, formatarNumeroInput, formatarTelefone } from "@/lib/format";
 import { PAINEIS } from "@/lib/paineis";
 import { fichaPreCadastro } from "@/modules/precadastros/precadastros.service";
 import { TIPOS_DOCUMENTO } from "@/modules/documentos/documentos.service";
@@ -99,7 +99,7 @@ export async function FichaPreCadastro({ perfil, id }: { perfil: Perfil; id: str
                     cnpj: pc.pessoa.cnpj,
                     rg: pc.pessoa.rg,
                     orgaoEmissor: pc.pessoa.orgaoEmissor,
-                    nascimento: pc.pessoa.nascimento ? pc.pessoa.nascimento.toISOString() : null,
+                    nascimento: formatarDataIsoInput(pc.pessoa.nascimento) || null,
                     estadoCivil: pc.pessoa.estadoCivil,
                     nacionalidade: pc.pessoa.nacionalidade,
                     naturalidade: pc.pessoa.naturalidade,
@@ -110,7 +110,7 @@ export async function FichaPreCadastro({ perfil, id }: { perfil: Perfil; id: str
                     profissao: pc.pessoa.profissao,
                     ocupacao: pc.pessoa.ocupacao,
                     empresaTrabalho: pc.pessoa.empresaTrabalho,
-                    dataAdmissao: pc.pessoa.dataAdmissao ? pc.pessoa.dataAdmissao.toISOString() : null,
+                    dataAdmissao: formatarDataIsoInput(pc.pessoa.dataAdmissao) || null,
                     tem3AnosCarteira: pc.pessoa.tem3AnosCarteira,
                     possuiDependentes: pc.pessoa.possuiDependentes,
                     dependentes: normalizarDependentesBanco(pc.pessoa.dependentes),
@@ -283,11 +283,11 @@ export async function FichaPreCadastro({ perfil, id }: { perfil: Perfil; id: str
               profissao: pc.pessoa.profissao ?? "",
               ocupacao: pc.pessoa.ocupacao ?? "",
               empresaTrabalho: pc.pessoa.empresaTrabalho ?? "",
-              dataAdmissao: pc.pessoa.dataAdmissao ? pc.pessoa.dataAdmissao.toISOString().slice(0, 10) : "",
+              dataAdmissao: formatarDataIsoInput(pc.pessoa.dataAdmissao),
               tem3AnosCarteira: pc.pessoa.tem3AnosCarteira ?? "",
               possuiDependentes: pc.pessoa.possuiDependentes ?? "",
               dependentes: normalizarDependentesBanco(pc.pessoa.dependentes),
-              nascimento: pc.pessoa.nascimento ? pc.pessoa.nascimento.toISOString().slice(0, 10) : "",
+              nascimento: formatarDataIsoInput(pc.pessoa.nascimento),
               cep: pc.pessoa.cep ?? "",
               endereco: pc.pessoa.endereco ?? "",
               numero: pc.pessoa.numero ?? "",
