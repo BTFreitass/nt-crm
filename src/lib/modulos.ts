@@ -203,3 +203,28 @@ export const MODULOS_DESATIVADOS_MODO_ENXUTO: ChaveModulo[] = [
   "chaves",
   "treinamentos",
 ];
+
+export type ModulosPorPerfil = Partial<Record<string, string[]>>;
+
+export function normalizarModulosPorPerfil(raw: unknown): ModulosPorPerfil {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
+  const saida: ModulosPorPerfil = {};
+  for (const [perfil, lista] of Object.entries(raw as Record<string, unknown>)) {
+    if (Array.isArray(lista)) {
+      const validos = [...new Set(lista.filter((x): x is string => typeof x === "string" && CHAVES_MODULO_VALIDAS.has(x)))];
+      if (validos.length > 0) saida[perfil] = validos;
+    }
+  }
+  return saida;
+}
+
+/** Retorna a união dos módulos desativados globalmente + desativados especificamente para o perfil ativo. */
+export function obterModulosDesativadosEfetivos(
+  globais: readonly string[] | null | undefined,
+  porPerfil: unknown,
+  perfil: string,
+): string[] {
+  const mapa = normalizarModulosPorPerfil(porPerfil);
+  const doPerfil = mapa[perfil] ?? [];
+  return [...new Set([...(globais ?? []), ...doPerfil])];
+}

@@ -147,7 +147,7 @@ async function Quadro({ ctx, base, perfil, filtro }: { ctx: Awaited<ReturnType<t
   const docs =
     ids.length > 0
       ? await prisma.documento.findMany({
-          where: { empresaId: ctx.empresaId, entidade: "PreCadastro", entidadeId: { in: ids } },
+          where: { empresaId: ctx.empresaId, entidade: "PreCadastro", entidadeId: { in: ids }, excluidoEm: null },
           select: { entidadeId: true, status: true },
         })
       : [];

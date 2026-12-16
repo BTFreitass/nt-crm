@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowDown, ArrowRight, DollarSign, Filter, TrendingUp } from "lucide-react";
+import { useMemo, useState } from "react";
+import { ArrowDown, ArrowRight, CalendarRange, DollarSign, Filter, TrendingUp, UserRound } from "lucide-react";
 import { formatarMoeda } from "@/lib/format";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -20,7 +21,30 @@ export interface DadosFunilPersonalizado {
   taxaDocAprovCond: number;
   taxaAprovCondVendas: number;
   taxaGeralVendas: number;
+  corretores?: Array<{ id: string; nome: string }>;
+  registros?: {
+    leads: Array<{ criadoEm: string; corretorId: string | null; canal: string }>;
+    preCadastros: Array<{
+      criadoEm: string;
+      corretorId: string | null;
+      aprovado: boolean;
+      condicionado: boolean;
+      valor: number;
+    }>;
+    vendas: Array<{ criadoEm: string; corretorId: string | null; valor: number }>;
+  };
 }
+
+type PeriodoFiltro = "todos" | "mes" | "7d" | "30d" | "personalizado";
+
+const CANAIS_ORDEM = [
+  { chave: "olx", nome: "OLX" },
+  { chave: "face", nome: "FACE" },
+  { chave: "trafego", nome: "TRÁFEGO" },
+  { chave: "leads_listas", nome: "LEADS / LISTAS" },
+  { chave: "indicacao", nome: "INDICAÇÃO" },
+  { chave: "organico", nome: "ORGÂNICO" },
+] as const;
 
 const COR_CANAL: Record<string, string> = {
   olx: "border-purple-500/40 bg-purple-500/10 text-purple-700 dark:text-purple-300",
@@ -47,12 +71,87 @@ function badgeMeta(real: number, meta: number) {
   );
 }
 
+const pct = (parte: number, base: number) => (base > 0 ? Number(((parte / base) * 100).toFixed(1)) : 0);
+const sel = "h-8 rounded-md border border-input bg-background px-2 text-xs shadow-2xs";
+
 export function FunilPersonalizadoCard({ base, dados }: { base: string; dados: DadosFunilPersonalizado }) {
+  const [periodo, setPeriodo] = useState<PeriodoFiltro>("todos");
+  const [dataInicio, setDataInicio] = useState("");
+  const [dataFim, setDataFim] = useState("");
+  const [corretorId, setCorretorId] = useState("");
+
+  const calculado = useMemo(() => {
+    const reg = dados.registros;
+    if (!reg || (periodo === "todos" && !corretorId)) {
+      return dados;
+    }
+
+    const agora = new Date();
+    let inicioMs: number | null = null;
+    let fimMs: number | null = null;
+
+    if (periodo === "mes") {
+      inicioMs = new Date(agora.getFullYear(), agora.getMonth(), 1).getTime();
+    } else if (periodo === "7d") {
+      inicioMs = agora.getTime() - 7 * 86_400_000;
+    } else if (periodo === "30d") {
+      inicioMs = agora.getTime() - 30 * 86_400_000;
+    } else if (periodo === "personalizado") {
+      if (dataInicio) inicioMs = new Date(`${dataInicio}T00:00:00`).getTime();
+      if (dataFim) fimMs = new Date(`${dataFim}T23:59:59.999`).getTime();
+    }
+
+    const passa = (item: { criadoEm: string; corretorId: string | null }) => {
+      if (corretorId && item.corretorId !== corretorId) return false;
+      const ms = new Date(item.criadoEm).getTime();
+      if (inicioMs !== null && ms < inicioMs) return false;
+      if (fimMs !== null && ms > fimMs) return false;
+      return true;
+    };
+
+    const leadsF = reg.leads.filter(passa);
+    const pcsF = reg.preCadastros.filter(passa);
+    const vendasF = reg.vendas.filter(passa);
+
+    const prospeccao = leadsF.length;
+    const documentacao = pcsF.length;
+    const aprovados = pcsF.filter((p) => p.aprovado).length;
+    const condicionados = pcsF.filter((p) => p.condicionado).length;
+    const aprovCond = aprovados + condicionados;
+    const valorAprovCond = pcsF.filter((p) => p.aprovado || p.condicionado).reduce((acc, p) => acc + p.valor, 0);
+    const vendas = vendasF.length;
+    const vgvVendas = vendasF.reduce((acc, v) => acc + v.valor, 0);
+
+    const mapa = new Map<string, number>();
+    for (const l of leadsF) mapa.set(l.canal, (mapa.get(l.canal) ?? 0) + 1);
+    const canais = CANAIS_ORDEM.map((c) => {
+      const quantidade = mapa.get(c.chave) ?? 0;
+      return { chave: c.chave, nome: c.nome, quantidade, percentual: pct(quantidade, prospeccao) };
+    });
+
+    return {
+      ...dados,
+      canais,
+      prospeccao,
+      documentacao,
+      aprovados,
+      condicionados,
+      aprovCond,
+      vendas,
+      vgvVendas,
+      valorAprovCond,
+      taxaProspeccaoDoc: pct(documentacao, prospeccao),
+      taxaDocAprovCond: pct(aprovCond, documentacao),
+      taxaAprovCondVendas: pct(vendas, aprovCond),
+      taxaGeralVendas: pct(vendas, prospeccao),
+    };
+  }, [dados, periodo, dataInicio, dataFim, corretorId]);
+
   const etapas = [
     {
       titulo: "PROSPECÇÃO",
       subtitulo: "Leads captados",
-      quantidade: dados.prospeccao,
+      quantidade: calculado.prospeccao,
       extra: "100% do topo",
       href: `${base}/leads`,
       cor: "from-sky-600 to-blue-700 text-white",
@@ -62,39 +161,41 @@ export function FunilPersonalizadoCard({ base, dados }: { base: string; dados: D
     {
       titulo: "DOCUMENTAÇÃO",
       subtitulo: "Pastas em análise",
-      quantidade: dados.documentacao,
-      extra: `${dados.taxaProspeccaoDoc}% da prospecção`,
+      quantidade: calculado.documentacao,
+      extra: `${calculado.taxaProspeccaoDoc}% da prospecção`,
       href: `${base}/pre-cadastros/kanban`,
       cor: "from-indigo-600 to-violet-700 text-white",
       clip: "polygon(9% 0%, 91% 0%, 82% 100%, 18% 100%)",
-      conversao: { de: "Prospecção → Doc.", taxa: dados.taxaProspeccaoDoc, meta: 10 },
+      conversao: { de: "Prospecção → Doc.", taxa: calculado.taxaProspeccaoDoc, meta: 10 },
     },
     {
       titulo: "APROV / COND",
-      subtitulo: `${dados.aprovados} aprov. · ${dados.condicionados} cond.`,
-      quantidade: dados.aprovCond,
-      extra: dados.valorAprovCond > 0 ? formatarMoeda(dados.valorAprovCond) : `${dados.taxaDocAprovCond}% da doc.`,
+      subtitulo: `${calculado.aprovados} aprov. · ${calculado.condicionados} cond.`,
+      quantidade: calculado.aprovCond,
+      extra: calculado.valorAprovCond > 0 ? formatarMoeda(calculado.valorAprovCond) : `${calculado.taxaDocAprovCond}% da doc.`,
       href: `${base}/pre-cadastros/kanban`,
       cor: "from-amber-500 to-orange-600 text-white",
       clip: "polygon(18% 0%, 82% 0%, 73% 100%, 27% 100%)",
-      conversao: { de: "Doc. → Aprov/Cond", taxa: dados.taxaDocAprovCond, meta: 20 },
+      conversao: { de: "Doc. → Aprov/Cond", taxa: calculado.taxaDocAprovCond, meta: 20 },
     },
     {
       titulo: "VENDAS",
       subtitulo: "Contratos fechados",
-      quantidade: dados.vendas,
-      extra: `${dados.taxaGeralVendas}% conversão geral`,
+      quantidade: calculado.vendas,
+      extra: `${calculado.taxaGeralVendas}% conversão geral`,
       href: `${base}/reservas`,
       cor: "from-red-600 to-rose-700 text-white",
       clip: "polygon(27% 0%, 73% 0%, 60% 100%, 40% 100%)",
-      conversao: { de: "Aprov/Cond → Vendas", taxa: dados.taxaAprovCondVendas, meta: 50 },
+      conversao: { de: "Aprov/Cond → Vendas", taxa: calculado.taxaAprovCondVendas, meta: 50 },
     },
   ];
+
+  const corretores = dados.corretores ?? [];
 
   return (
     <Card className="overflow-hidden">
       <CardHeader className="pb-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <CardTitle className="flex items-center gap-2 text-base">
               <Filter className="size-4 text-primary" /> Funil Personalizado — Captação até Vendas
@@ -108,17 +209,85 @@ export function FunilPersonalizadoCard({ base, dados }: { base: string; dados: D
             <div className="leading-tight">
               <span className="block text-[10px] font-medium uppercase tracking-wide text-muted-foreground">VGV em Vendas</span>
               <span className="text-sm font-bold text-emerald-700 dark:text-emerald-300 tabular-nums">
-                {formatarMoeda(dados.vgvVendas)}
+                {formatarMoeda(calculado.vgvVendas)}
               </span>
             </div>
           </div>
+        </div>
+
+        {/* Barra de filtros de Período e Corretor */}
+        <div className="mt-3 flex flex-wrap items-center gap-2 rounded-lg border bg-muted/30 p-2">
+          <div className="flex flex-wrap items-center gap-1">
+            <CalendarRange className="mr-1 size-3.5 text-muted-foreground" />
+            {(
+              [
+                ["todos", "Todo o período"],
+                ["mes", "Este mês"],
+                ["7d", "7 dias"],
+                ["30d", "30 dias"],
+                ["personalizado", "Personalizado"],
+              ] as const
+            ).map(([k, rotulo]) => (
+              <button
+                key={k}
+                type="button"
+                onClick={() => setPeriodo(k)}
+                className={`rounded-full px-2.5 py-1 text-xs font-medium transition-colors ${
+                  periodo === k
+                    ? "bg-primary text-primary-foreground shadow-2xs"
+                    : "bg-background text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                {rotulo}
+              </button>
+            ))}
+          </div>
+
+          {periodo === "personalizado" && (
+            <div className="flex flex-wrap items-center gap-1.5 text-xs">
+              <input
+                type="date"
+                aria-label="Data inicial"
+                value={dataInicio}
+                onChange={(e) => setDataInicio(e.target.value)}
+                className={sel}
+              />
+              <span className="text-muted-foreground">até</span>
+              <input
+                type="date"
+                aria-label="Data final"
+                value={dataFim}
+                onChange={(e) => setDataFim(e.target.value)}
+                className={sel}
+              />
+            </div>
+          )}
+
+          {corretores.length > 1 && (
+            <div className="ml-auto flex items-center gap-1.5">
+              <UserRound className="size-3.5 text-muted-foreground" />
+              <select
+                aria-label="Filtrar por corretor"
+                value={corretorId}
+                onChange={(e) => setCorretorId(e.target.value)}
+                className={sel}
+              >
+                <option value="">Todos os corretores ({corretores.length})</option>
+                {corretores.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.nome}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
         </div>
       </CardHeader>
 
       <CardContent className="grid gap-5">
         {/* Fontes de entrada no topo do funil */}
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
-          {dados.canais.map((c) => (
+          {calculado.canais.map((c) => (
             <div key={c.chave} className="flex flex-col items-center gap-1">
               <div
                 className={`flex w-full flex-col items-center rounded-lg border px-2 py-2 text-center shadow-2xs ${
@@ -186,14 +355,14 @@ export function FunilPersonalizadoCard({ base, dados }: { base: string; dados: D
                 Resultado Financeiro (R$)
               </p>
               <p className="mt-1 text-xl font-extrabold text-red-700 dark:text-red-300 tabular-nums">
-                {formatarMoeda(dados.vgvVendas)}
+                {formatarMoeda(calculado.vgvVendas)}
               </p>
               <p className="mt-0.5 text-xs text-muted-foreground">
-                {dados.vendas} venda(s) · Conversão geral de <strong>{dados.taxaGeralVendas}%</strong>
+                {calculado.vendas} venda(s) · Conversão geral de <strong>{calculado.taxaGeralVendas}%</strong>
               </p>
-              {dados.valorAprovCond > 0 && (
+              {calculado.valorAprovCond > 0 && (
                 <p className="mt-1 border-t border-red-500/20 pt-1 text-xs text-muted-foreground">
-                  Em crédito Aprov/Cond: <strong className="text-foreground">{formatarMoeda(dados.valorAprovCond)}</strong>
+                  Em crédito Aprov/Cond: <strong className="text-foreground">{formatarMoeda(calculado.valorAprovCond)}</strong>
                 </p>
               )}
             </div>

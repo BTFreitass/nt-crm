@@ -5,7 +5,15 @@ import { useRouter } from "next/navigation";
 import { Building2, Check, ChevronLeft, ChevronRight, CircleAlert, Columns2, Download, ExternalLink, Eye, FileText, FileUp, Loader2, Pencil, RotateCcw, Trash2, User, X } from "lucide-react";
 import { toast } from "sonner";
 import type { Perfil } from "@/generated/prisma/enums";
-import { avaliarDocumentoAction, enviarDocumentoAction, excluirDocumentoAction, renomearDocumentoAction } from "@/app/actions/documentos";
+import {
+  avaliarDocumentoAction,
+  enviarDocumentoAction,
+  excluirDocumentoAction,
+  excluirDocumentoDefinitivoAction,
+  listarLixeiraDocumentosAction,
+  renomearDocumentoAction,
+  restaurarDocumentoAction,
+} from "@/app/actions/documentos";
 import {
   DOCUMENTOS_PF,
   DOCUMENTOS_PJ,
@@ -81,7 +89,10 @@ export function PainelDocumentos({
 }) {
   const router = useRouter();
   const form = useRef<HTMLFormElement>(null);
-  const [aba, setAba] = useState<CategoriaDocumento | "TODOS">(categoriaInicial);
+  const [aba, setAba] = useState<CategoriaDocumento | "TODOS" | "LIXEIRA">(categoriaInicial);
+  const [lixeira, setLixeira] = useState<Array<DocLinha & { excluidoEm: string | null; excluidoPorNome: string | null }> | null>(null);
+  const [carregandoLixeira, setCarregandoLixeira] = useState(false);
+  const podeLixeira = perfil === "GESTOR";
   const [categoriaEnvio, setCategoriaEnvio] = useState<CategoriaDocumento>(categoriaInicial);
   const opcoesDaCategoria = (cat: CategoriaDocumento): string[] => {
     if (cat === "PF") return [...new Set([...DOCUMENTOS_PF, ...checklist.filter((c) => inferirCategoriaDocumento(c.tipo) === "PF").map((c) => c.tipo)])];
@@ -142,8 +153,23 @@ export function PainelDocumentos({
   const ehImagem = (nome: string) => /\.(jpe?g|png|webp|gif|bmp)$/i.test(nome);
   const ehPdf = (nome: string) => /\.pdf$/i.test(nome);
 
-  function trocarAba(nova: CategoriaDocumento | "TODOS") {
+  async function carregarLixeira() {
+    setCarregandoLixeira(true);
+    try {
+      const r = await listarLixeiraDocumentosAction(perfil, entidade, entidadeId);
+      if (r.ok) setLixeira(r.data);
+      else toast.error(r.erro);
+    } finally {
+      setCarregandoLixeira(false);
+    }
+  }
+
+  function trocarAba(nova: CategoriaDocumento | "TODOS" | "LIXEIRA") {
     setAba(nova);
+    if (nova === "LIXEIRA") {
+      void carregarLixeira();
+      return;
+    }
     if (nova !== "TODOS") {
       setCategoriaEnvio(nova);
       const lista = opcoesDaCategoria(nova);
@@ -160,7 +186,7 @@ export function PainelDocumentos({
   const qtdPF = docs.filter((d) => categoriaDoDoc(d) === "PF").length;
   const qtdPJ = docs.filter((d) => categoriaDoDoc(d) === "PJ").length;
   const qtdProc = docs.filter((d) => categoriaDoDoc(d) === "PROCESSO").length;
-  const docsVisiveis = aba === "TODOS" ? docs : docs.filter((d) => categoriaDoDoc(d) === aba);
+  const docsVisiveis = aba === "TODOS" || aba === "LIXEIRA" ? docs : docs.filter((d) => categoriaDoDoc(d) === aba);
 
   const listaModal = docsVisiveis.length > 0 ? docsVisiveis : docs;
   const indiceAtual = visualizandoId ? listaModal.findIndex((d) => d.id === visualizandoId) : -1;
@@ -255,7 +281,27 @@ export function PainelDocumentos({
         setDocs(anterior);
         return void toast.error(r.erro);
       }
-      toast.success("Documento excluído.");
+      setLixeira(null);
+      toast.success("Documento movido para a lixeira.");
+    });
+  }
+
+  function restaurarDaLixeira(docId: string) {
+    startTransition(async () => {
+      const r = await restaurarDocumentoAction(perfil, docId);
+      if (!r.ok) return void toast.error(r.erro);
+      setLixeira((prev) => (prev ? prev.filter((x) => x.id !== docId) : prev));
+      setDocs((prev) => [r.data, ...prev]);
+      toast.success("Documento restaurado para a pasta!");
+    });
+  }
+
+  function excluirDefinitivoDaLixeira(docId: string) {
+    startTransition(async () => {
+      const r = await excluirDocumentoDefinitivoAction(perfil, docId);
+      if (!r.ok) return void toast.error(r.erro);
+      setLixeira((prev) => (prev ? prev.filter((x) => x.id !== docId) : prev));
+      toast.success("Documento excluído definitivamente.");
     });
   }
 
@@ -315,6 +361,20 @@ export function PainelDocumentos({
         >
           Todos ({docs.length})
         </button>
+        {podeLixeira && (
+          <button
+            type="button"
+            onClick={() => trocarAba("LIXEIRA")}
+            className={cn(
+              "ml-auto inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors",
+              aba === "LIXEIRA"
+                ? "border-destructive bg-destructive text-white shadow-sm"
+                : "border-destructive/30 bg-destructive/10 text-destructive hover:bg-destructive/20",
+            )}
+          >
+            <Trash2 className="size-3.5" /> Lixeira{lixeira !== null ? ` (${lixeira.length})` : ""}
+          </button>
+        )}
       </div>
 
       {checklist.length > 0 && (
@@ -377,7 +437,64 @@ export function PainelDocumentos({
         </Button>
       </form>
 
-      {docsVisiveis.length === 0 ? (
+      {aba === "LIXEIRA" ? (
+        <div className="grid gap-3">
+          <div className="rounded-md border border-destructive/25 bg-destructive/5 px-3 py-2 text-xs text-muted-foreground">
+            Documentos excluídos ficam guardados aqui na <strong>Lixeira</strong> (visível apenas para Gestor e Super-Admin). Você pode visualizar, <strong>restaurar</strong> para a pasta ou excluir definitivamente.
+          </div>
+          {carregandoLixeira ? (
+            <div className="flex items-center justify-center gap-2 py-6 text-sm text-muted-foreground">
+              <Loader2 className="size-4 animate-spin" /> Carregando lixeira…
+            </div>
+          ) : !lixeira || lixeira.length === 0 ? (
+            <p className="py-6 text-center text-sm text-muted-foreground">A lixeira desta pasta está vazia.</p>
+          ) : (
+            <ul className="grid gap-2">
+              {lixeira.map((d) => (
+                <li key={d.id} className="flex flex-wrap items-center gap-3 rounded-md border border-dashed border-destructive/30 bg-muted/20 p-2.5 text-sm">
+                  <div className="min-w-0 flex-1">
+                    <p className="font-medium">{d.tipo}</p>
+                    <p className="truncate text-xs text-muted-foreground">
+                      {d.nomeArquivo} {kb(d.tamanho) && `· ${kb(d.tamanho)}`} · enviado por {d.enviadoPor}
+                    </p>
+                    <p className="text-xs text-destructive">
+                      Excluído{d.excluidoPorNome ? ` por ${d.excluidoPorNome}` : ""}
+                      {d.excluidoEm ? ` em ${formatarDataHora(d.excluidoEm)}` : ""}
+                    </p>
+                  </div>
+                  <Button asChild variant="outline" size="sm" className="h-8 gap-1 text-xs">
+                    <a href={`/api/documentos/${d.id}?perfil=${perfil}`} target="_blank" rel="noreferrer">
+                      <Eye className="size-3.5" /> Abrir
+                    </a>
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    className="h-8 gap-1 bg-emerald-600 text-xs text-white hover:bg-emerald-700"
+                    disabled={pendente}
+                    onClick={() => restaurarDaLixeira(d.id)}
+                  >
+                    <RotateCcw className="size-3.5" /> Restaurar
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="destructive"
+                    size="sm"
+                    className="h-8 gap-1 text-xs"
+                    disabled={pendente}
+                    onClick={() =>
+                      confirm(`Excluir definitivamente "${d.tipo}"? Esta ação não poderá ser desfeita.`) &&
+                      excluirDefinitivoDaLixeira(d.id)
+                    }
+                  >
+                    <Trash2 className="size-3.5" /> Apagar de vez
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      ) : docsVisiveis.length === 0 ? (
         <p className="py-4 text-center text-sm text-muted-foreground">
           Nenhum documento enviado nesta categoria ({aba === "TODOS" ? "Todos" : CATEGORIA_ROTULO[aba]}).
         </p>

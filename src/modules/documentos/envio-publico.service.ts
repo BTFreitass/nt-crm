@@ -54,7 +54,7 @@ export async function obterEnvioPorToken(token: string) {
       },
     }),
     prisma.documento.findMany({
-      where: { empresaId: reg.empresaId, entidade: "PreCadastro", entidadeId: reg.preCadastroId },
+      where: { empresaId: reg.empresaId, entidade: "PreCadastro", entidadeId: reg.preCadastroId, excluidoEm: null },
       select: { id: true, tipo: true, categoriaPessoa: true, nomeArquivo: true, status: true, criadoEm: true },
       orderBy: { criadoEm: "desc" },
     }),

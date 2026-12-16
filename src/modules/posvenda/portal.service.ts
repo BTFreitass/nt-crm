@@ -87,7 +87,7 @@ export async function resumoPortalCliente(ctx: Contexto) {
       : [],
     reservaIds.length
       ? prisma.documento.findMany({
-          where: { empresaId: ctx.empresaId, entidade: "Reserva", entidadeId: { in: reservaIds } },
+          where: { empresaId: ctx.empresaId, entidade: "Reserva", entidadeId: { in: reservaIds }, excluidoEm: null },
           orderBy: { criadoEm: "desc" },
         })
       : [],

@@ -13,6 +13,7 @@ import { SinoNotificacoes } from "@/components/shared/SinoNotificacoes";
 import { MenuUsuario } from "@/components/shared/MenuUsuario";
 import { SeletorPainel } from "@/components/shared/SeletorPainel";
 import { PAINEIS, menuDoPainel, perfisAcessiveis } from "@/lib/paineis";
+import { obterModulosDesativadosEfetivos } from "@/lib/modulos";
 import { exigirContexto, auth, obterMarcaEmpresaSessao } from "@/lib/auth";
 import { contarNotificacoesNaoLidas } from "@/modules/notificacoes/notificacoes.service";
 import { escolherPainelAction } from "@/app/actions/shell";
@@ -29,7 +30,11 @@ export async function AppShell({ perfil, children }: { perfil: Perfil; children:
   const ehSuperAdmin = Boolean(session?.user.superAdmin);
   const perfis = perfisAcessiveis(perfisUsuario, ehSuperAdmin);
   const painel = PAINEIS[perfil];
-  const modulosDesativados = empresa?.modulosDesativados ?? [];
+  const modulosDesativados = obterModulosDesativadosEfetivos(
+    empresa?.modulosDesativados,
+    empresa?.modulosDesativadosPorPerfil,
+    perfil,
+  );
   const off = new Set(modulosDesativados);
 
   const estiloMarca =

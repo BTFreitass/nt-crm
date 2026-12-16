@@ -15,6 +15,7 @@ import { Chat } from "@/components/shared/Chat";
 import { mensagensParaChat } from "@/modules/mensagens/mensagens.service";
 import { FormsPreCadastro } from "./FormsPreCadastro";
 import { BotaoLinkDocumentos } from "./BotaoLinkDocumentos";
+import { BotaoCopiarFichaCliente } from "./BotaoCopiarFichaCliente";
 import { FormDadosClientePreCadastro } from "./FormDadosClientePreCadastro";
 import { ComprovanteAprovacao } from "./ComprovanteAprovacao";
 import { TIPO_COMPROVANTE_APROVACAO, TIPO_COMPROVANTE_CONDICIONADO, TIPO_COMPROVANTE_RESTRICAO } from "@/modules/documentos/catalogo-pf-pj";
@@ -88,7 +89,49 @@ export async function FichaPreCadastro({ perfil, id }: { perfil: Perfil; id: str
               <div className="w-64">
                 <SeletorSituacao perfil={perfil} entidade="PreCadastro" id={pc.id} atual={pc.situacaoId} situacoes={f.situacoes} bloqueado={encerrado} />
               </div>
-              {!encerrado && <BotaoLinkDocumentos perfil={perfil} preCadastroId={pc.id} />}
+              <div className="flex flex-wrap justify-end gap-2">
+                <BotaoCopiarFichaCliente
+                  dados={{
+                    tipoPessoa: pc.pessoa.tipoPessoa,
+                    nome: pc.pessoa.nome,
+                    razaoSocial: pc.pessoa.razaoSocial,
+                    cpf: pc.pessoa.cpf,
+                    cnpj: pc.pessoa.cnpj,
+                    rg: pc.pessoa.rg,
+                    orgaoEmissor: pc.pessoa.orgaoEmissor,
+                    nascimento: pc.pessoa.nascimento ? pc.pessoa.nascimento.toISOString() : null,
+                    estadoCivil: pc.pessoa.estadoCivil,
+                    nacionalidade: pc.pessoa.nacionalidade,
+                    naturalidade: pc.pessoa.naturalidade,
+                    nomeMae: pc.pessoa.nomeMae,
+                    nomeConjuge: pc.pessoa.nomeConjuge,
+                    cpfConjuge: pc.pessoa.cpfConjuge,
+                    regimeTrabalho: pc.pessoa.regimeTrabalho,
+                    profissao: pc.pessoa.profissao,
+                    ocupacao: pc.pessoa.ocupacao,
+                    empresaTrabalho: pc.pessoa.empresaTrabalho,
+                    dataAdmissao: pc.pessoa.dataAdmissao ? pc.pessoa.dataAdmissao.toISOString() : null,
+                    tem3AnosCarteira: pc.pessoa.tem3AnosCarteira,
+                    possuiDependentes: pc.pessoa.possuiDependentes,
+                    dependentes: normalizarDependentesBanco(pc.pessoa.dependentes),
+                    rendaFamiliar: pc.pessoa.rendaFamiliar ? Number(pc.pessoa.rendaFamiliar) : null,
+                    rendaComprovada: Number(pc.rendaComprovada),
+                    telefone: pc.pessoa.telefone,
+                    email: pc.pessoa.email,
+                    cep: pc.pessoa.cep,
+                    endereco: pc.pessoa.endereco,
+                    numero: pc.pessoa.numero,
+                    complemento: pc.pessoa.complemento,
+                    bairro: pc.pessoa.bairro,
+                    cidade: pc.pessoa.cidade,
+                    uf: pc.pessoa.uf,
+                    observacoes: pc.pessoa.observacoes,
+                    empreendimento: pc.empreendimento.nome,
+                    corretor: pc.corretor.nome,
+                  }}
+                />
+                {!encerrado && <BotaoLinkDocumentos perfil={perfil} preCadastroId={pc.id} />}
+              </div>
             </div>
           </div>
           <div className="grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-4">

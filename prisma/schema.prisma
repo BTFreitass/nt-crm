@@ -178,8 +178,9 @@ model Empresa {
   versaoTermos          String?
   logoUrl               String?
   corPrimaria           String?
-  modulosDesativados    String[]         @default([])
-  ativa                 Boolean          @default(true)
+  modulosDesativados          String[]         @default([])
+  modulosDesativadosPorPerfil Json?
+  ativa                       Boolean          @default(true)
   criadoEm              DateTime         @default(now())
 
   usuarios        Usuario[]
@@ -653,8 +654,11 @@ model Documento {
   mimeType     String?
   motivoRecusa String?
   status       StatusDocumento @default(PENDENTE)
-  enviadoPorId String
-  criadoEm     DateTime        @default(now())
+  enviadoPorId    String
+  criadoEm        DateTime        @default(now())
+  excluidoEm      DateTime?
+  excluidoPorId   String?
+  excluidoPorNome String?
 
   enviadoPor Usuario @relation(fields: [enviadoPorId], references: [id])
 

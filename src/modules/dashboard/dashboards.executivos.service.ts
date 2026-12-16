@@ -97,6 +97,7 @@ export async function obterDashboardsExecutivos(ctx: Contexto) {
       prisma.preCadastro.findMany({
         where: escopoPreCadastro(ctx),
         select: {
+          criadoEm: true,
           corretorId: true,
           corretor: { select: { id: true, nome: true } },
           valorFinanciamento: true,
@@ -121,7 +122,7 @@ export async function obterDashboardsExecutivos(ctx: Contexto) {
         select: { usuarioId: true, tipo: true },
       }),
       prisma.documento.findMany({
-        where: { empresaId: ctx.empresaId, entidade: "PreCadastro" },
+        where: { empresaId: ctx.empresaId, entidade: "PreCadastro", excluidoEm: null },
         select: { enviadoPorId: true },
       }),
       prisma.metaComercial.findMany({
@@ -434,6 +435,30 @@ export async function obterDashboardsExecutivos(ctx: Contexto) {
 
   const pct = (parte: number, base: number) => (base > 0 ? Number(((parte / base) * 100).toFixed(1)) : 0);
 
+  const corretoresFunilMap = new Map<string, string>();
+  for (const l of leads) {
+    if (l.corretor) corretoresFunilMap.set(l.corretor.id, l.corretor.nome);
+  }
+  for (const p of preCadastros) {
+    if (p.corretor) corretoresFunilMap.set(p.corretor.id, p.corretor.nome);
+  }
+  for (const r of reservas) {
+    if (r.corretor) corretoresFunilMap.set(r.corretor.id, r.corretor.nome);
+  }
+  const corretoresFunil = [...corretoresFunilMap.entries()]
+    .map(([id, nome]) => ({ id, nome }))
+    .sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
+
+  const classificarCanal = (origem?: string | null, midia?: string | null) => {
+    const txt = `${normTxt(origem)} ${normTxt(midia)}`;
+    if (txt.includes("olx")) return "olx";
+    if (txt.includes("face") || txt.includes("insta") || txt.includes("meta")) return "face";
+    if (txt.includes("trafego") || txt.includes("google") || txt.includes("ads") || txt.includes("site") || txt.includes("portal") || txt.includes("zap")) return "trafego";
+    if (txt.includes("lista") || txt.includes("planilha") || txt.includes("import") || txt.includes("manual") || txt.includes("lead")) return "leads_listas";
+    if (txt.includes("indicac") || txt.includes("parceiro")) return "indicacao";
+    return "organico";
+  };
+
   const funilPersonalizado = {
     canais: canaisFunil,
     prospeccao: totalLeads,
@@ -448,6 +473,33 @@ export async function obterDashboardsExecutivos(ctx: Contexto) {
     taxaDocAprovCond: pct(qtdAprovCond, qtdDocumentacao),
     taxaAprovCondVendas: pct(qtdVendas, qtdAprovCond),
     taxaGeralVendas: pct(qtdVendas, totalLeads),
+    corretores: corretoresFunil,
+    registros: {
+      leads: leads.map((l) => ({
+        criadoEm: l.criadoEm.toISOString(),
+        corretorId: l.corretor?.id ?? null,
+        canal: classificarCanal(l.origem, l.midia),
+      })),
+      preCadastros: preCadastros.map((p) => {
+        const n = normTxt(p.situacao.nome);
+        const aprovado = !p.situacao.cancela && (p.situacao.finaliza || (n.includes("aprov") && !n.includes("reprov")));
+        const condicionado = !p.situacao.cancela && !aprovado && n.includes("condic");
+        return {
+          criadoEm: p.criadoEm.toISOString(),
+          corretorId: p.corretorId ?? null,
+          aprovado,
+          condicionado,
+          valor: Number(p.valorFinanciamento ?? p.valorAvaliacao ?? 0),
+        };
+      }),
+      vendas: reservas
+        .filter((r) => r.situacao.finaliza)
+        .map((r) => ({
+          criadoEm: r.criadoEm.toISOString(),
+          corretorId: r.corretor?.id ?? null,
+          valor: Number(r.valorTotal ?? 0),
+        })),
+    },
   };
 
   return {

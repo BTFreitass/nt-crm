@@ -318,14 +318,14 @@ export async function moverNaTransacao(tx: Tx, ctx: Contexto, entidade: Entidade
     const faltando = camposFaltando(atual.registro as never, destino.camposObrigatorios, processo);
     if (faltando.length) throw new ErroNegocio(mensagemCamposFaltando(destino.nome, faltando));
     if (destino.documentosObrigatorios.length) {
-      const docs = await tx.documento.findMany({ where: { empresaId: ctx.empresaId, entidade, entidadeId: id }, select: { tipo: true, status: true } });
+      const docs = await tx.documento.findMany({ where: { empresaId: ctx.empresaId, entidade, entidadeId: id, excluidoEm: null }, select: { tipo: true, status: true } });
       const faltamDocs = documentosFaltando(docs, destino.documentosObrigatorios);
       if (faltamDocs.length) throw new ErroNegocio(mensagemDocumentosFaltando(destino.nome, faltamDocs));
     }
   }
   if (entidade === "PreCadastro" && destino.finaliza) {
     const docs = await tx.documento.findMany({
-      where: { empresaId: ctx.empresaId, entidade: "PreCadastro", entidadeId: id },
+      where: { empresaId: ctx.empresaId, entidade: "PreCadastro", entidadeId: id, excluidoEm: null },
       select: { tipo: true, status: true },
     });
     if (docs.length === 0) {

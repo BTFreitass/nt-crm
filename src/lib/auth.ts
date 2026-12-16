@@ -72,7 +72,7 @@ const estadoDoUsuario = cache((usuarioId: string) =>
       ativo: true,
       deveTrocarSenha: true,
       superAdmin: true,
-      empresa: { select: { ativa: true, nome: true, logoUrl: true, corPrimaria: true, modulosDesativados: true } },
+      empresa: { select: { ativa: true, nome: true, logoUrl: true, corPrimaria: true, modulosDesativados: true, modulosDesativadosPorPerfil: true } },
     },
   }),
 );

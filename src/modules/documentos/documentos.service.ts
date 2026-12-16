@@ -45,9 +45,21 @@ export const podeAvaliarDocumentos = (ctx: Contexto, entidade: EntidadeDoc) =>
 export async function listarDocumentos(ctx: Contexto, entidade: EntidadeDoc, entidadeId: string) {
   await exigirAcessoEntidade(ctx, entidade, entidadeId);
   return prisma.documento.findMany({
-    where: { empresaId: ctx.empresaId, entidade, entidadeId },
+    where: { empresaId: ctx.empresaId, entidade, entidadeId, excluidoEm: null },
     include: { enviadoPor: { select: { nome: true } } },
     orderBy: { criadoEm: "desc" },
+  });
+}
+
+export async function listarDocumentosExcluidos(ctx: Contexto, entidade: EntidadeDoc, entidadeId: string) {
+  if (ctx.perfil !== "GESTOR" && !ctx.superAdmin) {
+    throw new ErroNegocio("Somente o Gestor ou Super-Admin pode acessar a lixeira de documentos.");
+  }
+  await exigirAcessoEntidade(ctx, entidade, entidadeId);
+  return prisma.documento.findMany({
+    where: { empresaId: ctx.empresaId, entidade, entidadeId, excluidoEm: { not: null } },
+    include: { enviadoPor: { select: { nome: true } } },
+    orderBy: { excluidoEm: "desc" },
   });
 }
 
@@ -165,14 +177,53 @@ export async function renomearDocumento(
 }
 
 export async function excluirDocumento(ctx: Contexto, id: string) {
-  const d = await prisma.documento.findFirst({ where: { id, empresaId: ctx.empresaId } });
+  const d = await prisma.documento.findFirst({ where: { id, empresaId: ctx.empresaId, excluidoEm: null } });
   if (!d) throw new ErroNegocio("Documento não encontrado.");
   await exigirAcessoEntidade(ctx, d.entidade as EntidadeDoc, d.entidadeId);
-  if (d.status === "OK" && ctx.perfil !== "GESTOR") throw new ErroNegocio("Documento já aprovado: só o gestor pode excluir.");
-  if (d.enviadoPorId !== ctx.usuarioId && ctx.perfil !== "GESTOR") throw new ErroNegocio("Só quem enviou (ou o gestor) pode excluir.");
+  if (d.status === "OK" && ctx.perfil !== "GESTOR" && !ctx.superAdmin) {
+    throw new ErroNegocio("Documento já aprovado: só o gestor pode excluir.");
+  }
+  if (d.enviadoPorId !== ctx.usuarioId && ctx.perfil !== "GESTOR" && !ctx.superAdmin) {
+    throw new ErroNegocio("Só quem enviou (ou o gestor) pode excluir.");
+  }
+  await prisma.$transaction(async (tx) => {
+    const autor = await tx.usuario.findUnique({ where: { id: ctx.usuarioId }, select: { nome: true } });
+    await tx.documento.update({
+      where: { id },
+      data: { excluidoEm: new Date(), excluidoPorId: ctx.usuarioId, excluidoPorNome: autor?.nome ?? null },
+    });
+    await registrarHistorico(tx, ctx, d.entidade, d.entidadeId, "documento movido para lixeira", `${d.tipo}: ${d.nomeArquivo}`, null);
+  });
+}
+
+export async function restaurarDocumento(ctx: Contexto, id: string) {
+  if (ctx.perfil !== "GESTOR" && !ctx.superAdmin) {
+    throw new ErroNegocio("Somente o Gestor ou Super-Admin pode restaurar documentos da lixeira.");
+  }
+  const d = await prisma.documento.findFirst({ where: { id, empresaId: ctx.empresaId, excluidoEm: { not: null } } });
+  if (!d) throw new ErroNegocio("Documento não encontrado na lixeira.");
+  await exigirAcessoEntidade(ctx, d.entidade as EntidadeDoc, d.entidadeId);
+  return prisma.$transaction(async (tx) => {
+    const restaurado = await tx.documento.update({
+      where: { id },
+      data: { excluidoEm: null, excluidoPorId: null, excluidoPorNome: null },
+      include: { enviadoPor: { select: { nome: true } } },
+    });
+    await registrarHistorico(tx, ctx, d.entidade, d.entidadeId, "documento restaurado", null, `${d.tipo}: ${d.nomeArquivo}`);
+    return restaurado;
+  });
+}
+
+export async function excluirDocumentoDefinitivo(ctx: Contexto, id: string) {
+  if (ctx.perfil !== "GESTOR" && !ctx.superAdmin) {
+    throw new ErroNegocio("Somente o Gestor ou Super-Admin pode excluir definitivamente da lixeira.");
+  }
+  const d = await prisma.documento.findFirst({ where: { id, empresaId: ctx.empresaId, excluidoEm: { not: null } } });
+  if (!d) throw new ErroNegocio("Documento não encontrado na lixeira.");
+  await exigirAcessoEntidade(ctx, d.entidade as EntidadeDoc, d.entidadeId);
   await prisma.$transaction(async (tx) => {
     await tx.documento.delete({ where: { id } });
-    await registrarHistorico(tx, ctx, d.entidade, d.entidadeId, "documento excluído", `${d.tipo}: ${d.nomeArquivo}`, null);
+    await registrarHistorico(tx, ctx, d.entidade, d.entidadeId, "documento excluído definitivamente", `${d.tipo}: ${d.nomeArquivo}`, null);
   });
   await apagarArquivo(d.url);
 }
@@ -181,6 +232,7 @@ export async function excluirDocumento(ctx: Contexto, id: string) {
 export async function documentoParaDownload(ctx: Contexto, id: string) {
   const d = await prisma.documento.findFirst({ where: { id, empresaId: ctx.empresaId } });
   if (!d) return null;
+  if (d.excluidoEm && ctx.perfil !== "GESTOR" && !ctx.superAdmin) return null;
   await exigirAcessoEntidade(ctx, d.entidade as EntidadeDoc, d.entidadeId);
   return d;
 }
@@ -190,7 +242,7 @@ export async function checklistDocumentos(ctx: Contexto, entidade: "PreCadastro"
   const processo = entidade === "PreCadastro" ? "PRECADASTRO" : entidade === "Repasse" ? "REPASSE" : "RESERVA";
   const [situacoes, docs] = await Promise.all([
     prisma.workflowSituacao.findMany({ where: { empresaId: ctx.empresaId, processo, ativa: true }, orderBy: { ordem: "asc" }, select: { nome: true, documentosObrigatorios: true } }),
-    prisma.documento.findMany({ where: { empresaId: ctx.empresaId, entidade, entidadeId }, select: { tipo: true, status: true } }),
+    prisma.documento.findMany({ where: { empresaId: ctx.empresaId, entidade, entidadeId, excluidoEm: null }, select: { tipo: true, status: true } }),
   ]);
   const itens: { tipo: string; exigidoEm: string; status: "FALTA" | StatusDocumento }[] = [];
   for (const s of situacoes) {
