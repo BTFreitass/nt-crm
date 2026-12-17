@@ -597,6 +597,7 @@ model WorkflowSituacao {
   prazoHoras             Int?
   finaliza               Boolean  @default(false)
   cancela                Boolean  @default(false)
+  permiteAnexoEtapa      Boolean  @default(false)
   camposObrigatorios     String[]
   documentosObrigatorios String[]
   /// Perfis que podem mover registros PARA esta situação (vazio = todos com acesso ao registro)

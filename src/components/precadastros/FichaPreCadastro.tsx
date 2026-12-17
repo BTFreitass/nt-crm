@@ -38,6 +38,21 @@ export async function FichaPreCadastro({ perfil, id }: { perfil: Perfil; id: str
     .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase();
   const ehRestricao = pc.situacao.cancela || nomeSitNorm.includes("restri") || nomeSitNorm.includes("reprov");
+  const permiteAnexoNestaEtapa = Boolean(pc.situacao.permiteAnexoEtapa) || /\bqv\b/.test(nomeSitNorm);
+  const comprovantesEtapa = f.documentos
+    .filter((d) => {
+      const nDoc = d.tipo
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .toLowerCase();
+      return nDoc === `documento ${nomeSitNorm}` || (/\bqv\b/.test(nomeSitNorm) && /\bqv\b/.test(nDoc));
+    })
+    .map((d) => ({
+      id: d.id,
+      nomeArquivo: d.nomeArquivo,
+      enviadoPor: d.enviadoPor.nome,
+      criadoEm: d.criadoEm.toISOString(),
+    }));
   const comprovantesAprovacao = f.documentos
     .filter((d) => d.tipo === TIPO_COMPROVANTE_APROVACAO || d.tipo.toLowerCase().includes("aprova"))
     .map((d) => ({
@@ -212,6 +227,16 @@ export async function FichaPreCadastro({ perfil, id }: { perfil: Perfil; id: str
               preCadastroId={pc.id}
               podeAnexar={f.podeParecer}
               comprovantes={comprovantesRestricao}
+            />
+          )}
+          {(permiteAnexoNestaEtapa || comprovantesEtapa.length > 0) && (
+            <ComprovanteAprovacao
+              modo="etapa"
+              nomeEtapa={pc.situacao.nome}
+              perfil={perfil}
+              preCadastroId={pc.id}
+              podeAnexar
+              comprovantes={comprovantesEtapa}
             />
           )}
           {pc.reservas.length > 0 && (

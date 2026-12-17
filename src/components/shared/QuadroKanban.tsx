@@ -72,7 +72,15 @@ export type CardKanban = {
   /** Rótulo legível do mês, ex.: "Dez/2026". */
   mesRotulo?: string;
 };
-export type ColunaKanban = { id: string; nome: string; cor: string; cancela: boolean; total: number; itens: CardKanban[] };
+export type ColunaKanban = {
+  id: string;
+  nome: string;
+  cor: string;
+  cancela: boolean;
+  permiteAnexoEtapa?: boolean;
+  total: number;
+  itens: CardKanban[];
+};
 
 const PERGUNTA_CANCELA: Record<EntidadeWorkflow, string> = {
   Lead: "Por que o lead foi perdido?",
@@ -421,17 +429,20 @@ export function QuadroKanban({
   const [excluindoCard, setExcluindoCard] = useState<{ card: CardKanban; colunaId: string } | null>(null);
   const [nomeColuna, setNomeColuna] = useState("");
   const [corColuna, setCorColuna] = useState("#3b82f6");
+  const [anexoColuna, setAnexoColuna] = useState(false);
   const [salvandoColuna, startSalvarColuna] = useTransition();
 
   function abrirCriarColuna() {
     setNomeColuna("");
     setCorColuna("#3b82f6");
+    setAnexoColuna(false);
     setModalColuna({ modo: "criar" });
   }
 
   function abrirEditarColuna(c: ColunaKanban) {
     setNomeColuna(c.nome);
     setCorColuna(c.cor);
+    setAnexoColuna(Boolean(c.permiteAnexoEtapa));
     setModalColuna({ modo: "editar", id: c.id });
   }
 
@@ -439,15 +450,30 @@ export function QuadroKanban({
     if (!modalColuna || nomeColuna.trim().length < 2) return;
     startSalvarColuna(async () => {
       if (modalColuna.modo === "criar") {
-        const r = await criarColunaKanbanAction(perfil, entidade, nomeColuna.trim(), corColuna);
+        const r = await criarColunaKanbanAction(perfil, entidade, nomeColuna.trim(), corColuna, anexoColuna);
         if (!r.ok) return void toast.error(r.erro);
-        setColunas((prev) => [...prev, { id: r.data.id, nome: r.data.nome, cor: r.data.cor, cancela: false, total: 0, itens: [] }]);
+        setColunas((prev) => [
+          ...prev,
+          {
+            id: r.data.id,
+            nome: r.data.nome,
+            cor: r.data.cor,
+            cancela: false,
+            permiteAnexoEtapa: r.data.permiteAnexoEtapa,
+            total: 0,
+            itens: [],
+          },
+        ]);
         toast.success(`Coluna "${r.data.nome}" criada.`);
       } else {
         const idEdit = modalColuna.id;
-        const r = await renomearColunaKanbanAction(perfil, idEdit, nomeColuna.trim(), corColuna);
+        const r = await renomearColunaKanbanAction(perfil, idEdit, nomeColuna.trim(), corColuna, anexoColuna);
         if (!r.ok) return void toast.error(r.erro);
-        setColunas((prev) => prev.map((c) => (c.id === idEdit ? { ...c, nome: nomeColuna.trim(), cor: corColuna } : c)));
+        setColunas((prev) =>
+          prev.map((c) =>
+            c.id === idEdit ? { ...c, nome: nomeColuna.trim(), cor: corColuna, permiteAnexoEtapa: anexoColuna } : c,
+          ),
+        );
         toast.success("Coluna atualizada.");
       }
       setModalColuna(null);
@@ -1035,6 +1061,22 @@ export function QuadroKanban({
                 />
               </div>
             </div>
+            {entidade === "PreCadastro" && (
+              <label className="flex cursor-pointer items-start gap-2.5 rounded-lg border bg-muted/30 p-3 text-sm">
+                <input
+                  type="checkbox"
+                  checked={anexoColuna}
+                  onChange={(e) => setAnexoColuna(e.target.checked)}
+                  className="mt-0.5 size-4 accent-primary"
+                />
+                <span>
+                  <strong className="block text-xs font-semibold">Habilitar anexo de documentos nesta coluna</strong>
+                  <span className="block text-xs text-muted-foreground">
+                    Exibe o card destacado para anexar e visualizar documentos direto no topo da pasta quando o cliente estiver nesta etapa (ex.: QV).
+                  </span>
+                </span>
+              </label>
+            )}
           </div>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => setModalColuna(null)}>

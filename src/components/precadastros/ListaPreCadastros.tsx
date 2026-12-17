@@ -173,6 +173,7 @@ async function Quadro({ ctx, base, perfil, filtro }: { ctx: Awaited<ReturnType<t
         nome: c.situacao.nome,
         cor: c.situacao.cor,
         cancela: c.situacao.cancela,
+        permiteAnexoEtapa: c.situacao.permiteAnexoEtapa,
         total: c.total,
         itens: c.itens.map((p) => {
           const valorImovel =

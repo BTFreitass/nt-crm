@@ -56,7 +56,13 @@ function exigirPersonalizacaoKanban(ctx: Contexto, processo: Processo) {
   if (!permitido) throw new ErroNegocio("Seu perfil não pode personalizar colunas neste quadro.");
 }
 
-export async function criarColunaRapida(ctx: Contexto, entidade: EntidadeWorkflow, nome: string, cor: string) {
+export async function criarColunaRapida(
+  ctx: Contexto,
+  entidade: EntidadeWorkflow,
+  nome: string,
+  cor: string,
+  permiteAnexoEtapa = false,
+) {
   const processo = PROCESSO_DA_ENTIDADE[entidade];
   exigirPersonalizacaoKanban(ctx, processo);
   const nomeLimpo = nome.trim();
@@ -77,6 +83,7 @@ export async function criarColunaRapida(ctx: Contexto, entidade: EntidadeWorkflo
         ativa: true,
         finaliza: false,
         cancela: false,
+        permiteAnexoEtapa: Boolean(permiteAnexoEtapa),
         camposObrigatorios: [],
         documentosObrigatorios: [],
         perfisPermitidos: [],
@@ -90,16 +97,33 @@ export async function criarColunaRapida(ctx: Contexto, entidade: EntidadeWorkflo
   });
 }
 
-export async function renomearColunaRapida(ctx: Contexto, id: string, nome: string, cor: string) {
+export async function renomearColunaRapida(
+  ctx: Contexto,
+  id: string,
+  nome: string,
+  cor: string,
+  permiteAnexoEtapa?: boolean,
+) {
   const atual = await prisma.workflowSituacao.findFirst({ where: { id, empresaId: ctx.empresaId } });
   if (!atual) throw new ErroNegocio("Coluna não encontrada.");
   exigirPersonalizacaoKanban(ctx, atual.processo);
   const nomeLimpo = nome.trim();
   if (nomeLimpo.length < 2) throw new ErroNegocio("Informe o nome da coluna (mín. 2 caracteres).");
   const corLimpa = /^#[0-9a-fA-F]{6}$/.test(cor) ? cor : atual.cor;
+  const anexoFlag = permiteAnexoEtapa !== undefined ? Boolean(permiteAnexoEtapa) : atual.permiteAnexoEtapa;
   await prisma.$transaction(async (tx) => {
-    await tx.workflowSituacao.update({ where: { id }, data: { nome: nomeLimpo.slice(0, 60), cor: corLimpa } });
-    await registrarDiferencas(tx, ctx, "WorkflowSituacao", id, { nome: atual.nome, cor: atual.cor }, { nome: nomeLimpo.slice(0, 60), cor: corLimpa });
+    await tx.workflowSituacao.update({
+      where: { id },
+      data: { nome: nomeLimpo.slice(0, 60), cor: corLimpa, permiteAnexoEtapa: anexoFlag },
+    });
+    await registrarDiferencas(
+      tx,
+      ctx,
+      "WorkflowSituacao",
+      id,
+      { nome: atual.nome, cor: atual.cor, permiteAnexoEtapa: atual.permiteAnexoEtapa },
+      { nome: nomeLimpo.slice(0, 60), cor: corLimpa, permiteAnexoEtapa: anexoFlag },
+    );
   });
   invalidarTagServidor(tagWorkflow(ctx.empresaId));
 }

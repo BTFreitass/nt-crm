@@ -62,6 +62,18 @@ const CONFIG_MODO = {
     toastOk: "Comprovante de restrição anexado com sucesso!",
     modalPrefix: "Comprovante de restrição",
   },
+  etapa: {
+    tipoDoc: "Documento da etapa",
+    cardCls: "border-indigo-500/40 bg-indigo-500/5",
+    titleCls: "text-indigo-700 dark:text-indigo-300",
+    iconCls: "text-indigo-500",
+    btnCls: "bg-indigo-600 text-white hover:bg-indigo-700",
+    titulo: "Documentos da etapa",
+    subtitulo: "Anexe aqui os documentos ou comprovantes desta etapa do fluxo.",
+    btnLabel: "Anexar documento",
+    toastOk: "Documento da etapa anexado com sucesso!",
+    modalPrefix: "Documento da etapa",
+  },
 } as const;
 
 export function ComprovanteAprovacao({
@@ -70,19 +82,33 @@ export function ComprovanteAprovacao({
   podeAnexar,
   comprovantes,
   modo = "aprovado",
+  nomeEtapa,
 }: {
   perfil: Perfil;
   preCadastroId: string;
   podeAnexar: boolean;
   comprovantes: DocComprovante[];
-  modo?: "aprovado" | "condicionado" | "restricao";
+  modo?: "aprovado" | "condicionado" | "restricao" | "etapa";
+  nomeEtapa?: string;
 }) {
   const router = useRouter();
   const formRef = useRef<HTMLFormElement>(null);
   const [pendente, startTransition] = useTransition();
   const [visualizando, setVisualizando] = useState<DocComprovante | null>(null);
 
-  const cfg = CONFIG_MODO[modo];
+  const baseCfg = CONFIG_MODO[modo];
+  const cfg =
+    modo === "etapa" && nomeEtapa
+      ? {
+          ...baseCfg,
+          tipoDoc: `Documento ${nomeEtapa}`,
+          titulo: `Anexar documentos — ${nomeEtapa}`,
+          subtitulo: `Anexe ou visualize aqui os PDFs e imagens referentes à etapa "${nomeEtapa}".`,
+          btnLabel: `Anexar documento (${nomeEtapa})`,
+          toastOk: `Documento de "${nomeEtapa}" anexado com sucesso!`,
+          modalPrefix: `Documento ${nomeEtapa}`,
+        }
+      : baseCfg;
   const ehImagem = (nome: string) => /\.(jpe?g|png|webp|gif|bmp)$/i.test(nome);
   const ehPdf = (nome: string) => /\.pdf$/i.test(nome);
 

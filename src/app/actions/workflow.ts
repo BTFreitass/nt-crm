@@ -52,18 +52,30 @@ export async function excluirSituacaoAction(id: string): Promise<Resultado<undef
   });
 }
 
-export async function criarColunaKanbanAction(perfil: Perfil, entidade: EntidadeWorkflow, nome: string, cor: string): Promise<Resultado<{ id: string; nome: string; cor: string }>> {
+export async function criarColunaKanbanAction(
+  perfil: Perfil,
+  entidade: EntidadeWorkflow,
+  nome: string,
+  cor: string,
+  permiteAnexoEtapa = false,
+): Promise<Resultado<{ id: string; nome: string; cor: string; permiteAnexoEtapa: boolean }>> {
   return executar(async () => {
-    const s = await criarColunaRapida(await exigirContexto(perfil), entidade, nome, cor);
+    const s = await criarColunaRapida(await exigirContexto(perfil), entidade, nome, cor, permiteAnexoEtapa);
     revalidatePath(PAINEIS[perfil].rota, "layout");
     revalidar();
-    return { id: s.id, nome: s.nome, cor: s.cor };
+    return { id: s.id, nome: s.nome, cor: s.cor, permiteAnexoEtapa: s.permiteAnexoEtapa };
   });
 }
 
-export async function renomearColunaKanbanAction(perfil: Perfil, id: string, nome: string, cor: string): Promise<Resultado<undefined>> {
+export async function renomearColunaKanbanAction(
+  perfil: Perfil,
+  id: string,
+  nome: string,
+  cor: string,
+  permiteAnexoEtapa?: boolean,
+): Promise<Resultado<undefined>> {
   return executar(async () => {
-    await renomearColunaRapida(await exigirContexto(perfil), id, nome, cor);
+    await renomearColunaRapida(await exigirContexto(perfil), id, nome, cor, permiteAnexoEtapa);
     revalidatePath(PAINEIS[perfil].rota, "layout");
     revalidar();
     return undefined;

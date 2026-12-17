@@ -13,6 +13,7 @@ export const situacaoSchema = z
     prazoHoras: z.coerce.number().int().min(1).max(8760).nullable().optional(),
     finaliza: z.boolean().default(false),
     cancela: z.boolean().default(false),
+    permiteAnexoEtapa: z.boolean().default(false),
     camposObrigatorios: z.array(z.string()).default([]),
     documentosObrigatorios: z.array(z.string().trim().min(1).max(60)).max(20).default([]),
     perfisPermitidos: z.array(z.enum(["GESTOR", "COORDENADOR", "IMOBILIARIA", "CORRETOR", "CORRESPONDENTE", "CONSORCIO", "PDV", "CLIENTE"])).default([]),
