@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { FolderPlus } from "lucide-react";
+import { AlertTriangle, FolderPlus } from "lucide-react";
 import { toast } from "sonner";
 import type { Perfil } from "@/generated/prisma/enums";
 import { criarPreCadastroAction } from "@/app/actions/precadastros";
@@ -47,6 +47,7 @@ export function BotaoSubirPasta({
   const router = useRouter();
   const [aberto, setAberto] = useState(false);
   const [pendente, startTransition] = useTransition();
+  const [avisoDuplicado, setAvisoDuplicado] = useState<string | null>(null);
   const [f, setF] = useState({
     leadId: leads[0]?.id ?? "",
     empreendimentoId: leads[0]?.empreendimentoId ?? empreendimentos[0]?.id ?? "",
@@ -68,6 +69,7 @@ export function BotaoSubirPasta({
   }
 
   return (
+    <>
     <Dialog open={aberto} onOpenChange={setAberto}>
       <DialogTrigger asChild>
         <Button size="sm">
@@ -197,7 +199,14 @@ export function BotaoSubirPasta({
                   entradaDisponivel: f.entradaDisponivel,
                   banco: f.banco,
                 });
-                if (!r.ok) return void toast.error(r.erro);
+                if (!r.ok) {
+                  if (/j[aá] existe|duplicad/i.test(r.erro)) {
+                    setAberto(false);
+                    setAvisoDuplicado(r.erro);
+                    return;
+                  }
+                  return void toast.error(r.erro);
+                }
                 toast.success("Pasta criada! Agora você pode anexar os documentos.");
                 setAberto(false);
                 router.push(`${base}/pre-cadastros/${r.data}`);
@@ -209,5 +218,21 @@ export function BotaoSubirPasta({
         </DialogFooter>
       </DialogContent>
     </Dialog>
+    <Dialog open={!!avisoDuplicado} onOpenChange={(o) => !o && setAvisoDuplicado(null)}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2 text-amber-600 dark:text-amber-400">
+            <AlertTriangle className="size-5 shrink-0" /> Pasta já existe para este cliente
+          </DialogTitle>
+          <DialogDescription className="pt-1 text-sm text-foreground">{avisoDuplicado}</DialogDescription>
+        </DialogHeader>
+        <DialogFooter>
+          <Button type="button" onClick={() => setAvisoDuplicado(null)}>
+            Entendi
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+    </>
   );
 }

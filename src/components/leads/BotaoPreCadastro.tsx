@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { FileCheck2 } from "lucide-react";
+import { AlertTriangle, FileCheck2 } from "lucide-react";
 import { toast } from "sonner";
 import type { Perfil } from "@/generated/prisma/enums";
 import { criarPreCadastroAction } from "@/app/actions/precadastros";
@@ -18,7 +18,9 @@ export function BotaoPreCadastro({ perfil, base, leadId, renda }: { perfil: Perf
   const router = useRouter();
   const [f, setF] = useState({ rendaComprovada: renda, fgts: "", entradaDisponivel: "", banco: "Caixa" });
   const [pendente, startTransition] = useTransition();
+  const [avisoDuplicado, setAvisoDuplicado] = useState<string | null>(null);
   return (
+    <>
     <Dialog>
       <DialogTrigger asChild>
         <Button variant="outline" size="sm">
@@ -58,7 +60,13 @@ export function BotaoPreCadastro({ perfil, base, leadId, renda }: { perfil: Perf
             onClick={() =>
               startTransition(async () => {
                 const r = await criarPreCadastroAction(perfil, { leadId, ...f });
-                if (!r.ok) return void toast.error(r.erro);
+                if (!r.ok) {
+                  if (/j[aá] existe|duplicad/i.test(r.erro)) {
+                    setAvisoDuplicado(r.erro);
+                    return;
+                  }
+                  return void toast.error(r.erro);
+                }
                 toast.success("Pré-cadastro criado.");
                 router.push(`${base}/pre-cadastros/${r.data}`);
               })
@@ -69,5 +77,21 @@ export function BotaoPreCadastro({ perfil, base, leadId, renda }: { perfil: Perf
         </DialogFooter>
       </DialogContent>
     </Dialog>
+    <Dialog open={!!avisoDuplicado} onOpenChange={(o) => !o && setAvisoDuplicado(null)}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2 text-amber-600 dark:text-amber-400">
+            <AlertTriangle className="size-5 shrink-0" /> Pasta já existe para este cliente
+          </DialogTitle>
+          <DialogDescription className="pt-1 text-sm text-foreground">{avisoDuplicado}</DialogDescription>
+        </DialogHeader>
+        <DialogFooter>
+          <Button type="button" onClick={() => setAvisoDuplicado(null)}>
+            Entendi
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+    </>
   );
 }
