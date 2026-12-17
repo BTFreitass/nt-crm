@@ -98,11 +98,13 @@ export function SimuladorConsorcioPro({
       administradora: nomeAdm,
       ...(preset
         ? {
+            tipoBem: preset.tipoBemPadrao,
             taxaAdmPct: preset.taxaAdm,
             fundoReservaPct: preset.fundoReserva,
             taxaAdesaoPct: preset.adesao,
+            seguroMensalPct: preset.seguro,
             redutorParcelaPct: preset.redutor,
-            lanceEmbutidoPct: Math.min(prev.lanceEmbutidoPct, preset.embutidoMax),
+            lanceEmbutidoPct: preset.embutidoMax,
             prazoMeses: preset.prazoPadrao,
           }
         : {}),
@@ -252,6 +254,32 @@ export function SimuladorConsorcioPro({
           </div>
         </div>
       )}
+
+      {/* Atalho de Unidade de Negócio (Embracon Imóvel × Consórcio Nacional Volkswagen Veículos) */}
+      <div className="flex flex-wrap items-center gap-2 rounded-lg border bg-card p-3">
+        <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Unidade de negócio:</span>
+        <Button
+          type="button"
+          size="sm"
+          variant={p.administradora === "Consórcio Embracon (Imóvel)" ? "default" : "outline"}
+          className="h-8 text-xs"
+          onClick={() => aplicarAdministradora("Consórcio Embracon (Imóvel)")}
+        >
+          Embracon (Imóvel)
+        </Button>
+        <Button
+          type="button"
+          size="sm"
+          variant={p.administradora === "Consórcio Nacional Volkswagen (Veículos)" ? "default" : "outline"}
+          className="h-8 text-xs"
+          onClick={() => {
+            aplicarAdministradora("Consórcio Nacional Volkswagen (Veículos)");
+            setCampo("valorCredito", 100_000);
+          }}
+        >
+          Consórcio Nacional Volkswagen (Veículos · Planilha)
+        </Button>
+      </div>
 
       {/* Seletor dos 3 modos de operação */}
       <div className="grid gap-2 sm:grid-cols-3">

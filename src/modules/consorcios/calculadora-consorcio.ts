@@ -54,6 +54,7 @@ export interface ResultadoSimulacaoConsorcio {
 }
 
 export const ADMINISTRADORAS_CONSORCIO = [
+  "Consórcio Nacional Volkswagen (Veículos)",
   "Embracon",
   "Porto Seguro",
   "Caixa Consórcios",

@@ -254,21 +254,37 @@ export async function obterSimulacaoPublicaERegistrarAbertura(token: string, reg
   if (!s) return null;
 
   if (registrar) {
-    const agoraIso = new Date().toISOString();
+    const agora = new Date();
+    const agoraIso = agora.toISOString();
     const histAtual = Array.isArray(s.historicoVisualizacoes)
       ? (s.historicoVisualizacoes as Array<{ em: string }>)
       : [];
     const proxHist = [{ em: agoraIso }, ...histAtual].slice(0, 30);
+    const deveNotificar = !s.ultimaVisualizacaoEm || agora.getTime() - s.ultimaVisualizacaoEm.getTime() > 120_000;
     await prisma.simulacaoConsorcio
       .update({
         where: { id: s.id },
         data: {
           visualizacoes: { increment: 1 },
-          ultimaVisualizacaoEm: new Date(),
+          ultimaVisualizacaoEm: agora,
           historicoVisualizacoes: proxHist as Prisma.InputJsonValue,
         },
       })
       .catch(() => {});
+
+    if (deveNotificar) {
+      await prisma.notificacao
+        .create({
+          data: {
+            empresaId: s.empresaId,
+            usuarioId: s.corretorId,
+            titulo: "Cliente abriu a simulação!",
+            texto: `${s.clienteNome} acabou de visualizar "${s.nome}" (${s.visualizacoes + 1}ª abertura).`,
+            link: "/consorcio/simulacoes",
+          },
+        })
+        .catch(() => {});
+    }
   }
 
   return {
