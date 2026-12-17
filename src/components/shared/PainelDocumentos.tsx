@@ -22,6 +22,7 @@ import {
   type CategoriaDocumento,
 } from "@/modules/documentos/catalogo-pf-pj";
 import { formatarDataHora } from "@/lib/format";
+import { prepararArquivoUpload } from "@/lib/comprimir-imagem";
 import { cn } from "@/lib/utils";
 import { VisualizadorImagem } from "@/components/shared/VisualizadorImagem";
 import { Badge } from "@/components/ui/badge";
@@ -305,13 +306,33 @@ export function PainelDocumentos({
     });
   }
 
-  function rodar(fn: () => Promise<{ ok: true } | { ok: false; erro: string }>, msg: string, depois?: () => void) {
+  function enviarFormulario(fd: FormData) {
     startTransition(async () => {
-      const r = await fn();
-      if (!r.ok) return void toast.error(r.erro);
-      toast.success(msg);
-      depois?.();
-      router.refresh();
+      try {
+        const bruto = fd.get("arquivo");
+        if (!(bruto instanceof File) || bruto.size === 0) {
+          toast.error("Escolha um arquivo antes de enviar.");
+          return;
+        }
+        const prep = await prepararArquivoUpload(bruto);
+        if (!prep.ok) {
+          toast.error(prep.erro, { duration: 7000 });
+          return;
+        }
+        if (prep.comprimido) {
+          fd.set("arquivo", prep.arquivo);
+        }
+        const r = await enviarDocumentoAction(perfil, entidade, entidadeId, fd);
+        if (!r.ok) return void toast.error(r.erro);
+        toast.success(prep.comprimido ? "Foto otimizada e documento enviado!" : "Documento enviado.");
+        form.current?.reset();
+        router.refresh();
+      } catch {
+        toast.error(
+          "Não foi possível enviar o arquivo (verifique sua conexão ou se o arquivo ultrapassa 3,5 MB e tente novamente).",
+          { duration: 7000 },
+        );
+      }
     });
   }
 
@@ -398,7 +419,7 @@ export function PainelDocumentos({
       <form
         ref={form}
         className="grid gap-3 rounded-lg border p-3 sm:grid-cols-[11rem_15rem_1fr_auto] sm:items-end"
-        action={(fd) => rodar(() => enviarDocumentoAction(perfil, entidade, entidadeId, fd), "Documento enviado.", () => form.current?.reset())}
+        action={enviarFormulario}
       >
         <div className="grid gap-1">
           <Label htmlFor="doc-cat" className="text-xs">

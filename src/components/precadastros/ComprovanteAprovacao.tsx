@@ -12,6 +12,7 @@ import {
   TIPO_COMPROVANTE_RESTRICAO,
 } from "@/modules/documentos/catalogo-pf-pj";
 import { formatarDataHora } from "@/lib/format";
+import { prepararArquivoUpload } from "@/lib/comprimir-imagem";
 import { VisualizadorImagem } from "@/components/shared/VisualizadorImagem";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -89,11 +90,28 @@ export function ComprovanteAprovacao({
     fd.set("tipo", cfg.tipoDoc);
     fd.set("categoriaPessoa", "PROCESSO");
     startTransition(async () => {
-      const r = await enviarDocumentoAction(perfil, "PreCadastro", preCadastroId, fd);
-      if (!r.ok) return void toast.error(r.erro);
-      toast.success(cfg.toastOk);
-      formRef.current?.reset();
-      router.refresh();
+      try {
+        const bruto = fd.get("arquivo");
+        if (!(bruto instanceof File) || bruto.size === 0) {
+          toast.error("Escolha um arquivo antes de enviar.");
+          return;
+        }
+        const prep = await prepararArquivoUpload(bruto);
+        if (!prep.ok) {
+          toast.error(prep.erro, { duration: 7000 });
+          return;
+        }
+        if (prep.comprimido) fd.set("arquivo", prep.arquivo);
+        const r = await enviarDocumentoAction(perfil, "PreCadastro", preCadastroId, fd);
+        if (!r.ok) return void toast.error(r.erro);
+        toast.success(cfg.toastOk);
+        formRef.current?.reset();
+        router.refresh();
+      } catch {
+        toast.error("Não foi possível enviar o comprovante (verifique a conexão ou se o arquivo passa de 3,5 MB).", {
+          duration: 7000,
+        });
+      }
     });
   }
 
