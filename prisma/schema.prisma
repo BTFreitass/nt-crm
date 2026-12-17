@@ -184,9 +184,12 @@ model Empresa {
   criadoEm              DateTime         @default(now())
 
   usuarios        Usuario[]
-  locacoes        ContratoLocacao[]
-  consorcios      ConsorcioCota[]
-  imobiliarias    Imobiliaria[]
+  locacoes            ContratoLocacao[]
+  consorcios          ConsorcioCota[]
+  simulacoesConsorcio SimulacaoConsorcio[]
+  gruposConsorcio     GrupoConsorcio[]
+  comissoesConsorcio  ComissaoConsorcio[]
+  imobiliarias        Imobiliaria[]
   correspondentes Correspondente[]
   empreendimentos Empreendimento[]
   pessoas         Pessoa[]
@@ -265,8 +268,10 @@ model Usuario {
   historicos       Historico[]
   notificacoes     Notificacao[]
   documentos       Documento[]
-  consorcios       ConsorcioCota[] @relation("ConsorcioCorretor")
-  mensagens        Mensagem[]
+  consorcios          ConsorcioCota[]      @relation("ConsorcioCorretor")
+  simulacoesConsorcio SimulacaoConsorcio[] @relation("SimulacaoConsorcioCorretor")
+  comissoesConsorcio  ComissaoConsorcio[]  @relation("ComissaoConsorcioCorretor")
+  mensagens           Mensagem[]
   tokens           TokenSenha[]
   filasMembro      FilaMembro[]
   plantoes         Plantao[]
@@ -1606,6 +1611,96 @@ model ConsorcioCota {
   corretor Usuario @relation("ConsorcioCorretor", fields: [corretorId], references: [id])
 
   @@index([empresaId, status])
+  @@index([empresaId, corretorId])
+}
+
+/// Simulação salva do Simulador Pro de Consórcio (3 modos: Novo, Contemplado, Estruturada + link público com rastreio).
+model SimulacaoConsorcio {
+  id                     String    @id @default(cuid())
+  empresaId              String
+  corretorId             String
+  leadId                 String?
+  tokenPublico           String    @unique
+  nome                   String
+  clienteNome            String
+  clienteTelefone        String?
+  clienteEmail           String?
+  modo                   String    @default("NOVO") // NOVO | CONTEMPLADO | ESTRUTURADA
+  tipoBem                String    @default("IMOVEL") // IMOVEL | VEICULO | PESADOS | AGRICOLA | SERVICOS
+  administradora         String
+  valorCredito           Decimal   @db.Decimal(14, 2)
+  qtdCotas               Int       @default(1)
+  prazoMeses             Int       @default(180)
+  parcelaInicial         Decimal   @db.Decimal(14, 2)
+  parcelaPosContemplacao Decimal   @db.Decimal(14, 2)
+  creditoLiquido         Decimal   @db.Decimal(14, 2)
+  status                 String    @default("RASCUNHO") // RASCUNHO | EM_ANALISE | APROVADA | REJEITADA | VENDIDA
+  parametros             Json
+  visualizacoes          Int       @default(0)
+  ultimaVisualizacaoEm   DateTime?
+  historicoVisualizacoes Json?
+  criadoEm               DateTime  @default(now())
+  atualizadoEm           DateTime  @updatedAt
+
+  empresa  Empresa @relation(fields: [empresaId], references: [id])
+  corretor Usuario @relation("SimulacaoConsorcioCorretor", fields: [corretorId], references: [id])
+
+  @@index([empresaId, status])
+  @@index([empresaId, corretorId, criadoEm])
+}
+
+/// Grupos e cotas pré-configuradas por Administradora para reuso rápido no Simulador Pro.
+model GrupoConsorcio {
+  id                    String   @id @default(cuid())
+  empresaId             String
+  administradora        String
+  codigoGrupo           String
+  tipoBem               String   @default("IMOVEL")
+  valorCredito          Decimal  @db.Decimal(14, 2)
+  prazoMeses            Int      @default(180)
+  taxaAdmPct            Decimal  @default(18.5) @db.Decimal(6, 2)
+  taxaAdesaoPct         Decimal  @default(0.5) @db.Decimal(6, 2)
+  fundoReservaPct       Decimal  @default(3) @db.Decimal(6, 2)
+  seguroMensalPct       Decimal  @default(0.061) @db.Decimal(6, 4)
+  redutorParcelaPct     Decimal  @default(50) @db.Decimal(6, 2)
+  embutidoMaxPct        Decimal  @default(25) @db.Decimal(6, 2)
+  participantes         Int?
+  assembleiasRealizadas Int      @default(0)
+  ativo                 Boolean  @default(true)
+  criadoEm              DateTime @default(now())
+
+  empresa Empresa @relation(fields: [empresaId], references: [id])
+
+  @@index([empresaId, administradora])
+}
+
+/// Gestão financeira de comissões, recebimentos da administradora, pagamentos a consultores e estornos de Consórcio.
+model ComissaoConsorcio {
+  id                 String    @id @default(cuid())
+  empresaId          String
+  corretorId         String
+  simulacaoId        String?
+  clienteNome        String
+  administradora     String
+  grupoCota          String?
+  valorCredito       Decimal   @db.Decimal(14, 2)
+  comissaoReceberPct Decimal   @default(3.5) @db.Decimal(6, 2)
+  valorReceber       Decimal   @db.Decimal(14, 2)
+  comissaoPagarPct   Decimal   @default(1.5) @db.Decimal(6, 2)
+  valorPagar         Decimal   @db.Decimal(14, 2)
+  status             String    @default("PENDENTE") // PENDENTE | APROVADA | RECEBIDA | PAGA | CANCELADA
+  valorEstorno       Decimal   @default(0) @db.Decimal(14, 2)
+  motivoCancelamento String?
+  dataVenda          DateTime  @default(now())
+  dataRecebimento    DateTime?
+  dataPagamento      DateTime?
+  criadoEm           DateTime  @default(now())
+  atualizadoEm       DateTime  @updatedAt
+
+  empresa  Empresa @relation(fields: [empresaId], references: [id])
+  corretor Usuario @relation("ComissaoConsorcioCorretor", fields: [corretorId], references: [id])
+
+  @@index([empresaId, status, dataVenda])
   @@index([empresaId, corretorId])
 }
 

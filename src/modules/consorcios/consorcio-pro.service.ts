@@ -1,0 +1,508 @@
+import "server-only";
+import { randomBytes } from "node:crypto";
+import type { Prisma } from "@/generated/prisma/client";
+import { prisma } from "@/lib/prisma";
+import { ErroNegocio } from "@/lib/result";
+import type { Contexto } from "@/lib/scope";
+import { registrarHistorico } from "@/modules/historico/historico.service";
+import { calcularSimulacaoPro, normalizarParametrosPro, type ParametrosSimulacaoPro } from "./motor-pro";
+
+function escopoSimulacao(ctx: Contexto): Prisma.SimulacaoConsorcioWhereInput {
+  if (ctx.perfil === "GESTOR" || ctx.perfil === "COORDENADOR" || ctx.perfil === "IMOBILIARIA" || ctx.superAdmin) {
+    return { empresaId: ctx.empresaId };
+  }
+  return { empresaId: ctx.empresaId, corretorId: ctx.usuarioId };
+}
+
+function escopoComissaoConsorcio(ctx: Contexto): Prisma.ComissaoConsorcioWhereInput {
+  if (ctx.perfil === "GESTOR" || ctx.perfil === "COORDENADOR" || ctx.perfil === "IMOBILIARIA" || ctx.superAdmin) {
+    return { empresaId: ctx.empresaId };
+  }
+  return { empresaId: ctx.empresaId, corretorId: ctx.usuarioId };
+}
+
+export async function listarSimulacoesConsorcio(ctx: Contexto) {
+  const itens = await prisma.simulacaoConsorcio.findMany({
+    where: escopoSimulacao(ctx),
+    include: { corretor: { select: { id: true, nome: true } } },
+    orderBy: { atualizadoEm: "desc" },
+    take: 250,
+  });
+
+  return itens.map((s) => ({
+    id: s.id,
+    tokenPublico: s.tokenPublico,
+    nome: s.nome,
+    clienteNome: s.clienteNome,
+    clienteTelefone: s.clienteTelefone,
+    clienteEmail: s.clienteEmail,
+    leadId: s.leadId,
+    modo: s.modo,
+    tipoBem: s.tipoBem,
+    administradora: s.administradora,
+    valorCredito: Number(s.valorCredito),
+    qtdCotas: s.qtdCotas,
+    prazoMeses: s.prazoMeses,
+    parcelaInicial: Number(s.parcelaInicial),
+    parcelaPosContemplacao: Number(s.parcelaPosContemplacao),
+    creditoLiquido: Number(s.creditoLiquido),
+    status: s.status,
+    parametros: normalizarParametrosPro(s.parametros),
+    visualizacoes: s.visualizacoes,
+    ultimaVisualizacaoEm: s.ultimaVisualizacaoEm?.toISOString() ?? null,
+    historicoVisualizacoes: Array.isArray(s.historicoVisualizacoes)
+      ? (s.historicoVisualizacoes as Array<{ em: string }>)
+      : [],
+    corretorId: s.corretorId,
+    corretorNome: s.corretor.nome,
+    criadoEm: s.criadoEm.toISOString(),
+    atualizadoEm: s.atualizadoEm.toISOString(),
+  }));
+}
+
+export async function obterSimulacaoConsorcio(ctx: Contexto, id: string) {
+  const s = await prisma.simulacaoConsorcio.findFirst({
+    where: { AND: [escopoSimulacao(ctx), { id }] },
+    include: { corretor: { select: { id: true, nome: true } } },
+  });
+  if (!s) return null;
+  return {
+    id: s.id,
+    tokenPublico: s.tokenPublico,
+    nome: s.nome,
+    clienteNome: s.clienteNome,
+    clienteTelefone: s.clienteTelefone,
+    clienteEmail: s.clienteEmail,
+    leadId: s.leadId,
+    modo: s.modo,
+    tipoBem: s.tipoBem,
+    administradora: s.administradora,
+    valorCredito: Number(s.valorCredito),
+    qtdCotas: s.qtdCotas,
+    prazoMeses: s.prazoMeses,
+    parcelaInicial: Number(s.parcelaInicial),
+    parcelaPosContemplacao: Number(s.parcelaPosContemplacao),
+    creditoLiquido: Number(s.creditoLiquido),
+    status: s.status,
+    parametros: normalizarParametrosPro(s.parametros),
+    visualizacoes: s.visualizacoes,
+    ultimaVisualizacaoEm: s.ultimaVisualizacaoEm?.toISOString() ?? null,
+    corretorId: s.corretorId,
+    corretorNome: s.corretor.nome,
+  };
+}
+
+export async function salvarSimulacaoConsorcio(
+  ctx: Contexto,
+  dados: {
+    id?: string | null;
+    nome: string;
+    clienteNome: string;
+    clienteTelefone?: string | null;
+    clienteEmail?: string | null;
+    leadId?: string | null;
+    status?: string;
+    parametros: ParametrosSimulacaoPro;
+  },
+) {
+  const nome = dados.nome.trim();
+  const clienteNome = dados.clienteNome.trim();
+  if (nome.length < 2) throw new ErroNegocio("Informe o nome da simulação.");
+  if (clienteNome.length < 2) throw new ErroNegocio("Informe o nome do cliente.");
+
+  const p = normalizarParametrosPro(dados.parametros);
+  const calc = calcularSimulacaoPro(p);
+  const statusValido = ["RASCUNHO", "EM_ANALISE", "APROVADA", "REJEITADA", "VENDIDA"].includes(dados.status ?? "")
+    ? dados.status!
+    : "EM_ANALISE";
+
+  const payload = {
+    nome,
+    clienteNome,
+    clienteTelefone: dados.clienteTelefone?.trim() || null,
+    clienteEmail: dados.clienteEmail?.trim() || null,
+    leadId: dados.leadId || null,
+    modo: p.modo,
+    tipoBem: p.tipoBem,
+    administradora: p.administradora,
+    valorCredito: calc.creditoTotal,
+    qtdCotas: Math.max(1, Math.round(p.qtdCotas || 1)),
+    prazoMeses: calc.prazoEfetivo,
+    parcelaInicial: calc.parcelaInicial,
+    parcelaPosContemplacao: calc.parcelaPosContemplacao,
+    creditoLiquido: calc.creditoLiquido,
+    status: statusValido,
+    parametros: p as unknown as Prisma.InputJsonValue,
+  };
+
+  if (dados.id) {
+    const existente = await prisma.simulacaoConsorcio.findFirst({
+      where: { AND: [escopoSimulacao(ctx), { id: dados.id }] },
+      select: { id: true, tokenPublico: true },
+    });
+    if (!existente) throw new ErroNegocio("Simulação não encontrada ou sem permissão.");
+    await prisma.simulacaoConsorcio.update({ where: { id: existente.id }, data: payload });
+    return { id: existente.id, tokenPublico: existente.tokenPublico };
+  }
+
+  const tokenPublico = randomBytes(10).toString("hex");
+  const criada = await prisma.simulacaoConsorcio.create({
+    data: {
+      ...payload,
+      empresaId: ctx.empresaId,
+      corretorId: ctx.usuarioId,
+      tokenPublico,
+    },
+    select: { id: true, tokenPublico: true },
+  });
+  return criada;
+}
+
+export async function alterarStatusSimulacaoConsorcio(ctx: Contexto, id: string, status: string) {
+  if (!["RASCUNHO", "EM_ANALISE", "APROVADA", "REJEITADA", "VENDIDA"].includes(status)) {
+    throw new ErroNegocio("Status inválido.");
+  }
+  const s = await prisma.simulacaoConsorcio.findFirst({
+    where: { AND: [escopoSimulacao(ctx), { id }] },
+  });
+  if (!s) throw new ErroNegocio("Simulação não encontrada ou sem permissão.");
+
+  await prisma.$transaction(async (tx) => {
+    await tx.simulacaoConsorcio.update({ where: { id: s.id }, data: { status } });
+    // Ao marcar como VENDIDA, gera automaticamente o lançamento de comissão se ainda não existir
+    if (status === "VENDIDA") {
+      const jaTemComissao = await tx.comissaoConsorcio.findFirst({
+        where: { empresaId: ctx.empresaId, simulacaoId: s.id },
+        select: { id: true },
+      });
+      if (!jaTemComissao) {
+        const valorCred = Number(s.valorCredito);
+        const recPct = 3.5;
+        const pagPct = 1.5;
+        await tx.comissaoConsorcio.create({
+          data: {
+            empresaId: ctx.empresaId,
+            corretorId: s.corretorId,
+            simulacaoId: s.id,
+            clienteNome: s.clienteNome,
+            administradora: s.administradora,
+            valorCredito: valorCred,
+            comissaoReceberPct: recPct,
+            valorReceber: Math.round(valorCred * (recPct / 100) * 100) / 100,
+            comissaoPagarPct: pagPct,
+            valorPagar: Math.round(valorCred * (pagPct / 100) * 100) / 100,
+            status: "PENDENTE",
+          },
+        });
+      }
+    }
+    await registrarHistorico(tx, ctx, "SimulacaoConsorcio", s.id, "status", s.status, status);
+  });
+}
+
+export async function duplicarSimulacaoConsorcio(ctx: Contexto, id: string) {
+  const s = await prisma.simulacaoConsorcio.findFirst({
+    where: { AND: [escopoSimulacao(ctx), { id }] },
+  });
+  if (!s) throw new ErroNegocio("Simulação não encontrada.");
+  const tokenPublico = randomBytes(10).toString("hex");
+  const nova = await prisma.simulacaoConsorcio.create({
+    data: {
+      empresaId: ctx.empresaId,
+      corretorId: ctx.usuarioId,
+      leadId: s.leadId,
+      tokenPublico,
+      nome: `${s.nome} (cópia)`,
+      clienteNome: s.clienteNome,
+      clienteTelefone: s.clienteTelefone,
+      clienteEmail: s.clienteEmail,
+      modo: s.modo,
+      tipoBem: s.tipoBem,
+      administradora: s.administradora,
+      valorCredito: s.valorCredito,
+      qtdCotas: s.qtdCotas,
+      prazoMeses: s.prazoMeses,
+      parcelaInicial: s.parcelaInicial,
+      parcelaPosContemplacao: s.parcelaPosContemplacao,
+      creditoLiquido: s.creditoLiquido,
+      status: "RASCUNHO",
+      parametros: s.parametros as Prisma.InputJsonValue,
+    },
+    select: { id: true, tokenPublico: true },
+  });
+  return nova;
+}
+
+export async function excluirSimulacaoConsorcio(ctx: Contexto, id: string) {
+  const s = await prisma.simulacaoConsorcio.findFirst({
+    where: { AND: [escopoSimulacao(ctx), { id }] },
+    select: { id: true },
+  });
+  if (!s) throw new ErroNegocio("Simulação não encontrada ou sem permissão.");
+  await prisma.simulacaoConsorcio.delete({ where: { id: s.id } });
+}
+
+/** Busca uma simulação pelo token público e registra a visualização (rastreio de abertura pelo cliente). */
+export async function obterSimulacaoPublicaERegistrarAbertura(token: string, registrar = true) {
+  const s = await prisma.simulacaoConsorcio.findUnique({
+    where: { tokenPublico: token },
+    include: {
+      empresa: { select: { nome: true, logoUrl: true, corPrimaria: true } },
+      corretor: { select: { nome: true, telefone: true, email: true } },
+    },
+  });
+  if (!s) return null;
+
+  if (registrar) {
+    const agoraIso = new Date().toISOString();
+    const histAtual = Array.isArray(s.historicoVisualizacoes)
+      ? (s.historicoVisualizacoes as Array<{ em: string }>)
+      : [];
+    const proxHist = [{ em: agoraIso }, ...histAtual].slice(0, 30);
+    await prisma.simulacaoConsorcio
+      .update({
+        where: { id: s.id },
+        data: {
+          visualizacoes: { increment: 1 },
+          ultimaVisualizacaoEm: new Date(),
+          historicoVisualizacoes: proxHist as Prisma.InputJsonValue,
+        },
+      })
+      .catch(() => {});
+  }
+
+  return {
+    id: s.id,
+    tokenPublico: s.tokenPublico,
+    nome: s.nome,
+    clienteNome: s.clienteNome,
+    modo: s.modo,
+    tipoBem: s.tipoBem,
+    administradora: s.administradora,
+    status: s.status,
+    parametros: normalizarParametrosPro(s.parametros),
+    empresa: s.empresa,
+    corretor: s.corretor,
+    criadoEm: s.criadoEm.toISOString(),
+  };
+}
+
+// ───────────────────── Administradoras & Grupos ─────────────────────
+
+export async function listarGruposConsorcio(ctx: Contexto) {
+  const grupos = await prisma.grupoConsorcio.findMany({
+    where: { empresaId: ctx.empresaId, ativo: true },
+    orderBy: [{ administradora: "asc" }, { valorCredito: "asc" }],
+  });
+  return grupos.map((g) => ({
+    id: g.id,
+    administradora: g.administradora,
+    codigoGrupo: g.codigoGrupo,
+    tipoBem: g.tipoBem,
+    valorCredito: Number(g.valorCredito),
+    prazoMeses: g.prazoMeses,
+    taxaAdmPct: Number(g.taxaAdmPct),
+    taxaAdesaoPct: Number(g.taxaAdesaoPct),
+    fundoReservaPct: Number(g.fundoReservaPct),
+    seguroMensalPct: Number(g.seguroMensalPct),
+    redutorParcelaPct: Number(g.redutorParcelaPct),
+    embutidoMaxPct: Number(g.embutidoMaxPct),
+    participantes: g.participantes,
+    assembleiasRealizadas: g.assembleiasRealizadas,
+  }));
+}
+
+export async function salvarGrupoConsorcio(
+  ctx: Contexto,
+  dados: {
+    id?: string | null;
+    administradora: string;
+    codigoGrupo: string;
+    tipoBem: string;
+    valorCredito: number;
+    prazoMeses: number;
+    taxaAdmPct: number;
+    taxaAdesaoPct: number;
+    fundoReservaPct: number;
+    seguroMensalPct: number;
+    redutorParcelaPct: number;
+    embutidoMaxPct: number;
+    participantes?: number | null;
+    assembleiasRealizadas?: number;
+  },
+) {
+  if (!dados.administradora.trim()) throw new ErroNegocio("Informe a administradora.");
+  if (!dados.codigoGrupo.trim()) throw new ErroNegocio("Informe o código do grupo.");
+  if (!(dados.valorCredito > 0)) throw new ErroNegocio("Informe um valor de crédito válido.");
+
+  const data = {
+    administradora: dados.administradora.trim(),
+    codigoGrupo: dados.codigoGrupo.trim(),
+    tipoBem: dados.tipoBem || "IMOVEL",
+    valorCredito: dados.valorCredito,
+    prazoMeses: Math.max(12, Math.round(dados.prazoMeses || 180)),
+    taxaAdmPct: Math.max(0, dados.taxaAdmPct),
+    taxaAdesaoPct: Math.max(0, dados.taxaAdesaoPct),
+    fundoReservaPct: Math.max(0, dados.fundoReservaPct),
+    seguroMensalPct: Math.max(0, dados.seguroMensalPct),
+    redutorParcelaPct: Math.max(0, Math.min(70, dados.redutorParcelaPct)),
+    embutidoMaxPct: Math.max(0, Math.min(50, dados.embutidoMaxPct)),
+    participantes: dados.participantes ? Math.max(1, Math.round(dados.participantes)) : null,
+    assembleiasRealizadas: Math.max(0, Math.round(dados.assembleiasRealizadas ?? 0)),
+  };
+
+  if (dados.id) {
+    await prisma.grupoConsorcio.updateMany({ where: { id: dados.id, empresaId: ctx.empresaId }, data });
+    return dados.id;
+  }
+  const criado = await prisma.grupoConsorcio.create({ data: { ...data, empresaId: ctx.empresaId }, select: { id: true } });
+  return criado.id;
+}
+
+export async function excluirGrupoConsorcio(ctx: Contexto, id: string) {
+  await prisma.grupoConsorcio.updateMany({
+    where: { id, empresaId: ctx.empresaId },
+    data: { ativo: false },
+  });
+}
+
+// ───────────────────── Gestão de Comissões & Estornos ─────────────────────
+
+export async function listarComissoesConsorcio(ctx: Contexto) {
+  const itens = await prisma.comissaoConsorcio.findMany({
+    where: escopoComissaoConsorcio(ctx),
+    include: { corretor: { select: { id: true, nome: true } } },
+    orderBy: { dataVenda: "desc" },
+    take: 300,
+  });
+
+  return itens.map((c) => ({
+    id: c.id,
+    simulacaoId: c.simulacaoId,
+    corretorId: c.corretorId,
+    corretorNome: c.corretor.nome,
+    clienteNome: c.clienteNome,
+    administradora: c.administradora,
+    grupoCota: c.grupoCota,
+    valorCredito: Number(c.valorCredito),
+    comissaoReceberPct: Number(c.comissaoReceberPct),
+    valorReceber: Number(c.valorReceber),
+    comissaoPagarPct: Number(c.comissaoPagarPct),
+    valorPagar: Number(c.valorPagar),
+    status: c.status,
+    valorEstorno: Number(c.valorEstorno),
+    motivoCancelamento: c.motivoCancelamento,
+    dataVenda: c.dataVenda.toISOString(),
+    dataRecebimento: c.dataRecebimento?.toISOString() ?? null,
+    dataPagamento: c.dataPagamento?.toISOString() ?? null,
+  }));
+}
+
+export async function criarComissaoConsorcio(
+  ctx: Contexto,
+  dados: {
+    corretorId?: string | null;
+    clienteNome: string;
+    administradora: string;
+    grupoCota?: string | null;
+    valorCredito: number;
+    comissaoReceberPct: number;
+    comissaoPagarPct: number;
+    dataVenda?: string | null;
+  },
+) {
+  if (!dados.clienteNome.trim()) throw new ErroNegocio("Informe o nome do cliente.");
+  if (!dados.administradora.trim()) throw new ErroNegocio("Informe a administradora.");
+  if (!(dados.valorCredito > 0)) throw new ErroNegocio("Informe o valor do crédito.");
+
+  const corretorId =
+    (ctx.perfil === "GESTOR" || ctx.perfil === "COORDENADOR" || ctx.superAdmin) && dados.corretorId
+      ? dados.corretorId
+      : ctx.usuarioId;
+  const recPct = Math.max(0, dados.comissaoReceberPct);
+  const pagPct = Math.max(0, dados.comissaoPagarPct);
+  const valorReceber = Math.round(dados.valorCredito * (recPct / 100) * 100) / 100;
+  const valorPagar = Math.round(dados.valorCredito * (pagPct / 100) * 100) / 100;
+
+  const criada = await prisma.comissaoConsorcio.create({
+    data: {
+      empresaId: ctx.empresaId,
+      corretorId,
+      clienteNome: dados.clienteNome.trim(),
+      administradora: dados.administradora.trim(),
+      grupoCota: dados.grupoCota?.trim() || null,
+      valorCredito: dados.valorCredito,
+      comissaoReceberPct: recPct,
+      valorReceber,
+      comissaoPagarPct: pagPct,
+      valorPagar,
+      status: "PENDENTE",
+      dataVenda: dados.dataVenda ? new Date(dados.dataVenda) : new Date(),
+    },
+    select: { id: true },
+  });
+  return criada.id;
+}
+
+export async function atualizarStatusComissaoConsorcio(
+  ctx: Contexto,
+  id: string,
+  status: "PENDENTE" | "APROVADA" | "RECEBIDA" | "PAGA" | "CANCELADA",
+  motivoCancelamento?: string,
+) {
+  if (ctx.perfil !== "GESTOR" && ctx.perfil !== "COORDENADOR" && !ctx.superAdmin) {
+    throw new ErroNegocio("Somente Gestor ou Coordenador podem alterar o status financeiro de comissões.");
+  }
+  const c = await prisma.comissaoConsorcio.findFirst({ where: { id, empresaId: ctx.empresaId } });
+  if (!c) throw new ErroNegocio("Lançamento de comissão não encontrado.");
+
+  const agora = new Date();
+  await prisma.comissaoConsorcio.update({
+    where: { id: c.id },
+    data: {
+      status,
+      dataRecebimento: status === "RECEBIDA" || status === "PAGA" ? (c.dataRecebimento ?? agora) : c.dataRecebimento,
+      dataPagamento: status === "PAGA" ? agora : status === "PENDENTE" ? null : c.dataPagamento,
+      valorEstorno: status === "CANCELADA" ? c.valorPagar : 0,
+      motivoCancelamento: status === "CANCELADA" ? (motivoCancelamento?.trim() || "Cancelamento / estorno de cota") : null,
+    },
+  });
+}
+
+// ───────────────────── Leads & Consultores para o Simulador/Dashboard ─────────────────────
+
+export async function listarLeadsEConsultoresConsorcio(ctx: Contexto) {
+  const [leads, consultores] = await Promise.all([
+    prisma.lead.findMany({
+      where:
+        ctx.perfil === "GESTOR" || ctx.perfil === "COORDENADOR" || ctx.perfil === "IMOBILIARIA" || ctx.superAdmin
+          ? { empresaId: ctx.empresaId }
+          : { empresaId: ctx.empresaId, corretorId: ctx.usuarioId },
+      select: {
+        id: true,
+        pessoa: { select: { nome: true, telefone: true, email: true } },
+      },
+      orderBy: { criadoEm: "desc" },
+      take: 150,
+    }),
+    prisma.usuario.findMany({
+      where: {
+        empresaId: ctx.empresaId,
+        ativo: true,
+        perfis: { some: { perfil: { in: ["CONSORCIO", "CORRETOR", "GESTOR", "COORDENADOR"] } } },
+      },
+      select: { id: true, nome: true },
+      orderBy: { nome: "asc" },
+    }),
+  ]);
+
+  return {
+    leads: leads.map((l) => ({
+      id: l.id,
+      nome: l.pessoa.nome,
+      telefone: l.pessoa.telefone,
+      email: l.pessoa.email,
+    })),
+    consultores,
+  };
+}

@@ -267,9 +267,24 @@ export function menuDoPainel(perfil: Perfil, modulosDesativados: readonly string
       break;
     case "CONSORCIO":
       bruto = [
-        { titulo: "Início (Cotas)", href: base },
-        { titulo: "Simulador", href: `${base}/simulador`, modulo: "simulador" },
-        { titulo: "Andamento (Kanban)", href: `${base}/kanban`, modulo: "consorcios" },
+        { titulo: "Dashboard", href: `${base}/dashboard`, modulo: "dashboards" },
+        {
+          titulo: "Simulações",
+          modulo: "consorcios",
+          itens: [
+            { titulo: "Simulador Pro (3 modos)", href: `${base}/simulador`, modulo: "simulador" },
+            { titulo: "Minhas Simulações", href: `${base}/simulacoes`, modulo: "consorcios" },
+            { titulo: "Administradoras e Grupos", href: `${base}/grupos`, modulo: "consorcios" },
+          ],
+        },
+        {
+          titulo: "Cotas",
+          modulo: "consorcios",
+          itens: [
+            { titulo: "Cotas cadastradas", href: base },
+            { titulo: "Andamento (Kanban)", href: `${base}/kanban` },
+          ],
+        },
         {
           titulo: "Leads",
           modulo: "leads",
@@ -279,6 +294,7 @@ export function menuDoPainel(perfil: Perfil, modulosDesativados: readonly string
             { titulo: "Novo lead", href: `${base}/leads/novo` },
           ],
         },
+        { titulo: "Comissões", href: `${base}/comissoes`, modulo: "comissoes" },
         agenda,
       ];
       break;
