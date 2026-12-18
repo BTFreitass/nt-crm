@@ -7,7 +7,7 @@ export const metadata: Metadata = { title: "Plano e cobrança" };
 
 export default async function PlanoPage() {
   const ctx = await exigirContexto("GESTOR");
-  const { empresa, uso, faturas } = await resumoAssinatura(ctx);
+  const { empresa, uso, faturas, planos } = await resumoAssinatura(ctx);
 
   return (
     <div className="grid gap-4">
@@ -28,6 +28,8 @@ export default async function PlanoPage() {
           leads: empresa.limiteLeads,
           empreendimentos: empresa.limiteEmpreendimentos,
         }}
+        planos={planos}
+        podeEditarValores={Boolean(ctx.superAdmin)}
         faturas={faturas.map((f) => ({
           id: f.id,
           competencia: f.competencia,

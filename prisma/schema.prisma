@@ -1743,6 +1743,18 @@ model SimulacaoFinanciamento {
   @@index([empresaId, preCadastroId])
 }
 
+/// Configuração editável pelo Super-Admin dos valores e limites dos planos SaaS.
+model PlanoSaaSConfig {
+  codigo                String   @id
+  nome                  String
+  descricao             String
+  valorMensal           Decimal  @db.Decimal(14, 2)
+  limiteUsuarios        Int
+  limiteLeads           Int
+  limiteEmpreendimentos Int
+  atualizadoEm          DateTime @updatedAt
+}
+
 /// Central de Logs & Auditoria (exclusivo Super-Admin): ações, segurança, erros de servidor e erros de tela.
 model LogSistema {
   id          String   @id @default(cuid())

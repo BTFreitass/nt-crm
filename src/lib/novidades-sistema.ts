@@ -20,6 +20,18 @@ export type AtualizacaoSistema = {
  */
 export const ATUALIZACOES_SISTEMA: AtualizacaoSistema[] = [
   {
+    id: "2026-12-18-editar-planos-faturas",
+    data: "18/12/2026",
+    titulo: "Edição de Valores de Planos e Faturas (Super-Admin)",
+    resumo: "Agora o Super-Admin pode editar diretamente os valores mensais dos planos e o valor das faturas na tela Plano e cobrança.",
+    itens: [
+      {
+        tipo: "acrescentado",
+        texto: "Botão de edição (lápis) nos cards dos planos (Trial, Starter, Profissional e Ilimitado) e nas faturas em Configurações → Plano e cobrança, com salvamento persistente no banco de dados.",
+      },
+    ],
+  },
+  {
     id: "2026-12-18-meta-pastas-fogos",
     data: "18/12/2026",
     titulo: "Meta Individual de Pastas Subidas & Modal Festivo na Gamificação",

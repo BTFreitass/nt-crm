@@ -5,12 +5,31 @@ import { ErroNegocio } from "@/lib/result";
 import type { Contexto } from "@/lib/scope";
 import { registrarHistorico } from "@/modules/historico/historico.service";
 import { criarCobrancaAsaas } from "./asaas";
-import { deveBloquearPorInadimplencia, obterDefinicaoPlano } from "./planos.regras";
+import { PLANOS_SAAS, type DefinicaoPlano, deveBloquearPorInadimplencia, obterDefinicaoPlano } from "./planos.regras";
+
+/** Retorna o catálogo de planos SaaS aplicando os valores personalizados salvos pelo Super-Admin. */
+export async function listarPlanosSaasEfetivos(): Promise<DefinicaoPlano[]> {
+  const custom = await prisma.planoSaaSConfig.findMany().catch(() => []);
+  const porCodigo = new Map(custom.map((c) => [c.codigo, c]));
+  return PLANOS_SAAS.map((base) => {
+    const ov = porCodigo.get(base.codigo);
+    if (!ov) return base;
+    return {
+      ...base,
+      nome: ov.nome || base.nome,
+      descricao: ov.descricao || base.descricao,
+      valorMensal: Number(ov.valorMensal),
+      limiteUsuarios: ov.limiteUsuarios,
+      limiteLeads: ov.limiteLeads,
+      limiteEmpreendimentos: ov.limiteEmpreendimentos,
+    };
+  });
+}
 
 export async function resumoAssinatura(ctx: Contexto) {
   if (ctx.perfil !== "GESTOR") throw new ErroNegocio("Somente o gestor acessa o plano e faturamento.");
 
-  const [empresa, usoUsuarios, usoLeads, usoEmpreendimentos, faturas] = await Promise.all([
+  const [empresa, usoUsuarios, usoLeads, usoEmpreendimentos, faturas, planos] = await Promise.all([
     prisma.empresa.findUniqueOrThrow({ where: { id: ctx.empresaId } }),
     prisma.usuario.count({ where: { empresaId: ctx.empresaId, ativo: true } }),
     prisma.lead.count({ where: { empresaId: ctx.empresaId } }),
@@ -20,6 +39,7 @@ export async function resumoAssinatura(ctx: Contexto) {
       orderBy: { vencimento: "desc" },
       take: 24,
     }),
+    listarPlanosSaasEfetivos(),
   ]);
 
   const inadimplente = deveBloquearPorInadimplencia(faturas);
@@ -32,6 +52,7 @@ export async function resumoAssinatura(ctx: Contexto) {
       empreendimentos: usoEmpreendimentos,
     },
     faturas,
+    planos,
     inadimplente,
   };
 }
@@ -39,7 +60,9 @@ export async function resumoAssinatura(ctx: Contexto) {
 /** Altera o plano da empresa, atualiza limites e emite a fatura do ciclo atual (se pago). */
 export async function alterarPlanoEmpresa(ctx: Contexto, codigoPlano: string) {
   if (ctx.perfil !== "GESTOR") throw new ErroNegocio("Somente o gestor altera o plano.");
-  const plano = obterDefinicaoPlano(codigoPlano);
+  const planos = await listarPlanosSaasEfetivos();
+  const base = obterDefinicaoPlano(codigoPlano);
+  const plano = planos.find((p) => p.codigo === base.codigo) ?? base;
 
   const agora = new Date();
   const competencia = `${String(agora.getMonth() + 1).padStart(2, "0")}/${agora.getFullYear()}`;
@@ -147,4 +170,84 @@ export async function verificarInadimplenciaEmpresa(ctx: Contexto) {
   });
 
   return { vencidas };
+}
+
+/** Atualiza o valor mensal (e nome/descrição opcionais) de um plano SaaS (exclusivo Super-Admin). */
+export async function atualizarValorPlanoSaaS(
+  ctx: Contexto,
+  codigoPlano: string,
+  valorMensal: number,
+) {
+  if (!ctx.superAdmin) {
+    throw new ErroNegocio("Somente o Super-Admin pode editar os valores dos planos.");
+  }
+  if (!Number.isFinite(valorMensal) || valorMensal < 0) {
+    throw new ErroNegocio("Informe um valor mensal válido (>= 0).");
+  }
+
+  const base = obterDefinicaoPlano(codigoPlano);
+  const existente = await prisma.planoSaaSConfig.findUnique({ where: { codigo: base.codigo } });
+  const valorAnterior = existente ? Number(existente.valorMensal) : base.valorMensal;
+
+  await prisma.$transaction(async (tx) => {
+    await tx.planoSaaSConfig.upsert({
+      where: { codigo: base.codigo },
+      create: {
+        codigo: base.codigo,
+        nome: base.nome,
+        descricao: base.descricao,
+        valorMensal,
+        limiteUsuarios: base.limiteUsuarios,
+        limiteLeads: base.limiteLeads,
+        limiteEmpreendimentos: base.limiteEmpreendimentos,
+      },
+      update: {
+        valorMensal,
+      },
+    });
+
+    await tx.empresa.updateMany({
+      where: { plano: base.codigo },
+      data: { valorMensal },
+    });
+
+    await registrarHistorico(
+      tx,
+      ctx,
+      "PlanoSaaSConfig",
+      base.codigo,
+      "valorMensal",
+      String(valorAnterior),
+      String(valorMensal),
+    );
+  });
+}
+
+/** Atualiza o valor de uma fatura SaaS existente (exclusivo Super-Admin). */
+export async function atualizarValorFaturaSaaS(ctx: Contexto, faturaId: string, valor: number) {
+  if (!ctx.superAdmin) {
+    throw new ErroNegocio("Somente o Super-Admin pode editar o valor de faturas.");
+  }
+  if (!Number.isFinite(valor) || valor < 0) {
+    throw new ErroNegocio("Informe um valor válido (>= 0).");
+  }
+
+  const fatura = await prisma.faturaSaaS.findFirst({ where: { id: faturaId, empresaId: ctx.empresaId } });
+  if (!fatura) throw new ErroNegocio("Fatura não encontrada.");
+
+  await prisma.$transaction(async (tx) => {
+    await tx.faturaSaaS.update({
+      where: { id: faturaId },
+      data: { valor },
+    });
+    await registrarHistorico(
+      tx,
+      ctx,
+      "FaturaSaaS",
+      faturaId,
+      "valor",
+      String(Number(fatura.valor)),
+      String(valor),
+    );
+  });
 }
