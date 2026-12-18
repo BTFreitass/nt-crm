@@ -10,6 +10,7 @@ import { BotaoPrivacidade } from "@/components/shared/BotaoPrivacidade";
 import { RastreadorAcesso } from "@/components/shared/UltimosAcessos";
 import { BarraMobile } from "@/components/shared/BarraMobile";
 import { SinoNotificacoes } from "@/components/shared/SinoNotificacoes";
+import { InstaladorPwa } from "@/components/shared/InstaladorPwa";
 import { MenuUsuario } from "@/components/shared/MenuUsuario";
 import { SeletorPainel } from "@/components/shared/SeletorPainel";
 import { PAINEIS, menuDoPainel, perfisAcessiveis } from "@/lib/paineis";
@@ -88,6 +89,7 @@ export async function AppShell({ perfil, children }: { perfil: Perfil; children:
             <div className="hidden md:inline-flex">
               <AjudaContextual />
             </div>
+            <InstaladorPwa />
             <SinoNotificacoes perfil={perfil} naoLidas={naoLidas} />
             <MenuUsuario
               nome={ctx.nome}

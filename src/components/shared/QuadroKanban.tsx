@@ -97,6 +97,17 @@ function formatarCompacto(valor: number): string {
   return formatarMoeda(valor);
 }
 
+function ehColunaFinal(c: ColunaKanban): boolean {
+  return Boolean(c.cancela || /aprovad|reprovad|vendid|conclu|finaliz|cancel|perdid|distrat/i.test(c.nome));
+}
+
+function calcularSlaAlerta(dias: number, final: boolean): "atencao" | "critico" | undefined {
+  if (final) return undefined;
+  if (dias >= 2) return "critico";
+  if (dias === 1) return "atencao";
+  return undefined;
+}
+
 function Cartao({
   card,
   href,
@@ -105,6 +116,7 @@ function Cartao({
   onAbrirChat,
   onExcluirCard,
   arrastando,
+  slaAlerta,
 }: {
   card: CardKanban;
   href: string;
@@ -113,6 +125,7 @@ function Cartao({
   onAbrirChat?: () => void;
   onExcluirCard?: () => void;
   arrastando?: boolean;
+  slaAlerta?: "atencao" | "critico";
 }) {
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({ id: card.id });
   return (
@@ -121,6 +134,8 @@ function Cartao({
       data-kanban-card="true"
       className={cn(
         "w-full min-w-0 overflow-hidden rounded-md border bg-card p-2.5 text-sm shadow-xs transition-shadow hover:border-primary/40",
+        slaAlerta === "critico" && "border-l-4 border-l-red-500 bg-red-500/[0.02]",
+        slaAlerta === "atencao" && "border-l-4 border-l-amber-500 bg-amber-500/[0.02]",
         isDragging && !arrastando && "opacity-35",
         arrastando && "rotate-1 scale-[1.02] border-primary shadow-xl ring-2 ring-primary/30",
       )}
@@ -156,7 +171,23 @@ function Cartao({
           )}
           <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-muted-foreground">
             {card.indicador && <span className="font-semibold">{card.indicador}</span>}
-            <span>{card.dias}d</span>
+            {slaAlerta === "critico" ? (
+              <span
+                className="inline-flex items-center gap-0.5 rounded bg-red-500/15 px-1.5 py-0.5 font-semibold text-red-700 dark:text-red-300"
+                title={`Parado há ${card.dias} dias nesta etapa (>48h)`}
+              >
+                <AlarmClock className="size-3" /> {card.dias}d parado
+              </span>
+            ) : slaAlerta === "atencao" ? (
+              <span
+                className="inline-flex items-center gap-0.5 rounded bg-amber-500/15 px-1.5 py-0.5 font-semibold text-amber-700 dark:text-amber-300"
+                title="Parado há mais de 24h nesta etapa"
+              >
+                <AlarmClock className="size-3" /> {card.dias}d parado
+              </span>
+            ) : (
+              <span>{card.dias}d</span>
+            )}
             {card.responsavel && <span className="truncate">· {card.responsavel.split(" ")[0]}</span>}
             {card.vencido && (
               <span className="flex items-center gap-0.5 text-destructive" title="Prazo vencido">
@@ -588,6 +619,7 @@ export function QuadroKanban({
     }
   }
   const [, startTransition] = useTransition();
+  const [soParados, setSoParados] = useState(false);
   const [aoVivo, setAoVivo] = useState(true);
   const [atualizouAgora, setAtualizouAgora] = useState(false);
   const versaoRef = useRef<string | null>(null);
@@ -759,15 +791,24 @@ export function QuadroKanban({
     let qtd = 0;
     let valor = 0;
     let vencidos = 0;
+    let parados24h = 0;
+    let parados48h = 0;
     for (const c of colunas) {
+      const final = ehColunaFinal(c);
       const lista = mesFiltro === "TODOS" ? c.itens : c.itens.filter((it) => it.mesChave === mesFiltro);
       qtd += mesFiltro === "TODOS" ? c.total : lista.length;
       for (const it of lista) {
         valor += it.valorImovel ?? 0;
         if (it.vencido) vencidos += 1;
+        if (!final && it.dias >= 2) {
+          parados48h += 1;
+          parados24h += 1;
+        } else if (!final && it.dias === 1) {
+          parados24h += 1;
+        }
       }
     }
-    return { qtd, valor, vencidos };
+    return { qtd, valor, vencidos, parados24h, parados48h };
   }, [colunas, mesFiltro]);
 
   return (
@@ -787,6 +828,26 @@ export function QuadroKanban({
             <span className="inline-flex items-center gap-1 font-semibold text-destructive">
               <AlarmClock className="size-3.5" /> {resumoGeral.vencidos} vencido(s)
             </span>
+          )}
+          {resumoGeral.parados24h > 0 && (
+            <button
+              type="button"
+              onClick={() => setSoParados((v) => !v)}
+              title="Clique para filtrar e mostrar apenas os cards parados há mais de 24h"
+              className={cn(
+                "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 font-semibold transition-colors",
+                soParados
+                  ? "border-red-600 bg-red-600 text-white"
+                  : resumoGeral.parados48h > 0
+                    ? "border-red-500/40 bg-red-500/10 text-red-700 hover:bg-red-500/20 dark:text-red-300"
+                    : "border-amber-500/40 bg-amber-500/10 text-amber-700 hover:bg-amber-500/20 dark:text-amber-300",
+              )}
+            >
+              <AlarmClock className="size-3.5" />
+              {soParados
+                ? `Mostrando só parados (${resumoGeral.parados24h}) · Limpar`
+                : `${resumoGeral.parados24h} parado(s) >24h${resumoGeral.parados48h > 0 ? ` (${resumoGeral.parados48h} >48h)` : ""}`}
+            </button>
           )}
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -935,10 +996,16 @@ export function QuadroKanban({
           )}
         >
           {colunas.map((c, idx) => {
-            const itensFiltrados =
+            const final = ehColunaFinal(c);
+            const itensBase =
               mesFiltro === "TODOS" ? c.itens : c.itens.filter((it) => it.mesChave === mesFiltro);
+            const itensFiltrados = soParados
+              ? final
+                ? []
+                : itensBase.filter((it) => it.dias >= 1)
+              : itensBase;
             const somaValor = itensFiltrados.reduce((acc, it) => acc + (it.valorImovel ?? 0), 0);
-            const qtdVisivel = mesFiltro === "TODOS" ? c.total : itensFiltrados.length;
+            const qtdVisivel = mesFiltro === "TODOS" && !soParados ? c.total : itensFiltrados.length;
 
             // Agrupa por mês quando ativado e há metadados de mês nos cards
             const deveAgrupar = agruparPorMes && mesFiltro === "TODOS" && itensFiltrados.some((i) => i.mesChave);
@@ -995,6 +1062,7 @@ export function QuadroKanban({
                             card={card}
                             href={`${base}/${rota}/${card.id}`}
                             colunas={colunas}
+                            slaAlerta={calcularSlaAlerta(card.dias, final)}
                             onMover={(para) => mover(card.id, para)}
                             onAbrirChat={usuarioId && resolverAlvoChat(card) ? () => abrirChatRapido(card) : undefined}
                             onExcluirCard={
@@ -1014,6 +1082,7 @@ export function QuadroKanban({
                       card={card}
                       href={`${base}/${rota}/${card.id}`}
                       colunas={colunas}
+                      slaAlerta={calcularSlaAlerta(card.dias, final)}
                       onMover={(para) => mover(card.id, para)}
                       onAbrirChat={usuarioId && resolverAlvoChat(card) ? () => abrirChatRapido(card) : undefined}
                       onExcluirCard={

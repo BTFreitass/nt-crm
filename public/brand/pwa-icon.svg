@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <rect width="512" height="512" rx="112" fill="#e3261c"/>
+  <rect x="28" y="28" width="456" height="456" rx="92" fill="none" stroke="#ffffff" stroke-opacity="0.22" stroke-width="10"/>
+  <text x="256" y="295" text-anchor="middle" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-weight="800" font-size="210" fill="#ffffff" letter-spacing="-8">NT</text>
+  <text x="256" y="388" text-anchor="middle" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-weight="700" font-size="68" fill="#ffffff" fill-opacity="0.92" letter-spacing="10">CRM</text>
+</svg>

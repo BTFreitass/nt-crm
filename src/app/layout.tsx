@@ -10,6 +10,11 @@ const geistMono = Geist_Mono({ variable: "--font-mono", subsets: ["latin"] });
 export const metadata: Metadata = {
   title: { default: "NT CRM", template: "%s · NT CRM" },
   description: "CRM imobiliário: leads, vendas, crédito e pós-venda em um só lugar.",
+  manifest: "/manifest.webmanifest",
+  icons: {
+    icon: "/brand/pwa-icon.svg",
+    apple: "/brand/pwa-icon.svg",
+  },
   appleWebApp: {
     capable: true,
     title: "NT CRM",

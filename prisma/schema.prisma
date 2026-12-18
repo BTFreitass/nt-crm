@@ -186,8 +186,9 @@ model Empresa {
   usuarios        Usuario[]
   locacoes            ContratoLocacao[]
   consorcios          ConsorcioCota[]
-  simulacoesConsorcio SimulacaoConsorcio[]
-  gruposConsorcio     GrupoConsorcio[]
+  simulacoesConsorcio      SimulacaoConsorcio[]
+  simulacoesFinanciamento  SimulacaoFinanciamento[]
+  gruposConsorcio          GrupoConsorcio[]
   comissoesConsorcio  ComissaoConsorcio[]
   imobiliarias        Imobiliaria[]
   correspondentes Correspondente[]
@@ -269,8 +270,9 @@ model Usuario {
   notificacoes     Notificacao[]
   documentos       Documento[]
   consorcios          ConsorcioCota[]      @relation("ConsorcioCorretor")
-  simulacoesConsorcio SimulacaoConsorcio[] @relation("SimulacaoConsorcioCorretor")
-  comissoesConsorcio  ComissaoConsorcio[]  @relation("ComissaoConsorcioCorretor")
+  simulacoesConsorcio     SimulacaoConsorcio[]     @relation("SimulacaoConsorcioCorretor")
+  simulacoesFinanciamento SimulacaoFinanciamento[] @relation("SimulacaoFinanciamentoCorretor")
+  comissoesConsorcio      ComissaoConsorcio[]      @relation("ComissaoConsorcioCorretor")
   mensagens           Mensagem[]
   tokens           TokenSenha[]
   filasMembro      FilaMembro[]
@@ -1703,6 +1705,40 @@ model ComissaoConsorcio {
 
   @@index([empresaId, status, dataVenda])
   @@index([empresaId, corretorId])
+}
+
+/// Simulação MCMV / Caixa (SAC x PRICE) com link público compartilhável e rastreio de abertura.
+model SimulacaoFinanciamento {
+  id                     String    @id @default(cuid())
+  empresaId              String
+  corretorId             String
+  leadId                 String?
+  preCadastroId          String?
+  tokenPublico           String    @unique
+  clienteNome            String
+  clienteTelefone        String?
+  empreendimentoNome     String?
+  valorImovel            Decimal   @db.Decimal(14, 2)
+  rendaFamiliar          Decimal   @db.Decimal(14, 2)
+  entrada                Decimal   @default(0) @db.Decimal(14, 2)
+  fgts                   Decimal   @default(0) @db.Decimal(14, 2)
+  subsidio               Decimal   @default(0) @db.Decimal(14, 2)
+  valorFinanciado        Decimal   @db.Decimal(14, 2)
+  prazoMeses             Int       @default(420)
+  taxaJurosAa            Decimal   @db.Decimal(6, 3)
+  faixaMcmv              String
+  primeiraParcelaSac     Decimal   @db.Decimal(14, 2)
+  parcelaPrice           Decimal   @db.Decimal(14, 2)
+  visualizacoes          Int       @default(0)
+  ultimaVisualizacaoEm   DateTime?
+  historicoVisualizacoes Json?
+  criadoEm               DateTime  @default(now())
+
+  empresa  Empresa @relation(fields: [empresaId], references: [id])
+  corretor Usuario @relation("SimulacaoFinanciamentoCorretor", fields: [corretorId], references: [id])
+
+  @@index([empresaId, leadId])
+  @@index([empresaId, preCadastroId])
 }
 
 /// Central de Logs & Auditoria (exclusivo Super-Admin): ações, segurança, erros de servidor e erros de tela.

@@ -39,6 +39,7 @@ import {
 } from "lucide-react";
 import { formatarMoeda } from "@/lib/format";
 import { FunilPersonalizadoCard, type DadosFunilPersonalizado } from "@/components/dashboard/FunilPersonalizadoCard";
+import { RelatorioReuniaoCard } from "@/components/dashboard/RelatorioReuniaoCard";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -102,6 +103,7 @@ interface DadosDashboardExecutivo {
 type WidgetId =
   | "kpis"
   | "funil_personalizado"
+  | "relatorio_reuniao"
   | "leads_mes"
   | "vgv_mes"
   | "linhas_comparativo"
@@ -119,6 +121,7 @@ type AbaDashboard = "TODOS" | "CRM" | "GERENCIAL" | "CREDITO";
 const WIDGETS_PADRAO: { id: WidgetId; titulo: string; aba: Exclude<AbaDashboard, "TODOS">; larguraPadrao: 1 | 2 }[] = [
   { id: "kpis", titulo: "Indicadores principais (KPIs)", aba: "GERENCIAL", larguraPadrao: 2 },
   { id: "funil_personalizado", titulo: "Funil Personalizado (Canais → Prospecção → Doc. → Aprov/Cond → Vendas)", aba: "CRM", larguraPadrao: 2 },
+  { id: "relatorio_reuniao", titulo: "Relatório de Reunião Semanal & Fechamento do Mês (PDF / Excel)", aba: "GERENCIAL", larguraPadrao: 2 },
   { id: "funil", titulo: "Funil Comercial (Qtd + Valor R$)", aba: "CRM", larguraPadrao: 2 },
   { id: "qualidade_leads", titulo: "Classificação de Qualidade dos Leads", aba: "CRM", larguraPadrao: 1 },
   { id: "saude_sla", titulo: "Saúde do SLA & NPS", aba: "CRM", larguraPadrao: 1 },
@@ -453,6 +456,9 @@ export function DashboardsExecutivos({
             </Card>
           </div>
         );
+
+      case "relatorio_reuniao":
+        return <RelatorioReuniaoCard funil={dados.funilPersonalizado} />;
 
       case "estoque_donut": {
         const raio = 46;

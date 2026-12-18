@@ -16,6 +16,8 @@ import { mensagensParaChat } from "@/modules/mensagens/mensagens.service";
 import { FormsPreCadastro } from "./FormsPreCadastro";
 import { BotaoLinkDocumentos } from "./BotaoLinkDocumentos";
 import { BotaoCopiarFichaCliente } from "./BotaoCopiarFichaCliente";
+import { BotaoCobrarPendenciasWhatsApp } from "./BotaoCobrarPendenciasWhatsApp";
+import { SimuladorMcmvCard } from "@/components/financiamento/SimuladorMcmvCard";
 import { FormDadosClientePreCadastro } from "./FormDadosClientePreCadastro";
 import { ComprovanteAprovacao } from "./ComprovanteAprovacao";
 import { TIPO_COMPROVANTE_APROVACAO, TIPO_COMPROVANTE_CONDICIONADO, TIPO_COMPROVANTE_RESTRICAO } from "@/modules/documentos/catalogo-pf-pj";
@@ -146,6 +148,18 @@ export async function FichaPreCadastro({ perfil, id }: { perfil: Perfil; id: str
                   }}
                 />
                 {!encerrado && <BotaoLinkDocumentos perfil={perfil} preCadastroId={pc.id} />}
+                {!encerrado && (
+                  <BotaoCobrarPendenciasWhatsApp
+                    perfil={perfil}
+                    preCadastroId={pc.id}
+                    clienteNome={pc.pessoa.nome}
+                    telefone={pc.pessoa.telefone}
+                    faltando={f.checklist.filter((c) => c.status === "FALTA").map((c) => c.tipo)}
+                    recusados={f.documentos
+                      .filter((d) => d.status === "RECUSADO")
+                      .map((d) => ({ tipo: d.tipo, motivo: d.motivoRecusa }))}
+                  />
+                )}
               </div>
             </div>
           </div>
@@ -256,6 +270,7 @@ export async function FichaPreCadastro({ perfil, id }: { perfil: Perfil; id: str
         <TabsList>
           <TabsTrigger value="dados">Dados financeiros</TabsTrigger>
           <TabsTrigger value="documentos">Documentos & Dados do cliente ({f.documentos.length})</TabsTrigger>
+          <TabsTrigger value="simulador">Simulador Caixa</TabsTrigger>
           <TabsTrigger value="mensagens">Mensagens ({mensagens.length})</TabsTrigger>
           <TabsTrigger value="historico">Histórico</TabsTrigger>
         </TabsList>
@@ -281,6 +296,21 @@ export async function FichaPreCadastro({ perfil, id }: { perfil: Perfil; id: str
               taxaJuros: n(pc.taxaJuros),
               parecer: pc.parecer ?? "",
             }}
+          />
+        </TabsContent>
+        <TabsContent value="simulador">
+          <SimuladorMcmvCard
+            perfil={perfil}
+            leadId={pc.leadId}
+            preCadastroId={pc.id}
+            clienteNome={pc.pessoa.nome}
+            clienteTelefone={pc.pessoa.telefone}
+            empreendimentoNome={pc.empreendimento?.nome ?? null}
+            valorImovelInicial={pc.valorAvaliacao ? Number(pc.valorAvaliacao) : null}
+            rendaInicial={pc.rendaComprovada ? Number(pc.rendaComprovada) : pc.pessoa.rendaFamiliar ? Number(pc.pessoa.rendaFamiliar) : null}
+            entradaInicial={pc.entradaDisponivel ? Number(pc.entradaDisponivel) : null}
+            fgtsInicial={pc.fgts ? Number(pc.fgts) : null}
+            cotistaFgtsInicial={pc.pessoa.tem3AnosCarteira === "Sim"}
           />
         </TabsContent>
         <TabsContent value="documentos" className="grid gap-4">

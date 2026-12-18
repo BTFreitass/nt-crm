@@ -18,6 +18,7 @@ import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { FormLead, type ValoresLead } from "./FormLead";
+import { SimuladorMcmvCard } from "@/components/financiamento/SimuladorMcmvCard";
 
 type Tarefa = { id: string; titulo: string; tipo: string; dataHora: string; prioridade: "BAIXA" | "MEDIA" | "ALTA"; concluida: boolean; responsavel: string };
 type Hist = { id: string; campo: string; antes: string | null; depois: string | null; usuario: string; criadoEm: string };
@@ -61,11 +62,15 @@ export function AbasLead(props: {
     });
   }
 
+  const empNome = props.empreendimentos.find((e) => e.id === props.dados.empreendimentoId)?.nome ?? null;
+  const rendaNum = Number(String(props.dados.rendaFamiliar ?? "").replace(/\./g, "").replace(",", ".")) || null;
+
   return (
-    <Tabs defaultValue={["atividades", "dados", "tarefas", "historico"].includes(props.abaInicial ?? "") ? props.abaInicial : "atividades"}>
+    <Tabs defaultValue={["atividades", "dados", "simulador", "tarefas", "historico"].includes(props.abaInicial ?? "") ? props.abaInicial : "atividades"}>
       <TabsList>
         <TabsTrigger value="atividades">Atividades</TabsTrigger>
         <TabsTrigger value="dados">Dados</TabsTrigger>
+        <TabsTrigger value="simulador">Simulador Caixa</TabsTrigger>
         <TabsTrigger value="tarefas">Tarefas{abertas > 0 && ` (${abertas})`}</TabsTrigger>
         <TabsTrigger value="historico">Histórico</TabsTrigger>
       </TabsList>
@@ -119,6 +124,18 @@ export function AbasLead(props: {
             <FormLead perfil={perfil} base={props.base} modo="editar" leadId={leadId} inicial={props.dados} empreendimentos={props.empreendimentos} />
           </CardContent>
         </Card>
+      </TabsContent>
+
+      <TabsContent value="simulador">
+        <SimuladorMcmvCard
+          perfil={perfil}
+          leadId={leadId}
+          clienteNome={props.dados.nome ?? "Cliente"}
+          clienteTelefone={props.dados.telefone}
+          empreendimentoNome={empNome}
+          rendaInicial={rendaNum}
+          cotistaFgtsInicial={props.dados.tem3AnosCarteira === "Sim"}
+        />
       </TabsContent>
 
       <TabsContent value="tarefas">
