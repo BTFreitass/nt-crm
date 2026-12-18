@@ -2,10 +2,10 @@
 
 import { useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { AlertCircle, CheckCircle2, Download, ExternalLink, Eye, FileCheck2, FileUp, Loader2, XCircle } from "lucide-react";
+import { AlertCircle, CheckCircle2, Download, ExternalLink, Eye, FileCheck2, FileUp, Loader2, Trash2, XCircle } from "lucide-react";
 import { toast } from "sonner";
 import type { Perfil } from "@/generated/prisma/enums";
-import { enviarDocumentoAction } from "@/app/actions/documentos";
+import { enviarDocumentoAction, excluirDocumentoAction } from "@/app/actions/documentos";
 import {
   TIPO_COMPROVANTE_APROVACAO,
   TIPO_COMPROVANTE_CONDICIONADO,
@@ -167,8 +167,21 @@ export function ComprovanteAprovacao({
     });
   }
 
+  function excluir(doc: DocComprovante) {
+    if (!window.confirm(`Mover "${doc.nomeArquivo}" para a lixeira?`)) return;
+    startTransition(async () => {
+      const r = await excluirDocumentoAction(perfil, doc.id);
+      if (!r.ok) {
+        toast.error(r.erro);
+        return;
+      }
+      toast.success("Documento movido para a lixeira.");
+      router.refresh();
+    });
+  }
+
   return (
-    <div className={`grid gap-3 rounded-lg border p-3.5 ${cfg.cardCls}`}>
+    <div className={`grid min-w-0 gap-3 rounded-lg border p-3.5 ${cfg.cardCls}`}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           {modo === "restricao" ? (
@@ -186,25 +199,28 @@ export function ComprovanteAprovacao({
       </div>
 
       {comprovantes.length > 0 && (
-        <ul className="grid gap-1.5">
+        <ul className="grid min-w-0 gap-1.5">
           {comprovantes.map((c) => (
-            <li key={c.id} className="flex flex-wrap items-center justify-between gap-2 rounded-md border bg-background/80 px-3 py-2 text-xs">
-              <div className="flex min-w-0 items-center gap-2">
+            <li
+              key={c.id}
+              className="flex min-w-0 flex-wrap items-center justify-between gap-2 rounded-md border bg-background/80 px-3 py-2 text-xs"
+            >
+              <div className="flex min-w-0 flex-1 items-center gap-2">
                 <FileCheck2 className={`size-4 shrink-0 ${cfg.iconCls}`} />
                 <div className="min-w-0">
                   <button
                     type="button"
                     onClick={() => setVisualizando(c)}
-                    className="block truncate text-left font-medium hover:text-primary hover:underline"
+                    className="block max-w-full truncate text-left font-medium hover:text-primary hover:underline"
                   >
                     {c.nomeArquivo}
                   </button>
-                  <span className="text-muted-foreground">
+                  <span className="block truncate text-muted-foreground">
                     Anexado por {c.enviadoPor} · {formatarDataHora(c.criadoEm)}
                   </span>
                 </div>
               </div>
-              <div className="flex items-center gap-1">
+              <div className="flex shrink-0 flex-wrap items-center gap-1">
                 <Button
                   type="button"
                   size="sm"
@@ -219,6 +235,19 @@ export function ComprovanteAprovacao({
                     <Download className="size-3.5" /> Baixar
                   </a>
                 </Button>
+                {podeAnexar && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={pendente}
+                    className="h-7 gap-1 px-2 text-xs text-destructive hover:bg-destructive/10 hover:text-destructive"
+                    title="Excluir documento (move para a lixeira)"
+                    onClick={() => excluir(c)}
+                  >
+                    <Trash2 className="size-3.5" /> Excluir
+                  </Button>
+                )}
               </div>
             </li>
           ))}

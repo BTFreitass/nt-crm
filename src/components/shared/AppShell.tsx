@@ -128,7 +128,7 @@ export async function AppShell({ perfil, children }: { perfil: Perfil; children:
         </div>
       )}
       <RastreadorAcesso perfil={perfil} />
-      <main className="w-full flex-1 px-3 py-4 pb-24 sm:px-5 sm:py-6 md:pb-6">{children}</main>
+      <main className="w-full min-w-0 flex-1 overflow-x-hidden px-3 py-4 pb-24 sm:px-5 sm:py-6 md:pb-6">{children}</main>
       <BarraMobile perfil={perfil} modulosDesativados={modulosDesativados} />
       <ModalPromocaoFogos usuarioId={ctx.usuarioId} alerta={alertaPromocao} />
     </div>

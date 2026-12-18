@@ -93,12 +93,12 @@ export async function FichaPreCadastro({ perfil, id }: { perfil: Perfil; id: str
     }));
 
   return (
-    <div className="grid gap-4">
+    <div className="grid min-w-0 gap-4">
       <Link href={`${base}/pre-cadastros/kanban`} className="w-fit text-sm text-muted-foreground hover:underline">
         ← Voltar para o Kanban
       </Link>
-      <Card>
-        <CardContent className="grid gap-4">
+      <Card className="min-w-0 overflow-hidden">
+        <CardContent className="grid min-w-0 gap-4">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
               <p className="text-sm text-muted-foreground">Pré-cadastro · análise de crédito</p>
@@ -296,8 +296,8 @@ export async function FichaPreCadastro({ perfil, id }: { perfil: Perfil; id: str
         </CardContent>
       </Card>
 
-      <Tabs defaultValue={perfil === "CORRESPONDENTE" ? "documentos" : "dados"}>
-        <TabsList>
+      <Tabs defaultValue={perfil === "CORRESPONDENTE" ? "documentos" : "dados"} className="min-w-0">
+        <TabsList className="h-auto flex-wrap">
           <TabsTrigger value="dados">Dados financeiros</TabsTrigger>
           <TabsTrigger value="documentos">Documentos & Dados do cliente ({f.documentos.length})</TabsTrigger>
           <TabsTrigger value="simulador">Simulador Caixa</TabsTrigger>

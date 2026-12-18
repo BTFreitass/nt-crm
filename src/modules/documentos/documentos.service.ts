@@ -180,11 +180,15 @@ export async function excluirDocumento(ctx: Contexto, id: string) {
   const d = await prisma.documento.findFirst({ where: { id, empresaId: ctx.empresaId, excluidoEm: null } });
   if (!d) throw new ErroNegocio("Documento não encontrado.");
   await exigirAcessoEntidade(ctx, d.entidade as EntidadeDoc, d.entidadeId);
-  if (d.status === "OK" && ctx.perfil !== "GESTOR" && !ctx.superAdmin) {
-    throw new ErroNegocio("Documento já aprovado: só o gestor pode excluir.");
+  const podeGerirDoc =
+    ctx.perfil === "GESTOR" ||
+    Boolean(ctx.superAdmin) ||
+    (ctx.perfil === "CORRESPONDENTE" && (d.entidade === "PreCadastro" || d.entidade === "Repasse"));
+  if (d.status === "OK" && !podeGerirDoc) {
+    throw new ErroNegocio("Documento já aprovado: só o gestor ou correspondente pode excluir.");
   }
-  if (d.enviadoPorId !== ctx.usuarioId && ctx.perfil !== "GESTOR" && !ctx.superAdmin) {
-    throw new ErroNegocio("Só quem enviou (ou o gestor) pode excluir.");
+  if (d.enviadoPorId !== ctx.usuarioId && !podeGerirDoc) {
+    throw new ErroNegocio("Só quem enviou (ou o gestor/correspondente) pode excluir.");
   }
   await prisma.$transaction(async (tx) => {
     const autor = await tx.usuario.findUnique({ where: { id: ctx.usuarioId }, select: { nome: true } });

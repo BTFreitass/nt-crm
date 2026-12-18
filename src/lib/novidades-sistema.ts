@@ -20,6 +20,22 @@ export type AtualizacaoSistema = {
  */
 export const ATUALIZACOES_SISTEMA: AtualizacaoSistema[] = [
   {
+    id: "2026-12-18-comprovantes-excluir-responsivo",
+    data: "18/12/2026",
+    titulo: "Botão Excluir nos Comprovantes & Correção de Visualização para Corretor",
+    resumo: "Corrigido o corte horizontal na ficha de Pré-cadastro em notebooks e liberada a exclusão direta de comprovantes anexados.",
+    itens: [
+      {
+        tipo: "acrescentado",
+        texto: "Botão 'Excluir' (move para a lixeira) diretamente nos comprovantes de Aprovação, Condicionado, Restrição/Reprovação e QV/Etapa para Correspondente, Gestor e Super-Admin.",
+      },
+      {
+        tipo: "corrigido",
+        texto: "Ajuste de largura responsiva na ficha de Pré-cadastro para que os botões 'Visualizar' e 'Baixar' dos comprovantes fiquem sempre visíveis para o Corretor em qualquer tela de notebook.",
+      },
+    ],
+  },
+  {
     id: "2026-12-18-transferir-corretor-precadastro",
     data: "18/12/2026",
     titulo: "Botão Transferir Corretor direto na Pasta de Pré-cadastro",
