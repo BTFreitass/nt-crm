@@ -5,7 +5,15 @@ import type { Perfil } from "@/generated/prisma/enums";
 import { exigirContexto } from "@/lib/auth";
 import { executar, type Resultado } from "@/lib/result";
 import { PAINEIS } from "@/lib/paineis";
-import { atualizarClientePreCadastro, atualizarObservacoesDocumentacao, atualizarPreCadastro, criarPreCadastro, excluirPreCadastro, registrarParecer } from "@/modules/precadastros/precadastros.service";
+import {
+  atualizarClientePreCadastro,
+  atualizarObservacoesDocumentacao,
+  atualizarPreCadastro,
+  criarPreCadastro,
+  excluirPreCadastro,
+  registrarParecer,
+  transferirCorretorPreCadastro,
+} from "@/modules/precadastros/precadastros.service";
 
 async function comPerfil<T>(perfil: Perfil, fn: (ctx: Awaited<ReturnType<typeof exigirContexto>>) => Promise<T>): Promise<Resultado<T>> {
   return executar(async () => {
@@ -29,6 +37,9 @@ export async function atualizarClientePreCadastroAction(perfil: Perfil, id: stri
 }
 export async function atualizarObservacoesDocumentacaoAction(perfil: Perfil, id: string, texto: string) {
   return comPerfil(perfil, (ctx) => atualizarObservacoesDocumentacao(ctx, id, texto));
+}
+export async function transferirCorretorPreCadastroAction(perfil: Perfil, id: string, novoCorretorId: string) {
+  return comPerfil(perfil, (ctx) => transferirCorretorPreCadastro(ctx, id, novoCorretorId));
 }
 export async function excluirPreCadastroAction(perfil: Perfil, id: string) {
   return comPerfil(perfil, (ctx) => excluirPreCadastro(ctx, id));

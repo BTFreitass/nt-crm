@@ -229,14 +229,37 @@ export async function fichaPreCadastro(ctx: Contexto, id: string) {
     },
   });
   if (!pc) return null;
-  const [situacoes, documentos, checklist, historico, correspondentes] = await Promise.all([
+  const podeTransferirCorretor = ctx.perfil === "GESTOR" || ctx.perfil === "COORDENADOR" || Boolean(ctx.superAdmin);
+  const [situacoes, documentos, checklist, historico, correspondentes, corretoresTransferencia] = await Promise.all([
     listarSituacoes(ctx, "PRECADASTRO"),
     listarDocumentos(ctx, "PreCadastro", id),
     checklistDocumentos(ctx, "PreCadastro", id),
     listarHistorico(ctx, "PreCadastro", id),
     opcoesCorrespondentes(ctx, pc.empreendimentoId),
+    podeTransferirCorretor
+      ? prisma.usuario.findMany({
+          where: {
+            empresaId: ctx.empresaId,
+            ativo: true,
+            perfis: { some: { perfil: { in: ["CORRETOR", "GESTOR", "COORDENADOR"] } } },
+          },
+          select: { id: true, nome: true },
+          orderBy: { nome: "asc" },
+        })
+      : Promise.resolve([]),
   ]);
-  return { pc, situacoes, documentos, checklist, historico, correspondentes, podeAvaliar: podeAvaliarDocumentos(ctx, "PreCadastro"), podeParecer: podeDarParecer(ctx) };
+  return {
+    pc,
+    situacoes,
+    documentos,
+    checklist,
+    historico,
+    correspondentes,
+    corretoresTransferencia,
+    podeTransferirCorretor,
+    podeAvaliar: podeAvaliarDocumentos(ctx, "PreCadastro"),
+    podeParecer: podeDarParecer(ctx),
+  };
 }
 
 export async function atualizarClientePreCadastro(ctx: Contexto, id: string, dados: unknown) {
@@ -351,6 +374,78 @@ export async function atualizarObservacoesDocumentacao(ctx: Contexto, id: string
         titulo: `Documentação: ${pc.pessoa.nome} (${pc.situacao.nome})`,
         texto: `Nova observação registrada na documentação: ${limpo.slice(0, 180)}`,
         link: `/corretor/pre-cadastros/${id}`,
+      });
+    }
+  });
+}
+
+/** Transfere o pré-cadastro (e o lead + tarefas vinculadas) para outro corretor (somente Gestor, Coordenador ou Super-Admin). */
+export async function transferirCorretorPreCadastro(ctx: Contexto, id: string, novoCorretorId: string) {
+  if (ctx.perfil !== "GESTOR" && ctx.perfil !== "COORDENADOR" && !ctx.superAdmin) {
+    throw new ErroNegocio("Somente Gestor, Coordenador ou Super-Admin podem transferir o cliente para outro corretor.");
+  }
+  const pc = await prisma.preCadastro.findFirst({
+    where: { AND: [escopoPreCadastro(ctx), { id }] },
+    include: {
+      pessoa: { select: { nome: true } },
+      corretor: { select: { id: true, nome: true } },
+    },
+  });
+  if (!pc) throw new ErroNegocio("Pré-cadastro não encontrado.");
+  if (pc.corretorId === novoCorretorId) {
+    throw new ErroNegocio("Este cliente já está vinculado a este corretor.");
+  }
+
+  const novoCorretor = await prisma.usuario.findFirst({
+    where: { id: novoCorretorId, empresaId: ctx.empresaId, ativo: true },
+    select: { id: true, nome: true },
+  });
+  if (!novoCorretor) throw new ErroNegocio("Corretor de destino inválido ou inativo.");
+
+  await prisma.$transaction(async (tx) => {
+    await tx.preCadastro.update({
+      where: { id },
+      data: { corretorId: novoCorretor.id },
+    });
+    await registrarDiferencas(
+      tx,
+      ctx,
+      "PreCadastro",
+      id,
+      { corretor: pc.corretor.nome },
+      { corretor: novoCorretor.nome },
+    );
+
+    if (pc.leadId) {
+      await tx.lead.updateMany({
+        where: { id: pc.leadId, empresaId: ctx.empresaId },
+        data: { corretorId: novoCorretor.id },
+      });
+      await tx.preCadastro.updateMany({
+        where: { leadId: pc.leadId, empresaId: ctx.empresaId },
+        data: { corretorId: novoCorretor.id },
+      });
+      await tx.tarefa.updateMany({
+        where: { leadId: pc.leadId, empresaId: ctx.empresaId, concluida: false },
+        data: { responsavelId: novoCorretor.id },
+      });
+      await registrarDiferencas(
+        tx,
+        ctx,
+        "Lead",
+        pc.leadId,
+        { corretor: pc.corretor.nome },
+        { corretor: novoCorretor.nome },
+      );
+    }
+
+    if (novoCorretor.id !== ctx.usuarioId) {
+      await notificar(tx, {
+        empresaId: ctx.empresaId,
+        usuarioId: novoCorretor.id,
+        titulo: `Cliente transferido para você: ${pc.pessoa.nome}`,
+        texto: `A pasta de pré-cadastro e o lead de ${pc.pessoa.nome} foram transferidos para você.`,
+        link: `${PAINEIS.CORRETOR.rota}/pre-cadastros/${id}`,
       });
     }
   });

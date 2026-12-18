@@ -17,6 +17,7 @@ import { FormsPreCadastro } from "./FormsPreCadastro";
 import { BotaoLinkDocumentos } from "./BotaoLinkDocumentos";
 import { BotaoCopiarFichaCliente } from "./BotaoCopiarFichaCliente";
 import { BotaoCobrarPendenciasWhatsApp } from "./BotaoCobrarPendenciasWhatsApp";
+import { BotaoTransferirCorretor } from "./BotaoTransferirCorretor";
 import { ObservacoesDocumentacaoCard } from "./ObservacoesDocumentacaoCard";
 import { SimuladorMcmvCard } from "@/components/financiamento/SimuladorMcmvCard";
 import { FormDadosClientePreCadastro } from "./FormDadosClientePreCadastro";
@@ -112,6 +113,16 @@ export async function FichaPreCadastro({ perfil, id }: { perfil: Perfil; id: str
                 <SeletorSituacao perfil={perfil} entidade="PreCadastro" id={pc.id} atual={pc.situacaoId} situacoes={f.situacoes} bloqueado={encerrado} />
               </div>
               <div className="flex flex-wrap justify-end gap-2">
+                {f.podeTransferirCorretor && (
+                  <BotaoTransferirCorretor
+                    perfil={perfil}
+                    preCadastroId={pc.id}
+                    clienteNome={pc.pessoa.nome}
+                    corretorAtualId={pc.corretorId}
+                    corretorAtualNome={pc.corretor.nome}
+                    corretores={f.corretoresTransferencia}
+                  />
+                )}
                 <BotaoCopiarFichaCliente
                   dados={{
                     tipoPessoa: pc.pessoa.tipoPessoa,

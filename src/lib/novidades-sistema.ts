@@ -20,6 +20,18 @@ export type AtualizacaoSistema = {
  */
 export const ATUALIZACOES_SISTEMA: AtualizacaoSistema[] = [
   {
+    id: "2026-12-18-transferir-corretor-precadastro",
+    data: "18/12/2026",
+    titulo: "Botão Transferir Corretor direto na Pasta de Pré-cadastro",
+    resumo: "Gestor, Coordenador e Super-Admin agora podem transferir o cliente (pasta + lead + tarefas) para outro corretor em 1 clique.",
+    itens: [
+      {
+        tipo: "acrescentado",
+        texto: "Botão 'Transferir corretor' no topo da ficha de Pré-cadastro (exclusivo para Gestor, Coordenador e Super-Admin), transferindo automaticamente a pasta, o lead vinculado e as tarefas em aberto com registro no histórico e notificação.",
+      },
+    ],
+  },
+  {
     id: "2026-12-18-carta-cancelamento-correspondente",
     data: "18/12/2026",
     titulo: "Trava na Coluna Carta de Cancelamento (Exclusivo Correspondente)",
