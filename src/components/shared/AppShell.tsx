@@ -11,6 +11,7 @@ import { RastreadorAcesso } from "@/components/shared/UltimosAcessos";
 import { BarraMobile } from "@/components/shared/BarraMobile";
 import { SinoNotificacoes } from "@/components/shared/SinoNotificacoes";
 import { NovidadesSistema } from "@/components/shared/NovidadesSistema";
+import { ChatErrosSistema } from "@/components/shared/ChatErrosSistema";
 import { InstaladorPwa } from "@/components/shared/InstaladorPwa";
 import { ModalPromocaoFogos } from "@/components/shared/ModalPromocaoFogos";
 import { MenuUsuario } from "@/components/shared/MenuUsuario";
@@ -94,6 +95,7 @@ export async function AppShell({ perfil, children }: { perfil: Perfil; children:
               <AjudaContextual />
             </div>
             <InstaladorPwa />
+            <ChatErrosSistema perfil={perfil} empresaId={ctx.empresaId} usuarioId={ctx.usuarioId} />
             <NovidadesSistema />
             <SinoNotificacoes perfil={perfil} naoLidas={naoLidas} />
             <MenuUsuario

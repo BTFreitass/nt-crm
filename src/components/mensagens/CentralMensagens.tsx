@@ -2,11 +2,12 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
-import { ExternalLink, Loader2, MessageSquare, RefreshCw, Search, Send } from "lucide-react";
+import { ExternalLink, Loader2, MessageSquare, RefreshCw, Search } from "lucide-react";
 import { toast } from "sonner";
 import type { Perfil } from "@/generated/prisma/enums";
 import { enviarMensagemAction, listarMensagensAction, type MensagemChat } from "@/app/actions/mensagens";
 import type { ConversaInbox, EntidadeChat } from "@/modules/mensagens/mensagens.service";
+import { Chat } from "@/components/shared/Chat";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -15,12 +16,14 @@ const ROTULO_ENTIDADE: Record<EntidadeChat, string> = {
   PreCadastro: "Pré-cadastro",
   Repasse: "Repasse",
   Reserva: "Reserva",
+  ErroSistema: "Erros do Sistema",
 };
 
 const ROTA_ENTIDADE: Record<EntidadeChat, string> = {
   PreCadastro: "pre-cadastros",
   Repasse: "repasses",
   Reserva: "reservas",
+  ErroSistema: "mensagens",
 };
 
 const RESPOSTAS_RAPIDAS = [
@@ -294,44 +297,8 @@ export function CentralMensagens({
                 </div>
               </header>
 
-              {/* Mensagens */}
-              <div className="flex flex-1 flex-col gap-2.5 overflow-y-auto bg-muted/15 p-4" style={{ maxHeight: "48vh" }}>
-                {carregandoChat && mensagens.length === 0 ? (
-                  <div className="flex flex-1 items-center justify-center gap-2 text-xs text-muted-foreground">
-                    <Loader2 className="size-4 animate-spin" /> Carregando conversa…
-                  </div>
-                ) : mensagens.length === 0 ? (
-                  <p className="my-auto text-center text-xs text-muted-foreground">
-                    Nenhuma mensagem ainda. Use uma resposta rápida abaixo ou escreva para iniciar o atendimento.
-                  </p>
-                ) : (
-                  mensagens.map((m) => {
-                    const minha = m.autorId === usuarioId;
-                    return (
-                      <div key={m.id} className={`flex flex-col ${minha ? "items-end" : "items-start"}`}>
-                        <div
-                          className={`max-w-[82%] rounded-2xl px-3.5 py-2 text-sm shadow-xs ${
-                            minha
-                              ? "rounded-br-sm bg-primary text-primary-foreground"
-                              : "rounded-bl-sm border bg-card text-foreground"
-                          }`}
-                        >
-                          <div className="mb-0.5 flex items-center gap-2 text-[10px] opacity-80">
-                            <span className="font-semibold">{m.autor}</span>
-                            <span>· {m.perfil}</span>
-                          </div>
-                          <p className="whitespace-pre-wrap leading-relaxed">{m.texto}</p>
-                          <p className="mt-1 text-right text-[10px] opacity-70">{formatarHoraCurta(m.criadoEm)}</p>
-                        </div>
-                      </div>
-                    );
-                  })
-                )}
-                <div ref={fimRef} />
-              </div>
-
-              {/* Respostas rápidas + Campo de envio */}
-              <div className="grid gap-2 border-t bg-background p-3">
+              {/* Mensagens (com suporte a áudio e texto) */}
+              <div className="grid gap-3 p-4">
                 <div className="flex gap-1.5 overflow-x-auto pb-1">
                   {RESPOSTAS_RAPIDAS.map((r) => (
                     <button
@@ -345,30 +312,21 @@ export function CentralMensagens({
                     </button>
                   ))}
                 </div>
-                <form
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    enviar();
-                  }}
-                  className="flex items-end gap-2"
-                >
-                  <textarea
-                    rows={2}
-                    value={texto}
-                    onChange={(e) => setTexto(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter" && !e.shiftKey) {
-                        e.preventDefault();
-                        enviar();
-                      }
-                    }}
-                    placeholder="Escreva sua mensagem… (Enter envia, Shift+Enter quebra linha)"
-                    className="flex-1 resize-none rounded-lg border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-primary"
+                {carregandoChat && mensagens.length === 0 ? (
+                  <div className="flex items-center justify-center gap-2 py-12 text-xs text-muted-foreground">
+                    <Loader2 className="size-4 animate-spin" /> Carregando conversa…
+                  </div>
+                ) : (
+                  <Chat
+                    key={selecionada.chave}
+                    perfil={perfil}
+                    entidade={selecionada.entidade}
+                    id={selecionada.entidadeId}
+                    usuarioId={usuarioId}
+                    iniciais={mensagens}
+                    permitirImagem
                   />
-                  <Button type="submit" disabled={enviando || !texto.trim()} className="h-10 gap-1.5 px-4">
-                    <Send className="size-4" /> Enviar
-                  </Button>
-                </form>
+                )}
               </div>
             </>
           )}

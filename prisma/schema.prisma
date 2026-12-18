@@ -680,6 +680,9 @@ model Mensagem {
   entidadeId String
   autorId    String
   texto      String
+  anexoUrl   String?
+  anexoNome  String?
+  anexoTipo  String?
   criadoEm   DateTime @default(now())
 
   autor Usuario @relation(fields: [autorId], references: [id])

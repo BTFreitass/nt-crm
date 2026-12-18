@@ -1,20 +1,61 @@
 import "server-only";
+import { randomBytes } from "node:crypto";
 import { prisma } from "@/lib/prisma";
 import { ErroNegocio } from "@/lib/result";
 import { escopoPreCadastro, escopoRepasse, escopoReserva, type Contexto } from "@/lib/scope";
 import { PAINEIS } from "@/lib/paineis";
+import { salvarArquivo, TAMANHO_MAXIMO } from "@/lib/storage";
 import { notificar } from "@/modules/notificacoes/notificacoes.service";
 import { exigirAcessoEntidade } from "@/modules/documentos/documentos.service";
 
-export type EntidadeChat = "PreCadastro" | "Reserva" | "Repasse";
-const ROTA = { PreCadastro: "pre-cadastros", Reserva: "reservas", Repasse: "repasses" } as const;
-const NOME = { PreCadastro: "pré-cadastro", Reserva: "reserva", Repasse: "repasse" } as const;
+export type EntidadeChat = "PreCadastro" | "Reserva" | "Repasse" | "ErroSistema";
+const ROTA = { PreCadastro: "pre-cadastros", Reserva: "reservas", Repasse: "repasses", ErroSistema: "mensagens" } as const;
+const NOME = { PreCadastro: "pré-cadastro", Reserva: "reserva", Repasse: "repasse", ErroSistema: "chat de erros do sistema" } as const;
+
+const TIPOS_ANEXO_CHAT = new Set([
+  "audio/webm",
+  "audio/ogg",
+  "audio/mp4",
+  "audio/mpeg",
+  "audio/mp3",
+  "audio/wav",
+  "audio/aac",
+  "audio/x-m4a",
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+  "image/gif",
+]);
+
+function normalizarMimeChat(mime: string, nome: string): string {
+  const base = mime.split(";")[0]?.trim().toLowerCase() ?? "";
+  if (TIPOS_ANEXO_CHAT.has(base)) return base;
+  const ext = nome.toLowerCase();
+  if (ext.endsWith(".webm")) return "audio/webm";
+  if (ext.endsWith(".ogg")) return "audio/ogg";
+  if (ext.endsWith(".m4a") || ext.endsWith(".mp4")) return "audio/mp4";
+  if (ext.endsWith(".mp3")) return "audio/mpeg";
+  if (ext.endsWith(".wav")) return "audio/wav";
+  if (ext.endsWith(".png")) return "image/png";
+  if (ext.endsWith(".jpg") || ext.endsWith(".jpeg")) return "image/jpeg";
+  if (ext.endsWith(".webp")) return "image/webp";
+  return base;
+}
 
 export async function listarMensagens(ctx: Contexto, entidade: EntidadeChat, entidadeId: string) {
+  if (entidade === "ErroSistema") {
+    const alvoEmpresaId = ctx.superAdmin && entidadeId ? entidadeId : ctx.empresaId;
+    return prisma.mensagem.findMany({
+      where: { empresaId: alvoEmpresaId, entidade: "ErroSistema", entidadeId: alvoEmpresaId },
+      include: { autor: { select: { id: true, nome: true, superAdmin: true, perfis: { select: { perfil: true } } } } },
+      orderBy: { criadoEm: "asc" },
+      take: 300,
+    });
+  }
   await exigirAcessoEntidade(ctx, entidade, entidadeId);
   return prisma.mensagem.findMany({
     where: { empresaId: ctx.empresaId, entidade, entidadeId },
-    include: { autor: { select: { id: true, nome: true, perfis: { select: { perfil: true } } } } },
+    include: { autor: { select: { id: true, nome: true, superAdmin: true, perfis: { select: { perfil: true } } } } },
     orderBy: { criadoEm: "asc" },
     take: 500,
   });
@@ -56,14 +97,107 @@ async function participantes(ctx: Contexto, entidade: EntidadeChat, id: string) 
   return { usuarios, corretorId, correspondenteId, titulo };
 }
 
-export async function enviarMensagem(ctx: Contexto, entidade: EntidadeChat, entidadeId: string, texto: string) {
+export async function enviarMensagem(
+  ctx: Contexto,
+  entidade: EntidadeChat,
+  entidadeId: string,
+  texto: string,
+  arquivo?: File | null,
+) {
   const t = texto.trim();
-  if (!t) throw new ErroNegocio("Escreva a mensagem.");
+  const temArquivo = Boolean(arquivo && arquivo.size > 0);
+  if (!t && !temArquivo) throw new ErroNegocio("Escreva uma mensagem, grave um áudio ou anexe um print.");
   if (t.length > 4000) throw new ErroNegocio("Mensagem muito longa.");
-  await exigirAcessoEntidade(ctx, entidade, entidadeId);
+
+  let anexoUrl: string | null = null;
+  let anexoNome: string | null = null;
+  let anexoTipo: string | null = null;
+
+  const alvoEmpresaId = entidade === "ErroSistema" && ctx.superAdmin && entidadeId ? entidadeId : ctx.empresaId;
+  const alvoEntidadeId = entidade === "ErroSistema" ? alvoEmpresaId : entidadeId;
+
+  if (entidade !== "ErroSistema") {
+    await exigirAcessoEntidade(ctx, entidade, entidadeId);
+  }
+
+  if (temArquivo && arquivo) {
+    if (arquivo.size > TAMANHO_MAXIMO) {
+      throw new ErroNegocio("O arquivo excede o limite de 3,5 MB.");
+    }
+    const mime = normalizarMimeChat(arquivo.type, arquivo.name);
+    if (!TIPOS_ANEXO_CHAT.has(mime)) {
+      throw new ErroNegocio("Formato não suportado. Envie áudio (WEBM/OGG/MP4/MP3/WAV) ou print (PNG/JPG/WEBP).");
+    }
+    const nomeSeguro = (arquivo.name || (mime.startsWith("audio/") ? "audio.webm" : "print.png"))
+      .replace(/[^a-zA-Z0-9._-]/g, "_")
+      .slice(0, 80);
+    const chave = `mensagens/${alvoEmpresaId}/${entidade}/${alvoEntidadeId}/${Date.now()}-${randomBytes(4).toString("hex")}-${nomeSeguro}`;
+    anexoUrl = await salvarArquivo(chave, await arquivo.arrayBuffer(), mime);
+    anexoNome = arquivo.name || nomeSeguro;
+    anexoTipo = mime;
+  }
+
+  const resumoNotif = t
+    ? t.length > 120
+      ? `${t.slice(0, 117)}…`
+      : t
+    : anexoTipo?.startsWith("audio/")
+      ? "🎤 Enviou uma mensagem de áudio"
+      : "🖼️ Enviou um print / imagem";
+
+  if (entidade === "ErroSistema") {
+    const destinatarios = await prisma.usuario.findMany({
+      where: {
+        ativo: true,
+        OR: [
+          { superAdmin: true },
+          { empresaId: alvoEmpresaId, perfis: { some: { perfil: "GESTOR" } } },
+        ],
+      },
+      select: { id: true, empresaId: true, superAdmin: true },
+    });
+
+    return prisma.$transaction(async (tx) => {
+      const m = await tx.mensagem.create({
+        data: {
+          empresaId: alvoEmpresaId,
+          entidade: "ErroSistema",
+          entidadeId: alvoEntidadeId,
+          autorId: ctx.usuarioId,
+          texto: t,
+          anexoUrl,
+          anexoNome,
+          anexoTipo,
+        },
+      });
+      for (const u of destinatarios) {
+        if (u.id === ctx.usuarioId) continue;
+        await notificar(tx, {
+          empresaId: u.empresaId,
+          usuarioId: u.id,
+          titulo: "🐛 Novo relato no Chat de Erros do Sistema",
+          texto: resumoNotif,
+          link: u.superAdmin ? "/super-admin/logs" : "/gestor",
+        });
+      }
+      return m;
+    });
+  }
+
   const { usuarios, corretorId, correspondenteId, titulo } = await participantes(ctx, entidade, entidadeId);
   return prisma.$transaction(async (tx) => {
-    const m = await tx.mensagem.create({ data: { empresaId: ctx.empresaId, entidade, entidadeId, autorId: ctx.usuarioId, texto: t } });
+    const m = await tx.mensagem.create({
+      data: {
+        empresaId: ctx.empresaId,
+        entidade,
+        entidadeId,
+        autorId: ctx.usuarioId,
+        texto: t,
+        anexoUrl,
+        anexoNome,
+        anexoTipo,
+      },
+    });
     for (const u of usuarios) {
       if (u.id === ctx.usuarioId) continue;
       // Rota do painel em que o destinatário enxerga o registro
@@ -79,7 +213,7 @@ export async function enviarMensagem(ctx: Contexto, entidade: EntidadeChat, enti
         empresaId: ctx.empresaId,
         usuarioId: u.id,
         titulo: `Mensagem no ${NOME[entidade]} de ${titulo}`,
-        texto: t.length > 120 ? `${t.slice(0, 117)}…` : t,
+        texto: resumoNotif,
         link: `${PAINEIS[perfil].rota}/${ROTA[entidade]}/${entidadeId}`,
       });
     }
@@ -92,15 +226,22 @@ export async function mensagensParaChat(ctx: Contexto, entidade: EntidadeChat, e
   return (await listarMensagens(ctx, entidade, entidadeId)).map((m) => ({
     id: m.id,
     texto: m.texto,
+    anexoUrl: m.anexoUrl ? `/api/mensagens/anexo/${m.id}` : null,
+    anexoNome: m.anexoNome,
+    anexoTipo: m.anexoTipo,
     autor: m.autor.nome,
     autorId: m.autor.id,
-    perfil: m.autor.perfis.some((p) => p.perfil === "CORRESPONDENTE")
-      ? "Correspondente"
-      : m.autor.perfis.some((p) => p.perfil === "GESTOR")
-        ? "Gestor"
-        : m.autor.perfis.some((p) => p.perfil === "COORDENADOR")
-          ? "Coordenador"
-          : "Corretor",
+    perfil: m.autor.superAdmin
+      ? "Super-Admin"
+      : m.autor.perfis.some((p) => p.perfil === "CORRESPONDENTE")
+        ? "Correspondente"
+        : m.autor.perfis.some((p) => p.perfil === "GESTOR")
+          ? "Gestor"
+          : m.autor.perfis.some((p) => p.perfil === "COORDENADOR")
+            ? "Coordenador"
+            : m.autor.perfis.some((p) => p.perfil === "CONSORCIO")
+              ? "Consórcio"
+              : "Corretor",
     criadoEm: m.criadoEm.toISOString(),
   }));
 }

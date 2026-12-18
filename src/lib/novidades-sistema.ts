@@ -20,6 +20,22 @@ export type AtualizacaoSistema = {
  */
 export const ATUALIZACOES_SISTEMA: AtualizacaoSistema[] = [
   {
+    id: "2026-12-18-audio-chat-erros-prints",
+    data: "18/12/2026",
+    titulo: "Mensagens de Áudio & Chat Exclusivo de Erros do Sistema",
+    resumo: "Agora todos os chats do CRM aceitam gravação de áudio e há um canal exclusivo no topo para reportar erros com prints.",
+    itens: [
+      {
+        tipo: "acrescentado",
+        texto: "Botão de microfone (🎤) em todos os chats do sistema (Pré-cadastros, Reservas, Repasses, Kanban e Central de Mensagens) para gravar e ouvir mensagens de áudio direto na tela.",
+      },
+      {
+        tipo: "acrescentado",
+        texto: "Chat exclusivo de Erros do Sistema (ícone 🐛 na barra superior) com envio de texto, áudio e anexagem/colagem direta de prints da tela (Ctrl+V), notificando automaticamente Gestor e Super-Admin.",
+      },
+    ],
+  },
+  {
     id: "2026-12-18-trava-corretor-aprov-cond-reprov",
     data: "18/12/2026",
     titulo: "Trava de Segurança para Corretores em Aprovados, Condicionados e Reprovados",
