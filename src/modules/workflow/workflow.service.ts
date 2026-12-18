@@ -293,6 +293,10 @@ export async function moverNaTransacao(tx: Tx, ctx: Contexto, entidade: Entidade
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase();
+  const destinoNormBase = destino.nome
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase();
   if (
     entidade === "PreCadastro" &&
     /\bqv\b/.test(atualNorm) &&
@@ -301,6 +305,23 @@ export async function moverNaTransacao(tx: Tx, ctx: Contexto, entidade: Entidade
     !ctx.superAdmin
   ) {
     throw new ErroNegocio(`Somente o Correspondente, Gestor ou Super-Admin pode mover um pré-cadastro que está em "${atual.situacao.nome}".`);
+  }
+
+  // Corretores não podem movimentar clientes que estejam em Aprovado, Condicionado ou Reprovado (nem mover para essas etapas)
+  if (entidade === "PreCadastro" && ctx.perfil === "CORRETOR" && !ctx.superAdmin) {
+    const ehBloqueada = (sit: { finaliza: boolean; cancela: boolean }, norm: string) =>
+      sit.finaliza || sit.cancela || /aprovad|condicionad|reprovad/.test(norm);
+
+    if (ehBloqueada(atual.situacao, atualNorm)) {
+      throw new ErroNegocio(
+        `Corretores não podem mexer em clientes na etapa "${atual.situacao.nome}". Somente Correspondente, Gestor ou Super-Admin.`,
+      );
+    }
+    if (ehBloqueada(destino, destinoNormBase)) {
+      throw new ErroNegocio(
+        `Corretores não podem mover clientes para "${destino.nome}". Somente Correspondente, Gestor ou Super-Admin.`,
+      );
+    }
   }
 
   // Se for Pré-cadastro indo para "Aguardando correspondente" sem correspondente vinculado,

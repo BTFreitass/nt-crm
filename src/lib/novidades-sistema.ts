@@ -20,6 +20,18 @@ export type AtualizacaoSistema = {
  */
 export const ATUALIZACOES_SISTEMA: AtualizacaoSistema[] = [
   {
+    id: "2026-12-18-trava-corretor-aprov-cond-reprov",
+    data: "18/12/2026",
+    titulo: "Trava de Segurança para Corretores em Aprovados, Condicionados e Reprovados",
+    resumo: "Corretores não podem mais movimentar ou alterar pastas de clientes nas etapas Aprovado, Condicionado ou Reprovado.",
+    itens: [
+      {
+        tipo: "modificado",
+        texto: "Bloqueio no Kanban e na ficha de Pré-cadastro impedindo corretores de mover ou editar clientes em Aprovado, Condicionado e Reprovado (liberado apenas para Correspondente, Gestor e Super-Admin).",
+      },
+    ],
+  },
+  {
     id: "2026-12-18-multi-upload-docs",
     data: "18/12/2026",
     titulo: "Envio de Múltiplos Arquivos por Vez",

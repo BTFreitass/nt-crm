@@ -34,12 +34,16 @@ export async function FichaPreCadastro({ perfil, id }: { perfil: Perfil; id: str
   const { pc } = f;
   const mensagens = await mensagensParaChat(ctx, "PreCadastro", pc.id);
   const base = PAINEIS[perfil].rota;
-  const encerrado = (pc.situacao.finaliza || pc.situacao.cancela) && perfil !== "CORRESPONDENTE";
-  const ehCondicionado = pc.situacao.nome.toLowerCase().includes("condicion");
   const nomeSitNorm = pc.situacao.nome
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase();
+  const bloqueadoCorretor =
+    perfil === "CORRETOR" &&
+    !ctx.superAdmin &&
+    (pc.situacao.finaliza || pc.situacao.cancela || /aprovad|condicionad|reprovad/.test(nomeSitNorm));
+  const encerrado = ((pc.situacao.finaliza || pc.situacao.cancela) && perfil !== "CORRESPONDENTE") || bloqueadoCorretor;
+  const ehCondicionado = pc.situacao.nome.toLowerCase().includes("condicion");
   const ehRestricao = pc.situacao.cancela || nomeSitNorm.includes("restri") || nomeSitNorm.includes("reprov");
   const permiteAnexoNestaEtapa = Boolean(pc.situacao.permiteAnexoEtapa) || /\bqv\b/.test(nomeSitNorm);
   const comprovantesEtapa = f.documentos
@@ -216,6 +220,11 @@ export async function FichaPreCadastro({ perfil, id }: { perfil: Perfil; id: str
                 <span className="block text-xs text-muted-foreground">Parecer</span>
                 {pc.parecer ?? "—"}
               </p>
+            </div>
+          )}
+          {bloqueadoCorretor && (
+            <div className="rounded-md border border-muted-foreground/30 bg-muted/50 px-3 py-2 text-xs text-muted-foreground">
+              Pasta em <strong className="text-foreground">{pc.situacao.nome}</strong> — bloqueada para alterações pelo Corretor. Somente Correspondente, Gestor ou Super-Admin podem movimentar ou editar esta pasta.
             </div>
           )}
           {pc.observacoesDocumentacao && (

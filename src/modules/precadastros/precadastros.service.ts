@@ -164,8 +164,27 @@ export async function criarPreCadastro(ctx: Contexto, dados: unknown) {
   });
 }
 
+function exigirNaoBloqueadoParaCorretor(
+  ctx: Contexto,
+  situacao: { nome: string; finaliza: boolean; cancela: boolean },
+) {
+  if (ctx.perfil !== "CORRETOR" || ctx.superAdmin) return;
+  const norm = situacao.nome
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase();
+  if (situacao.finaliza || situacao.cancela || /aprovad|condicionad|reprovad/.test(norm)) {
+    throw new ErroNegocio(
+      `Corretores não podem alterar clientes na etapa "${situacao.nome}". Somente Correspondente, Gestor ou Super-Admin.`,
+    );
+  }
+}
+
 async function preNoEscopo(ctx: Contexto, id: string) {
-  const pc = await prisma.preCadastro.findFirst({ where: { AND: [escopoPreCadastro(ctx), { id }] } });
+  const pc = await prisma.preCadastro.findFirst({
+    where: { AND: [escopoPreCadastro(ctx), { id }] },
+    include: { situacao: { select: { nome: true, finaliza: true, cancela: true } } },
+  });
   if (!pc) throw new ErroNegocio("Pré-cadastro não encontrado ou sem permissão.");
   return pc;
 }
@@ -173,6 +192,7 @@ async function preNoEscopo(ctx: Contexto, id: string) {
 export async function atualizarPreCadastro(ctx: Contexto, id: string, dados: unknown) {
   const d = dadosPreCadastroSchema.parse(dados);
   const atual = await preNoEscopo(ctx, id);
+  exigirNaoBloqueadoParaCorretor(ctx, atual.situacao);
   if (d.correspondenteId && !(await opcoesCorrespondentes(ctx, atual.empreendimentoId)).some((c) => c.id === d.correspondenteId)) throw new ErroNegocio("Correspondente inválido.");
   const novo = { ...d, correspondenteId: d.correspondenteId ?? null, banco: d.banco ?? null, observacoes: d.observacoes ?? null };
   await prisma.$transaction(async (tx) => {
@@ -223,9 +243,13 @@ export async function atualizarClientePreCadastro(ctx: Contexto, id: string, dad
   const d = dadosPessoaSchema.parse(dados);
   const pc = await prisma.preCadastro.findFirst({
     where: { AND: [escopoPreCadastro(ctx), { id }] },
-    include: { pessoa: true },
+    include: {
+      pessoa: true,
+      situacao: { select: { nome: true, finaliza: true, cancela: true } },
+    },
   });
   if (!pc) throw new ErroNegocio("Pré-cadastro não encontrado ou sem permissão.");
+  exigirNaoBloqueadoParaCorretor(ctx, pc.situacao);
 
   const novaPessoa = {
     tipoPessoa: d.tipoPessoa ?? "PF",
@@ -295,10 +319,11 @@ export async function atualizarObservacoesDocumentacao(ctx: Contexto, id: string
     where: { AND: [escopoPreCadastro(ctx), { id }] },
     include: {
       pessoa: { select: { nome: true } },
-      situacao: { select: { nome: true } },
+      situacao: { select: { nome: true, finaliza: true, cancela: true } },
     },
   });
   if (!pc) throw new ErroNegocio("Pré-cadastro não encontrado.");
+  exigirNaoBloqueadoParaCorretor(ctx, pc.situacao);
 
   const limpo = texto.trim() || null;
   if (limpo && limpo.length > 4000) {
