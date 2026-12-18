@@ -757,9 +757,10 @@ model PreCadastro {
   subsidio           Decimal? @db.Decimal(14, 2)
   prazoMeses         Int?
   taxaJuros          Decimal? @db.Decimal(6, 3)
-  parecer            String?
-  observacoes        String?
-  criadoEm           DateTime @default(now())
+  parecer                 String?
+  observacoes             String?
+  observacoesDocumentacao String?
+  criadoEm                DateTime @default(now())
   atualizadoEm       DateTime @updatedAt
 
   empresa        Empresa          @relation(fields: [empresaId], references: [id])

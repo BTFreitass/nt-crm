@@ -15,6 +15,7 @@ export function BotaoCobrarPendenciasWhatsApp({
   telefone,
   faltando,
   recusados,
+  observacoesDocumentacao,
 }: {
   perfil: Perfil;
   preCadastroId: string;
@@ -22,6 +23,7 @@ export function BotaoCobrarPendenciasWhatsApp({
   telefone: string | null;
   faltando: string[];
   recusados: Array<{ tipo: string; motivo: string | null }>;
+  observacoesDocumentacao?: string | null;
 }) {
   const [pendente, startTransition] = useTransition();
 
@@ -48,7 +50,9 @@ export function BotaoCobrarPendenciasWhatsApp({
         linhas.push(`• ${r.tipo} (reenviar${r.motivo ? ` — motivo: ${r.motivo}` : ""})`);
       }
 
-      if (faltando.length === 0 && recusados.length === 0) {
+      if (observacoesDocumentacao?.trim()) {
+        linhas.push("", "Observações da análise:", observacoesDocumentacao.trim());
+      } else if (faltando.length === 0 && recusados.length === 0) {
         linhas.push("• Documentos pessoais / comprovantes pendentes para atualização da pasta.");
       }
 

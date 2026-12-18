@@ -1,0 +1,330 @@
+export type TipoMudanca = "acrescentado" | "modificado" | "corrigido";
+
+export type ItemNovidade = {
+  tipo: TipoMudanca;
+  texto: string;
+};
+
+export type AtualizacaoSistema = {
+  id: string;
+  data: string;
+  titulo: string;
+  resumo: string;
+  itens: ItemNovidade[];
+};
+
+/**
+ * Histórico completo de atualizações do NT CRM exibido no botão de novidades da barra superior.
+ * Sempre que uma nova entrega subir para produção, adicione um novo item no TOPO desta lista
+ * (com um `id` único) para acender automaticamente o aviso de novidade para todos os usuários.
+ */
+export const ATUALIZACOES_SISTEMA: AtualizacaoSistema[] = [
+  {
+    id: "2026-12-18-doc-obs-changelog",
+    data: "18/12/2026",
+    titulo: "Observações na Documentação & Sino de Atualizações",
+    resumo: "Novo campo de pendências na aba de documentos e histórico completo de novidades direto na barra superior.",
+    itens: [
+      {
+        tipo: "acrescentado",
+        texto: "Campo de Observações / Pendências na aba de Documentos do Pré-cadastro, com destaque automático quando a pasta estiver em 'Faltando documentação', atalhos rápidos e notificação ao corretor.",
+      },
+      {
+        tipo: "acrescentado",
+        texto: "Botão de Atualizações do Sistema na barra superior listando todas as entregas (inclusive retroativas) com data e categoria (Acrescentado, Modificado e Corrigido).",
+      },
+      {
+        tipo: "modificado",
+        texto: "O botão 'Pedir pendências no WhatsApp' agora inclui automaticamente as observações registradas na documentação.",
+      },
+    ],
+  },
+  {
+    id: "2026-12-18-produtividade-5x",
+    data: "18/12/2026",
+    titulo: "Simulador MCMV/Caixa, SLA no Kanban, Relatório Semanal e App PWA",
+    resumo: "Pacote com 5 ferramentas de produtividade e conversão para corretores, correspondentes e gestores.",
+    itens: [
+      {
+        tipo: "acrescentado",
+        texto: "Simulador MCMV / Caixa (SAC × PRICE, faixas 1 a 4 + SBPE, subsídio estimado) dentro da ficha de Leads e Pré-cadastros, com link público rastreado e aviso no sino quando o cliente abre.",
+      },
+      {
+        tipo: "acrescentado",
+        texto: "Botão de cobrança inteligente de documentos no WhatsApp (1 clique) listando documentos faltantes e recusados já com link seguro.",
+      },
+      {
+        tipo: "acrescentado",
+        texto: "Alertas visuais de SLA no Kanban (borda amarela >24h, vermelha >48h) e filtro rápido no topo para exibir apenas pastas paradas.",
+      },
+      {
+        tipo: "acrescentado",
+        texto: "Relatório de Reunião Semanal & Fechamento do Mês nos Dashboards com exportação em 1 clique para PDF e Excel (CSV).",
+      },
+      {
+        tipo: "acrescentado",
+        texto: "Suporte a PWA instalável no celular (Android e iPhone) com botão 'Instalar App' na barra superior.",
+      },
+    ],
+  },
+  {
+    id: "2026-12-17-kanban-tempo-real",
+    data: "17/12/2026",
+    titulo: "Kanban em Tempo Real, Anexos no QV e Alerta de Pasta Duplicada",
+    resumo: "Sincronização automática dos quadros e melhorias no fluxo de crédito.",
+    itens: [
+      {
+        tipo: "acrescentado",
+        texto: "Quadros Kanban em tempo real (● Ao vivo): atualiza automaticamente a cada 6 segundos sem precisar apertar F5.",
+      },
+      {
+        tipo: "acrescentado",
+        texto: "Área de anexar documentos na coluna QV, com opção para habilitar individualmente em qualquer coluna em 'Personalizar Kanban'.",
+      },
+      {
+        tipo: "modificado",
+        texto: "Modal de alerta destacado quando alguém tenta subir uma pasta de pré-cadastro que já existe no sistema.",
+      },
+      {
+        tipo: "corrigido",
+        texto: "Compressão automática de fotos enviadas pelo celular para evitar erro de limite de tamanho no envio de documentos.",
+      },
+    ],
+  },
+  {
+    id: "2026-12-17-consorcio-pro",
+    data: "17/12/2026",
+    titulo: "Painel Consórcio Pro Completo",
+    resumo: "Novo módulo de consórcios com simulador avançado, link público rastreado e gestão de comissões.",
+    itens: [
+      {
+        tipo: "acrescentado",
+        texto: "Simulador Pro 3 modos com atalhos Embracon (Imóveis) e Consórcio Nacional Volkswagen (Veículos), 4 comparativos, tabela mês a mês + gráfico e Oferta Tripla.",
+      },
+      {
+        tipo: "acrescentado",
+        texto: "Link público de simulação (/simulacao/[token]) com rastreio de visualizações e notificação em tempo real ao corretor.",
+      },
+      {
+        tipo: "acrescentado",
+        texto: "Gestão de Administradoras/Grupos e Comissões/Estornos de Consórcio com exportação CSV.",
+      },
+    ],
+  },
+  {
+    id: "2026-12-16-funil-modulos-lixeira",
+    data: "16/12/2026",
+    titulo: "Funil Personalizado, Controle de Módulos e Lixeira de Documentos",
+    resumo: "Mais controle para o gestor personalizar o CRM e recuperar arquivos excluídos.",
+    itens: [
+      {
+        tipo: "acrescentado",
+        texto: "Funil Personalizado nos Dashboards (Canais → Prospecção → Documentação → Aprov/Cond → Vendas) com filtros de período e corretor.",
+      },
+      {
+        tipo: "acrescentado",
+        texto: "Configuração para Gestor/Super-Admin habilitar ou desabilitar módulos da barra superior globalmente ou por perfil (incluindo preset Modo Enxuto).",
+      },
+      {
+        tipo: "acrescentado",
+        texto: "Lixeira de documentos com restauração em 1 clique e botão 'Copiar ficha do cliente' na pasta de Pré-cadastro.",
+      },
+      {
+        tipo: "corrigido",
+        texto: "Bloqueio definitivo de pré-cadastro duplicado por Lead, CPF ou CNPJ mesmo após aprovação e proteção contra exclusão de Leads com pasta aprovada.",
+      },
+    ],
+  },
+  {
+    id: "2026-12-15-visualizador-qv-documentos",
+    data: "15/12/2026",
+    titulo: "Visualizador Avançado de Documentos, Trava QV e Renomear Arquivos",
+    resumo: "Agilidade na conferência de documentos pelo correspondente e mais segurança no fluxo de QV.",
+    itens: [
+      {
+        tipo: "acrescentado",
+        texto: "Visualizador avançado com zoom 50%–400% com arrastar livre (pan), navegação rápida (Anterior/Próximo, setas e Aprovar e próximo) e modo 'Comparar 2 docs' lado a lado.",
+      },
+      {
+        tipo: "acrescentado",
+        texto: "Botão para editar/renomear categoria e tipo de documentos já anexados + novo tipo 'Declaração de Cancelamento CCA'.",
+      },
+      {
+        tipo: "modificado",
+        texto: "Trava de saída da coluna QV: apenas Correspondente, Gestor ou Super-Admin podem retirar uma pasta de QV.",
+      },
+    ],
+  },
+  {
+    id: "2026-12-14-dependentes-regime-transferencia",
+    data: "14/12/2026",
+    titulo: "Regime de Bens, Dependentes, Trava de Campos e Transferência de Leads",
+    resumo: "Cadastro de clientes ainda mais completo e garantia de pastas completas antes de irem para análise.",
+    itens: [
+      {
+        tipo: "acrescentado",
+        texto: "Campo obrigatório 'Regime de bens do casamento' ao selecionar Estado civil = Casado(a) e blocos dinâmicos para adicionar dependentes.",
+      },
+      {
+        tipo: "acrescentado",
+        texto: "Trava de campos obrigatórios ao mover pasta para 'Aguardando correspondente', listando exatamente o que falta preencher.",
+      },
+      {
+        tipo: "modificado",
+        texto: "Transferência de Lead entre corretores agora transfere automaticamente todos os pré-cadastros (pastas) e tarefas vinculadas.",
+      },
+      {
+        tipo: "modificado",
+        texto: "Layout do Kanban expandido em tela cheia (sem limite de largura) e botão 'Voltar para o Kanban' na pasta de Pré-cadastro.",
+      },
+      {
+        tipo: "corrigido",
+        texto: "Clique em notificação não lida no sino passa a marcá-la como lida automaticamente.",
+      },
+    ],
+  },
+  {
+    id: "2026-12-11-comprovantes-usuarios",
+    data: "11/12/2026",
+    titulo: "Comprovantes de Condicionado/Restrição/Reprovado e Gestão de Usuários",
+    resumo: "Anexo padronizado de pareceres em todas as decisões de crédito e ações rápidas de equipe.",
+    itens: [
+      {
+        tipo: "acrescentado",
+        texto: "Cards dedicados no topo da pasta de Pré-cadastro para subir comprovantes de Crédito Condicionado, Restrição e Reprovado (igual ao de Aprovado).",
+      },
+      {
+        tipo: "acrescentado",
+        texto: "Botões diretos de Desativar/Reativar e Excluir usuário na tela de Usuários e Equipes.",
+      },
+    ],
+  },
+  {
+    id: "2026-12-10-notificacoes-som-obrigatorios",
+    data: "10/12/2026",
+    titulo: "Notificações com Pop-up e Som, Responsividade Mobile e 12 Campos Obrigatórios",
+    resumo: "Alertas imediatos na tela, melhor experiência no celular e padronização do cadastro de leads.",
+    itens: [
+      {
+        tipo: "acrescentado",
+        texto: "Pop-up automático e alerta sonoro em tempo real para notificações (com botão para silenciar).",
+      },
+      {
+        tipo: "acrescentado",
+        texto: "12 campos obrigatórios no cadastro de Leads (incluindo 'Tem 3 anos de carteira assinada?', 'Possui dependente(s)?' e Tipo de Imóvel: Novo / Usado / Ambos).",
+      },
+      {
+        tipo: "modificado",
+        texto: "Responsividade ajustada para celulares, tablets e telas largas, destaque visual em todas as abas e alerta/rolagem automática para campos obrigatórios faltantes.",
+      },
+      {
+        tipo: "modificado",
+        texto: "Corretor liberado para mover pastas para 'Aguardando correspondente', 'Faltando documento' e 'Anexando documento'.",
+      },
+    ],
+  },
+  {
+    id: "2026-12-09-performance-personalizar-kanban",
+    data: "09/12/2026",
+    titulo: "Personalizar Kanban, Visualizador Próprio e Otimização de Performance",
+    resumo: "Sistema muito mais rápido e quadros personalizáveis diretamente pelo Gestor e Correspondente.",
+    itens: [
+      {
+        tipo: "acrescentado",
+        texto: "Botão 'Personalizar Kanban' para criar, editar cor/nome, reordenar e excluir colunas, além de redimensionar colunas e modo Sem Rolagem.",
+      },
+      {
+        tipo: "acrescentado",
+        texto: "Visualizador próprio de documentos (imagens + PDF), Comprovante de Aprovação no Pré-cadastro e bloqueio de Lead duplicado por CPF/CNPJ.",
+      },
+      {
+        tipo: "modificado",
+        texto: "Otimização de performance (Fases 1 e 2): eliminação de queries N+1 nos Kanbans, índices compostos no banco, servidor em São Paulo (gru1) e atualizações otimistas.",
+      },
+      {
+        tipo: "modificado",
+        texto: "Prioridade FIFO (mais antigos no topo) em todos os Kanbans e máscara monetária brasileira em todos os campos de valor.",
+      },
+    ],
+  },
+  {
+    id: "2026-12-08-central-logs",
+    data: "08/12/2026",
+    titulo: "Central de Logs & Auditoria (Super-Admin)",
+    resumo: "Rastreamento completo de alterações, logins, segurança e erros em um só lugar.",
+    itens: [
+      {
+        tipo: "acrescentado",
+        texto: "Central de Logs (/super-admin/logs) com histórico antes → depois, eventos de login/2FA (IP e dispositivo), captura automática de erros e exportação CSV.",
+      },
+    ],
+  },
+  {
+    id: "2026-12-04-painel-consorcio-pf-pj",
+    data: "04/12/2026",
+    titulo: "Painel Consórcio, Documentação PF/PJ e Revisão de Segurança",
+    resumo: "Lançamento do 8º painel exclusivo para Consórcios e separação de documentos Pessoa Física e Jurídica.",
+    itens: [
+      {
+        tipo: "acrescentado",
+        texto: "Criação do 8º painel exclusivo (/consorcio) com perfil dedicado CONSORCIO, Simulador Virtus, Kanban, Leads, Agenda e Mensagens.",
+      },
+      {
+        tipo: "acrescentado",
+        texto: "Separação de documentação Pessoa Física (PF) e Pessoa Jurídica (PJ) no CRM e no link público de upload, com suporte a CNPJ/Razão Social.",
+      },
+      {
+        tipo: "corrigido",
+        texto: "Revisão de segurança: gravação persistente do upload público, códigos de recuperação 2FA, corte de sessão ao desativar usuário e proteção de webhooks.",
+      },
+    ],
+  },
+  {
+    id: "2026-12-02-suite-chat-cadencia-locacoes",
+    data: "02/12/2026",
+    titulo: "Chat Rápido no Kanban, Cadência, Locações e White-Label",
+    resumo: "Grande pacote de produtividade comercial e comunicação integrada.",
+    itens: [
+      {
+        tipo: "acrescentado",
+        texto: "Chat rápido direto nos cards do Kanban, alerta de documentos recusados, Cadência D+0..D+7, Aceite Online de Proposta e Agenda Google Calendar + WhatsApp.",
+      },
+      {
+        tipo: "acrescentado",
+        texto: "Módulo de Locações, Onboarding guiado em 5 passos, White-Label por empresa, Barra Mobile PWA e Manual Oficial do Sistema.",
+      },
+      {
+        tipo: "modificado",
+        texto: "Deslize horizontal segurando o fundo do Kanban (Grab-to-Scroll).",
+      },
+    ],
+  },
+  {
+    id: "2026-12-01-coordenador-dashboards-ferramentas",
+    data: "01/12/2026",
+    titulo: "Perfil Coordenador, Dashboards Personalizáveis e Ferramentas Rápidas",
+    resumo: "Expansão dos perfis de gestão, gráficos executivos e atalhos na barra superior.",
+    itens: [
+      {
+        tipo: "acrescentado",
+        texto: "Perfil Coordenador, Equipe do Correspondente, Grupos de Permissão, Central de Mensagens, Busca Global (Ctrl+K), Calculadora Financeira Rápida e Modo Privacidade LGPD.",
+      },
+      {
+        tipo: "acrescentado",
+        texto: "Dashboards personalizáveis com Raio-X dos Corretores, Espelho de Vendas clicável, Avaliador PDF, Assinatura Eletrônica Nativa, Upload Público de Documentos e Quadro de Chaves.",
+      },
+    ],
+  },
+  {
+    id: "2026-11-30-lancamento-base",
+    data: "30/11/2026",
+    titulo: "Lançamento da Base Completa do NT CRM",
+    resumo: "Estrutura inicial completa para gestão imobiliária de ponta a ponta.",
+    itens: [
+      {
+        tipo: "acrescentado",
+        texto: "6 painéis iniciais (Gestor, Imobiliária, Corretor, Correspondente, Cliente e Super-Admin), Workflow configurável, Leads, Pré-cadastros, Espelho de Unidades, Reservas, Repasses, Comissões, Roleta, 2FA, IA e Relatórios.",
+      },
+    ],
+  },
+];

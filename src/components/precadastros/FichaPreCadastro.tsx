@@ -17,6 +17,7 @@ import { FormsPreCadastro } from "./FormsPreCadastro";
 import { BotaoLinkDocumentos } from "./BotaoLinkDocumentos";
 import { BotaoCopiarFichaCliente } from "./BotaoCopiarFichaCliente";
 import { BotaoCobrarPendenciasWhatsApp } from "./BotaoCobrarPendenciasWhatsApp";
+import { ObservacoesDocumentacaoCard } from "./ObservacoesDocumentacaoCard";
 import { SimuladorMcmvCard } from "@/components/financiamento/SimuladorMcmvCard";
 import { FormDadosClientePreCadastro } from "./FormDadosClientePreCadastro";
 import { ComprovanteAprovacao } from "./ComprovanteAprovacao";
@@ -158,6 +159,7 @@ export async function FichaPreCadastro({ perfil, id }: { perfil: Perfil; id: str
                     recusados={f.documentos
                       .filter((d) => d.status === "RECUSADO")
                       .map((d) => ({ tipo: d.tipo, motivo: d.motivoRecusa }))}
+                    observacoesDocumentacao={pc.observacoesDocumentacao}
                   />
                 )}
               </div>
@@ -214,6 +216,14 @@ export async function FichaPreCadastro({ perfil, id }: { perfil: Perfil; id: str
                 <span className="block text-xs text-muted-foreground">Parecer</span>
                 {pc.parecer ?? "—"}
               </p>
+            </div>
+          )}
+          {pc.observacoesDocumentacao && (
+            <div className="rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-sm">
+              <p className="text-xs font-semibold text-amber-800 dark:text-amber-300">
+                Observações / Pendências da Documentação
+              </p>
+              <p className="mt-1 whitespace-pre-wrap text-foreground">{pc.observacoesDocumentacao}</p>
             </div>
           )}
           {(pc.situacao.finaliza || comprovantesAprovacao.length > 0) && (
@@ -352,6 +362,12 @@ export async function FichaPreCadastro({ perfil, id }: { perfil: Perfil; id: str
               uf: pc.pessoa.uf ?? "",
               observacoes: pc.pessoa.observacoes ?? "",
             }}
+          />
+          <ObservacoesDocumentacaoCard
+            perfil={perfil}
+            preCadastroId={pc.id}
+            situacaoNome={pc.situacao.nome}
+            inicial={pc.observacoesDocumentacao ?? ""}
           />
           <Card>
             <CardContent>

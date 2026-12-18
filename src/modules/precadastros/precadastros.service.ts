@@ -289,6 +289,48 @@ export async function preCadastrosAprovadosDaPessoa(ctx: Contexto, pessoaId: str
   });
 }
 
+/** Registra ou atualiza observações/pendências na aba de Documentação do pré-cadastro. */
+export async function atualizarObservacoesDocumentacao(ctx: Contexto, id: string, texto: string) {
+  const pc = await prisma.preCadastro.findFirst({
+    where: { AND: [escopoPreCadastro(ctx), { id }] },
+    include: {
+      pessoa: { select: { nome: true } },
+      situacao: { select: { nome: true } },
+    },
+  });
+  if (!pc) throw new ErroNegocio("Pré-cadastro não encontrado.");
+
+  const limpo = texto.trim() || null;
+  if (limpo && limpo.length > 4000) {
+    throw new ErroNegocio("A observação da documentação deve ter no máximo 4.000 caracteres.");
+  }
+
+  await prisma.$transaction(async (tx) => {
+    await registrarDiferencas(
+      tx,
+      ctx,
+      "PreCadastro",
+      id,
+      { observacoesDocumentacao: pc.observacoesDocumentacao ?? null },
+      { observacoesDocumentacao: limpo },
+    );
+    await tx.preCadastro.update({
+      where: { id },
+      data: { observacoesDocumentacao: limpo },
+    });
+
+    if (limpo && pc.corretorId !== ctx.usuarioId) {
+      await notificar(tx, {
+        empresaId: ctx.empresaId,
+        usuarioId: pc.corretorId,
+        titulo: `Documentação: ${pc.pessoa.nome} (${pc.situacao.nome})`,
+        texto: `Nova observação registrada na documentação: ${limpo.slice(0, 180)}`,
+        link: `/corretor/pre-cadastros/${id}`,
+      });
+    }
+  });
+}
+
 /** Exclui definitivamente um pré-cadastro / pasta (somente Gestor ou Super-Admin). */
 export async function excluirPreCadastro(ctx: Contexto, id: string) {
   if (ctx.perfil !== "GESTOR" && !ctx.superAdmin) {
