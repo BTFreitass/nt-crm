@@ -3,8 +3,6 @@ import { notFound } from "next/navigation";
 import { obterERegistrarAberturaPublica } from "@/modules/financiamento/financiamento.service";
 import { PropostaPublicaFinanciamento } from "@/components/financiamento/PropostaPublicaFinanciamento";
 
-export const dynamic = "force-dynamic";
-
 export default async function PaginaPropostaFinanciamento({
   params,
 }: {
