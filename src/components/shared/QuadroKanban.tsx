@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import {
   DndContext,
@@ -410,6 +411,7 @@ export function QuadroKanban({
   superAdmin?: boolean;
   colunas: ColunaKanban[];
 }) {
+  const router = useRouter();
   const [colunas, setColunas] = useState(inicial);
   const [anteriorProps, setAnteriorProps] = useState(inicial);
   if (inicial !== anteriorProps) {
@@ -586,6 +588,61 @@ export function QuadroKanban({
     }
   }
   const [, startTransition] = useTransition();
+  const [aoVivo, setAoVivo] = useState(true);
+  const [atualizouAgora, setAtualizouAgora] = useState(false);
+  const versaoRef = useRef<string | null>(null);
+  const ultimaAcaoLocalRef = useRef<number>(0);
+  const pausadoTempoRealRef = useRef<boolean>(false);
+
+  useEffect(() => {
+    pausadoTempoRealRef.current = Boolean(ativo || chatAberto || modalColuna || excluindoCard || cancela || salvandoColuna);
+  }, [ativo, chatAberto, modalColuna, excluindoCard, cancela, salvandoColuna]);
+
+  // Atualização em tempo real: verifica a cada 6s se houve movimentação/novo card na empresa e atualiza sem precisar de F5
+  useEffect(() => {
+    if (!aoVivo) return;
+    let cancelado = false;
+
+    async function checarVersao(inicializacao: boolean) {
+      if (cancelado || document.visibilityState !== "visible") return;
+      if (!inicializacao && (pausadoTempoRealRef.current || Date.now() - ultimaAcaoLocalRef.current < 4000)) return;
+      try {
+        const res = await fetch(`/api/kanban/versao?entidade=${entidade}`, { cache: "no-store" });
+        if (!res.ok || cancelado) return;
+        const { versao } = (await res.json()) as { versao?: string };
+        if (!versao) return;
+        if (versaoRef.current === null || inicializacao) {
+          versaoRef.current = versao;
+          return;
+        }
+        if (versao !== versaoRef.current) {
+          versaoRef.current = versao;
+          router.refresh();
+          setAtualizouAgora(true);
+          window.setTimeout(() => {
+            if (!cancelado) setAtualizouAgora(false);
+          }, 2500);
+        }
+      } catch {
+        // silencia erros transitórios de rede
+      }
+    }
+
+    void checarVersao(true);
+    const timer = window.setInterval(() => void checarVersao(false), 6_000);
+    const aoVoltar = () => {
+      if (document.visibilityState === "visible") void checarVersao(false);
+    };
+    document.addEventListener("visibilitychange", aoVoltar);
+    window.addEventListener("focus", aoVoltar);
+    return () => {
+      cancelado = true;
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", aoVoltar);
+      window.removeEventListener("focus", aoVoltar);
+    };
+  }, [aoVivo, entidade, router]);
+
   const boardRef = useRef<HTMLDivElement | null>(null);
   const [deslizandoQuadro, setDeslizandoQuadro] = useState(false);
   const panStateRef = useRef<{ ativo: boolean; startX: number; startScrollLeft: number }>({
@@ -675,6 +732,7 @@ export function QuadroKanban({
     const anterior = colunas;
     setColunas((e) => moverLocal(e, id, de, para));
     startTransition(async () => {
+      ultimaAcaoLocalRef.current = Date.now();
       const r = await chamada();
       if (!r.ok) {
         setColunas(anterior);
@@ -756,6 +814,29 @@ export function QuadroKanban({
               )}
             </>
           )}
+          <button
+            type="button"
+            onClick={() => setAoVivo((v) => !v)}
+            title={
+              aoVivo
+                ? "Atualização em tempo real ativada (verifica a cada 6s). Clique para pausar."
+                : "Atualização em tempo real pausada. Clique para reativar."
+            }
+            className={cn(
+              "inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-[11px] font-medium transition-colors",
+              aoVivo
+                ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
+                : "border-border text-muted-foreground hover:text-foreground",
+            )}
+          >
+            <span
+              className={cn(
+                "size-2 rounded-full",
+                aoVivo ? "animate-pulse bg-emerald-500" : "bg-muted-foreground/50",
+              )}
+            />
+            {atualizouAgora ? "Atualizado agora" : aoVivo ? "Ao vivo" : "Tempo real: OFF"}
+          </button>
           <button
             type="button"
             onClick={() => salvarPreferencias(tamanhos, !alturaLivre)}
