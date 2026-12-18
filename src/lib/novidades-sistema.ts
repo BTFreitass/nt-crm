@@ -20,6 +20,18 @@ export type AtualizacaoSistema = {
  */
 export const ATUALIZACOES_SISTEMA: AtualizacaoSistema[] = [
   {
+    id: "2026-12-18-multi-upload-docs",
+    data: "18/12/2026",
+    titulo: "Envio de Múltiplos Arquivos por Vez",
+    resumo: "Agora é possível selecionar e anexar vários PDFs ou imagens de uma só vez em comprovantes e documentos.",
+    itens: [
+      {
+        tipo: "acrescentado",
+        texto: "Seleção múltipla de arquivos nos comprovantes de Aprovação, Condicionado, Restrição/Reprovação, QV/Etapa e na aba geral de Documentos, com envio automático em sequência e indicador de progresso.",
+      },
+    ],
+  },
+  {
     id: "2026-12-18-editar-planos-completo-home",
     data: "18/12/2026",
     titulo: "Edição Completa de Planos (Limites, Benefícios e Site Inicial)",

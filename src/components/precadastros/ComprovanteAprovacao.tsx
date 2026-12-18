@@ -94,6 +94,7 @@ export function ComprovanteAprovacao({
   const router = useRouter();
   const formRef = useRef<HTMLFormElement>(null);
   const [pendente, startTransition] = useTransition();
+  const [progresso, setProgresso] = useState<string | null>(null);
   const [visualizando, setVisualizando] = useState<DocComprovante | null>(null);
 
   const baseCfg = CONFIG_MODO[modo];
@@ -113,30 +114,55 @@ export function ComprovanteAprovacao({
   const ehPdf = (nome: string) => /\.pdf$/i.test(nome);
 
   function enviar(fd: FormData) {
-    fd.set("tipo", cfg.tipoDoc);
-    fd.set("categoriaPessoa", "PROCESSO");
+    const arquivos = fd
+      .getAll("arquivo")
+      .filter((item): item is File => item instanceof File && item.size > 0);
+    if (arquivos.length === 0) {
+      toast.error("Escolha pelo menos um arquivo antes de enviar.");
+      return;
+    }
+
     startTransition(async () => {
+      let enviados = 0;
+      const falhas: string[] = [];
       try {
-        const bruto = fd.get("arquivo");
-        if (!(bruto instanceof File) || bruto.size === 0) {
-          toast.error("Escolha um arquivo antes de enviar.");
-          return;
+        for (let i = 0; i < arquivos.length; i++) {
+          const bruto = arquivos[i];
+          setProgresso(arquivos.length > 1 ? `Enviando ${i + 1}/${arquivos.length}...` : "Enviando...");
+          const prep = await prepararArquivoUpload(bruto);
+          if (!prep.ok) {
+            falhas.push(`${bruto.name}: ${prep.erro}`);
+            continue;
+          }
+          const individual = new FormData();
+          individual.set("tipo", cfg.tipoDoc);
+          individual.set("categoriaPessoa", "PROCESSO");
+          individual.set("arquivo", prep.arquivo);
+
+          const r = await enviarDocumentoAction(perfil, "PreCadastro", preCadastroId, individual);
+          if (!r.ok) {
+            falhas.push(`${bruto.name}: ${r.erro}`);
+          } else {
+            enviados++;
+          }
         }
-        const prep = await prepararArquivoUpload(bruto);
-        if (!prep.ok) {
-          toast.error(prep.erro, { duration: 7000 });
-          return;
+
+        if (enviados > 0) {
+          toast.success(
+            enviados === 1 ? cfg.toastOk : `${enviados} arquivos anexados com sucesso!`,
+          );
+          formRef.current?.reset();
+          router.refresh();
         }
-        if (prep.comprimido) fd.set("arquivo", prep.arquivo);
-        const r = await enviarDocumentoAction(perfil, "PreCadastro", preCadastroId, fd);
-        if (!r.ok) return void toast.error(r.erro);
-        toast.success(cfg.toastOk);
-        formRef.current?.reset();
-        router.refresh();
+        if (falhas.length > 0) {
+          toast.error(falhas.slice(0, 3).join(" · "), { duration: 8000 });
+        }
       } catch {
-        toast.error("Não foi possível enviar o comprovante (verifique a conexão ou se o arquivo passa de 3,5 MB).", {
+        toast.error("Não foi possível enviar os arquivos (verifique a conexão ou se algum arquivo passa de 3,5 MB).", {
           duration: 7000,
         });
+      } finally {
+        setProgresso(null);
       }
     });
   }
@@ -201,11 +227,12 @@ export function ComprovanteAprovacao({
 
       {podeAnexar && (
         <form ref={formRef} action={enviar} className="flex flex-wrap items-center gap-2">
-          <Input name="arquivo" type="file" accept=".pdf,image/*" required className="h-8 max-w-sm bg-background text-xs" />
+          <Input name="arquivo" type="file" accept=".pdf,image/*" multiple required className="h-8 max-w-sm bg-background text-xs" />
           <Button type="submit" size="sm" disabled={pendente} className={`h-8 ${cfg.btnCls}`}>
             {pendente ? <Loader2 className="size-3.5 animate-spin" /> : <FileUp className="size-3.5" />}
-            {comprovantes.length > 0 ? "Anexar outro comprovante" : cfg.btnLabel}
+            {progresso ?? (comprovantes.length > 0 ? "Anexar outro(s) comprovante(s)" : cfg.btnLabel)}
           </Button>
+          <span className="text-[11px] text-muted-foreground">Selecione 1 ou vários arquivos de uma vez</span>
         </form>
       )}
 

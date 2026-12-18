@@ -108,6 +108,7 @@ export function PainelDocumentos({
     setDocs(documentos);
   }
   const [pendente, startTransition] = useTransition();
+  const [progressoEnvio, setProgressoEnvio] = useState<string | null>(null);
   const [visualizandoId, setVisualizandoId] = useState<string | null>(null);
   const [comparando, setComparando] = useState(false);
   const [segundoDocId, setSegundoDocId] = useState<string | null>(null);
@@ -307,31 +308,64 @@ export function PainelDocumentos({
   }
 
   function enviarFormulario(fd: FormData) {
+    const arquivos = fd
+      .getAll("arquivo")
+      .filter((item): item is File => item instanceof File && item.size > 0);
+    if (arquivos.length === 0) {
+      toast.error("Escolha pelo menos um arquivo antes de enviar.");
+      return;
+    }
+    const tipoEnvio = String(fd.get("tipo") ?? tipo);
+    const catEnvio = String(fd.get("categoriaPessoa") ?? categoriaEnvio);
+
     startTransition(async () => {
+      let enviados = 0;
+      let comprimidos = 0;
+      const falhas: string[] = [];
       try {
-        const bruto = fd.get("arquivo");
-        if (!(bruto instanceof File) || bruto.size === 0) {
-          toast.error("Escolha um arquivo antes de enviar.");
-          return;
+        for (let i = 0; i < arquivos.length; i++) {
+          const bruto = arquivos[i];
+          setProgressoEnvio(arquivos.length > 1 ? `Enviando ${i + 1}/${arquivos.length}...` : "Enviando...");
+          const prep = await prepararArquivoUpload(bruto);
+          if (!prep.ok) {
+            falhas.push(`${bruto.name}: ${prep.erro}`);
+            continue;
+          }
+          if (prep.comprimido) comprimidos++;
+          const individual = new FormData();
+          individual.set("tipo", tipoEnvio);
+          individual.set("categoriaPessoa", catEnvio);
+          individual.set("arquivo", prep.arquivo);
+
+          const r = await enviarDocumentoAction(perfil, entidade, entidadeId, individual);
+          if (!r.ok) {
+            falhas.push(`${bruto.name}: ${r.erro}`);
+          } else {
+            enviados++;
+          }
         }
-        const prep = await prepararArquivoUpload(bruto);
-        if (!prep.ok) {
-          toast.error(prep.erro, { duration: 7000 });
-          return;
+
+        if (enviados > 0) {
+          toast.success(
+            enviados === 1
+              ? comprimidos > 0
+                ? "Foto otimizada e documento enviado!"
+                : "Documento enviado."
+              : `${enviados} documentos enviados com sucesso!`,
+          );
+          form.current?.reset();
+          router.refresh();
         }
-        if (prep.comprimido) {
-          fd.set("arquivo", prep.arquivo);
+        if (falhas.length > 0) {
+          toast.error(falhas.slice(0, 3).join(" · "), { duration: 8000 });
         }
-        const r = await enviarDocumentoAction(perfil, entidade, entidadeId, fd);
-        if (!r.ok) return void toast.error(r.erro);
-        toast.success(prep.comprimido ? "Foto otimizada e documento enviado!" : "Documento enviado.");
-        form.current?.reset();
-        router.refresh();
       } catch {
         toast.error(
-          "Não foi possível enviar o arquivo (verifique sua conexão ou se o arquivo ultrapassa 3,5 MB e tente novamente).",
+          "Não foi possível enviar os arquivos (verifique sua conexão ou se algum arquivo ultrapassa 3,5 MB e tente novamente).",
           { duration: 7000 },
         );
+      } finally {
+        setProgressoEnvio(null);
       }
     });
   }
@@ -449,12 +483,12 @@ export function PainelDocumentos({
         </div>
         <div className="grid gap-1">
           <Label htmlFor="doc-arquivo" className="text-xs">
-            Arquivo (PDF, JPG, PNG ou WEBP, até 3,5 MB)
+            Arquivos (1 ou vários · PDF, JPG, PNG ou WEBP, até 3,5 MB cada)
           </Label>
-          <Input id="doc-arquivo" name="arquivo" type="file" accept=".pdf,image/*" required />
+          <Input id="doc-arquivo" name="arquivo" type="file" accept=".pdf,image/*" multiple required />
         </div>
         <Button type="submit" disabled={pendente}>
-          {pendente ? <Loader2 className="animate-spin" /> : <FileUp />} Enviar
+          {pendente ? <Loader2 className="animate-spin" /> : <FileUp />} {progressoEnvio ?? "Enviar"}
         </Button>
       </form>
 
