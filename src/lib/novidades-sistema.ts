@@ -20,6 +20,18 @@ export type AtualizacaoSistema = {
  */
 export const ATUALIZACOES_SISTEMA: AtualizacaoSistema[] = [
   {
+    id: "2026-12-18-carta-cancelamento-correspondente",
+    data: "18/12/2026",
+    titulo: "Trava na Coluna Carta de Cancelamento (Exclusivo Correspondente)",
+    resumo: "Apenas o Correspondente pode mover pastas de clientes para a etapa Carta de Cancelamento.",
+    itens: [
+      {
+        tipo: "modificado",
+        texto: "Movimentação de pré-cadastros para 'Carta de Cancelamento' restrita exclusivamente ao perfil Correspondente (e Super-Admin).",
+      },
+    ],
+  },
+  {
     id: "2026-12-18-audio-chat-erros-prints",
     data: "18/12/2026",
     titulo: "Mensagens de Áudio & Chat Exclusivo de Erros do Sistema",

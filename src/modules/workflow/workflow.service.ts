@@ -307,6 +307,16 @@ export async function moverNaTransacao(tx: Tx, ctx: Contexto, entidade: Entidade
     throw new ErroNegocio(`Somente o Correspondente, Gestor ou Super-Admin pode mover um pré-cadastro que está em "${atual.situacao.nome}".`);
   }
 
+  // Somente o Correspondente (ou Super-Admin) pode mover clientes para Carta de Cancelamento
+  if (
+    entidade === "PreCadastro" &&
+    /(carta.*cancel|cancel.*carta|declaracao.*cancel)/.test(destinoNormBase) &&
+    ctx.perfil !== "CORRESPONDENTE" &&
+    !ctx.superAdmin
+  ) {
+    throw new ErroNegocio(`Somente o Correspondente pode mover clientes para "${destino.nome}".`);
+  }
+
   // Corretores não podem movimentar clientes que estejam em Aprovado, Condicionado ou Reprovado (nem mover para essas etapas)
   if (entidade === "PreCadastro" && ctx.perfil === "CORRETOR" && !ctx.superAdmin) {
     const ehBloqueada = (sit: { finaliza: boolean; cancela: boolean }, norm: string) =>
