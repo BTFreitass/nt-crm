@@ -5,17 +5,27 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Check, CreditCard, Pencil, Save, ShieldAlert, X } from "lucide-react";
 import type { StatusAssinatura, StatusFatura } from "@/generated/prisma/enums";
-import { type DefinicaoPlano, ehIlimitado, percentualUso } from "@/modules/saas/planos.regras";
+import { LIMITE_ILIMITADO, type DefinicaoPlano, ehIlimitado, percentualUso } from "@/modules/saas/planos.regras";
 import { formatarData, formatarMoeda } from "@/lib/format";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
   alterarPlanoAction,
+  atualizarPlanoConfigAction,
   atualizarValorFaturaAction,
-  atualizarValorPlanoAction,
   pagarFaturaAction,
   verificarInadimplenciaAction,
 } from "./actions";
@@ -29,6 +39,27 @@ type FaturaUI = {
   status: StatusFatura;
   pagoEm: string | null;
 };
+
+type FormPlano = {
+  codigo: string;
+  nome: string;
+  descricao: string;
+  valorMensal: string;
+  valorNormalMensal: string;
+  limiteUsuarios: string;
+  usuariosIlimitado: boolean;
+  limiteLeads: string;
+  leadsIlimitado: boolean;
+  limiteEmpreendimentos: string;
+  obrasIlimitado: boolean;
+  limiteAnalisesIAMes: string;
+  destaquesTexto: string;
+};
+
+function parseValorBR(raw: string): number {
+  const limpo = raw.trim().replace(/\./g, "").replace(",", ".");
+  return Number(limpo);
+}
 
 export function GerenciadorPlano({
   planoAtual,
@@ -53,30 +84,77 @@ export function GerenciadorPlano({
 }) {
   const router = useRouter();
   const [pendente, startTransition] = useTransition();
-  const [editandoPlano, setEditandoPlano] = useState<string | null>(null);
-  const [valorPlanoInput, setValorPlanoInput] = useState("");
+  const [modalPlano, setModalPlano] = useState<FormPlano | null>(null);
   const [editandoFatura, setEditandoFatura] = useState<string | null>(null);
   const [valorFaturaInput, setValorFaturaInput] = useState("");
 
-  function parseValorBR(raw: string): number {
-    const limpo = raw.trim().replace(/\./g, "").replace(",", ".");
-    return Number(limpo);
+  function abrirEditorPlano(p: DefinicaoPlano) {
+    setModalPlano({
+      codigo: p.codigo,
+      nome: p.nome,
+      descricao: p.descricao,
+      valorMensal: p.valorMensal.toFixed(2).replace(".", ","),
+      valorNormalMensal: p.valorNormalMensal ? p.valorNormalMensal.toFixed(2).replace(".", ",") : "",
+      limiteUsuarios: ehIlimitado(p.limiteUsuarios) ? "50" : String(p.limiteUsuarios),
+      usuariosIlimitado: ehIlimitado(p.limiteUsuarios),
+      limiteLeads: ehIlimitado(p.limiteLeads) ? "10000" : String(p.limiteLeads),
+      leadsIlimitado: ehIlimitado(p.limiteLeads),
+      limiteEmpreendimentos: ehIlimitado(p.limiteEmpreendimentos) ? "20" : String(p.limiteEmpreendimentos),
+      obrasIlimitado: ehIlimitado(p.limiteEmpreendimentos),
+      limiteAnalisesIAMes: String(p.limiteAnalisesIAMes),
+      destaquesTexto: p.destaques.join("\n"),
+    });
   }
 
-  function salvarValorPlano(codigo: string) {
-    const num = parseValorBR(valorPlanoInput);
-    if (!Number.isFinite(num) || num < 0) {
-      toast.error("Informe um valor válido (ex.: 199,00).");
+  function salvarEditorPlano() {
+    if (!modalPlano) return;
+    const valorMensal = parseValorBR(modalPlano.valorMensal);
+    if (!Number.isFinite(valorMensal) || valorMensal < 0) {
+      toast.error("Informe um valor mensal válido (ex.: 450,00).");
       return;
     }
+    const valorNormalMensal = modalPlano.valorNormalMensal.trim()
+      ? parseValorBR(modalPlano.valorNormalMensal)
+      : null;
+    if (valorNormalMensal !== null && (!Number.isFinite(valorNormalMensal) || valorNormalMensal < 0)) {
+      toast.error("Valor normal de tabela inválido.");
+      return;
+    }
+
+    const limiteUsuarios = modalPlano.usuariosIlimitado
+      ? LIMITE_ILIMITADO
+      : Math.max(1, parseInt(modalPlano.limiteUsuarios, 10) || 1);
+    const limiteLeads = modalPlano.leadsIlimitado
+      ? LIMITE_ILIMITADO
+      : Math.max(1, parseInt(modalPlano.limiteLeads, 10) || 1);
+    const limiteEmpreendimentos = modalPlano.obrasIlimitado
+      ? LIMITE_ILIMITADO
+      : Math.max(1, parseInt(modalPlano.limiteEmpreendimentos, 10) || 1);
+    const limiteAnalisesIAMes = Math.max(0, parseInt(modalPlano.limiteAnalisesIAMes, 10) || 0);
+    const destaques = modalPlano.destaquesTexto
+      .split("\n")
+      .map((l) => l.trim())
+      .filter(Boolean);
+
     startTransition(async () => {
-      const r = await atualizarValorPlanoAction(codigo, num);
+      const r = await atualizarPlanoConfigAction({
+        codigo: modalPlano.codigo,
+        nome: modalPlano.nome,
+        descricao: modalPlano.descricao,
+        valorMensal,
+        valorNormalMensal,
+        limiteUsuarios,
+        limiteLeads,
+        limiteEmpreendimentos,
+        limiteAnalisesIAMes,
+        destaques,
+      });
       if (!r.ok) {
         toast.error(r.erro);
         return;
       }
-      setEditandoPlano(null);
-      toast.success("Valor do plano atualizado!");
+      setModalPlano(null);
+      toast.success("Plano atualizado no sistema e na página inicial!");
       router.refresh();
     });
   }
@@ -192,79 +270,49 @@ export function GerenciadorPlano({
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
         {planos.map((p) => {
           const ativo = p.codigo === planoAtual;
-          const emEdicao = editandoPlano === p.codigo;
           return (
             <Card key={p.codigo} className={ativo ? "border-primary bg-primary/5" : ""}>
               <CardHeader>
-                <CardTitle className="flex items-center justify-between text-base">
-                  {p.nome}
-                  {ativo && <Badge>Atual</Badge>}
-                </CardTitle>
-                <CardDescription>{p.descricao}</CardDescription>
-                {emEdicao ? (
-                  <div className="flex items-center gap-1.5 pt-2">
-                    <Input
-                      type="text"
-                      inputMode="decimal"
-                      value={valorPlanoInput}
-                      onChange={(e) => setValorPlanoInput(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter") salvarValorPlano(p.codigo);
-                        if (e.key === "Escape") setEditandoPlano(null);
-                      }}
-                      placeholder="Ex.: 299,00"
-                      className="h-8 text-sm"
-                      autoFocus
-                    />
-                    <Button
-                      type="button"
-                      size="icon"
-                      className="size-8 shrink-0"
-                      disabled={pendente}
-                      onClick={() => salvarValorPlano(p.codigo)}
-                      title="Salvar valor"
-                    >
-                      <Save className="size-3.5" />
-                    </Button>
-                    <Button
-                      type="button"
-                      size="icon"
-                      variant="ghost"
-                      className="size-8 shrink-0"
-                      onClick={() => setEditandoPlano(null)}
-                      title="Cancelar"
-                    >
-                      <X className="size-3.5" />
-                    </Button>
-                  </div>
-                ) : (
-                  <div className="flex items-center justify-between gap-2 pt-2">
-                    <p className="text-2xl font-bold">
-                      {p.valorMensal === 0 ? "Grátis" : `${formatarMoeda(p.valorMensal)}/mês`}
-                    </p>
+                <CardTitle className="flex items-center justify-between gap-2 text-base">
+                  <span>{p.nome}</span>
+                  <div className="flex items-center gap-1">
+                    {ativo && <Badge>Atual</Badge>}
                     {podeEditarValores && (
                       <Button
                         type="button"
-                        size="icon"
+                        size="sm"
                         variant="ghost"
-                        className="size-7 text-muted-foreground hover:text-primary"
-                        title={`Editar valor do plano ${p.nome}`}
-                        onClick={() => {
-                          setEditandoPlano(p.codigo);
-                          setValorPlanoInput(p.valorMensal.toFixed(2).replace(".", ","));
-                        }}
+                        className="h-7 gap-1 px-2 text-xs text-muted-foreground hover:text-primary"
+                        title={`Editar plano ${p.nome} (valores, limites e benefícios)`}
+                        onClick={() => abrirEditorPlano(p)}
                       >
-                        <Pencil className="size-3.5" />
+                        <Pencil className="size-3" /> Editar
                       </Button>
                     )}
                   </div>
-                )}
+                </CardTitle>
+                <CardDescription>{p.descricao}</CardDescription>
+                <div className="pt-2">
+                  {p.valorNormalMensal && p.valorNormalMensal > p.valorMensal && (
+                    <p className="text-xs text-muted-foreground line-through">
+                      {formatarMoeda(p.valorNormalMensal)}/mês
+                    </p>
+                  )}
+                  <p className="text-2xl font-bold">
+                    {p.valorMensal === 0 ? "Grátis" : `${formatarMoeda(p.valorMensal)}/mês`}
+                  </p>
+                </div>
               </CardHeader>
               <CardContent className="grid gap-4">
+                <div className="rounded-md bg-muted/50 px-2.5 py-1.5 text-[11px] text-muted-foreground">
+                  Limites: <strong>{ehIlimitado(p.limiteUsuarios) ? "Usuários ilim." : `${p.limiteUsuarios} usu.`}</strong> ·{" "}
+                  <strong>{ehIlimitado(p.limiteLeads) ? "Leads ilim." : `${p.limiteLeads.toLocaleString("pt-BR")} leads`}</strong> ·{" "}
+                  <strong>{ehIlimitado(p.limiteEmpreendimentos) ? "Obras ilim." : `${p.limiteEmpreendimentos} obras`}</strong>
+                </div>
                 <ul className="grid gap-1.5 text-xs text-muted-foreground">
                   {p.destaques.map((d) => (
                     <li key={d} className="flex items-center gap-1.5">
-                      <Check className="size-3.5 text-emerald-600" /> {d}
+                      <Check className="size-3.5 shrink-0 text-emerald-600" /> {d}
                     </li>
                   ))}
                 </ul>
@@ -281,6 +329,164 @@ export function GerenciadorPlano({
           );
         })}
       </div>
+
+      {/* Modal de edição completa do plano (Super-Admin) */}
+      <Dialog open={Boolean(modalPlano)} onOpenChange={(o) => !o && setModalPlano(null)}>
+        <DialogContent className="flex max-h-[90vh] max-w-xl flex-col overflow-hidden p-0">
+          <DialogHeader className="border-b px-6 py-4">
+            <DialogTitle>Editar Plano · {modalPlano?.nome}</DialogTitle>
+            <DialogDescription>
+              As alterações atualizam imediatamente o painel de cobrança, os limites reais das empresas neste plano e a página inicial do site.
+            </DialogDescription>
+          </DialogHeader>
+
+          {modalPlano && (
+            <div className="flex-1 space-y-4 overflow-y-auto px-6 py-4">
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div className="space-y-1">
+                  <Label className="text-xs">Nome do plano</Label>
+                  <Input
+                    value={modalPlano.nome}
+                    onChange={(e) => setModalPlano({ ...modalPlano, nome: e.target.value })}
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-xs">Análises de IA / mês</Label>
+                  <Input
+                    type="number"
+                    min={0}
+                    value={modalPlano.limiteAnalisesIAMes}
+                    onChange={(e) => setModalPlano({ ...modalPlano, limiteAnalisesIAMes: e.target.value })}
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-1">
+                <Label className="text-xs">Descrição curta</Label>
+                <Input
+                  value={modalPlano.descricao}
+                  onChange={(e) => setModalPlano({ ...modalPlano, descricao: e.target.value })}
+                />
+              </div>
+
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div className="space-y-1">
+                  <Label className="text-xs">Valor mensal (R$)</Label>
+                  <Input
+                    inputMode="decimal"
+                    placeholder="Ex.: 450,00"
+                    value={modalPlano.valorMensal}
+                    onChange={(e) => setModalPlano({ ...modalPlano, valorMensal: e.target.value })}
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-xs">Preço normal / riscado no site (opcional, R$)</Label>
+                  <Input
+                    inputMode="decimal"
+                    placeholder="Deixe vazio para não mostrar desconto"
+                    value={modalPlano.valorNormalMensal}
+                    onChange={(e) => setModalPlano({ ...modalPlano, valorNormalMensal: e.target.value })}
+                  />
+                </div>
+              </div>
+
+              {/* Limites de uso */}
+              <div className="space-y-2 rounded-lg border bg-muted/30 p-3">
+                <p className="text-xs font-semibold">Limites de uso do plano</p>
+                <div className="grid gap-3 sm:grid-cols-3">
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between">
+                      <Label className="text-xs">Usuários</Label>
+                      <label className="flex cursor-pointer items-center gap-1 text-[11px] text-muted-foreground">
+                        <input
+                          type="checkbox"
+                          checked={modalPlano.usuariosIlimitado}
+                          onChange={(e) => setModalPlano({ ...modalPlano, usuariosIlimitado: e.target.checked })}
+                        />
+                        Ilim.
+                      </label>
+                    </div>
+                    <Input
+                      type="number"
+                      min={1}
+                      disabled={modalPlano.usuariosIlimitado}
+                      value={modalPlano.usuariosIlimitado ? "" : modalPlano.limiteUsuarios}
+                      placeholder={modalPlano.usuariosIlimitado ? "Ilimitado" : "Ex.: 15"}
+                      onChange={(e) => setModalPlano({ ...modalPlano, limiteUsuarios: e.target.value })}
+                    />
+                  </div>
+
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between">
+                      <Label className="text-xs">Leads</Label>
+                      <label className="flex cursor-pointer items-center gap-1 text-[11px] text-muted-foreground">
+                        <input
+                          type="checkbox"
+                          checked={modalPlano.leadsIlimitado}
+                          onChange={(e) => setModalPlano({ ...modalPlano, leadsIlimitado: e.target.checked })}
+                        />
+                        Ilim.
+                      </label>
+                    </div>
+                    <Input
+                      type="number"
+                      min={1}
+                      disabled={modalPlano.leadsIlimitado}
+                      value={modalPlano.leadsIlimitado ? "" : modalPlano.limiteLeads}
+                      placeholder={modalPlano.leadsIlimitado ? "Ilimitado" : "Ex.: 2500"}
+                      onChange={(e) => setModalPlano({ ...modalPlano, limiteLeads: e.target.value })}
+                    />
+                  </div>
+
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between">
+                      <Label className="text-xs">Empreendimentos</Label>
+                      <label className="flex cursor-pointer items-center gap-1 text-[11px] text-muted-foreground">
+                        <input
+                          type="checkbox"
+                          checked={modalPlano.obrasIlimitado}
+                          onChange={(e) => setModalPlano({ ...modalPlano, obrasIlimitado: e.target.checked })}
+                        />
+                        Ilim.
+                      </label>
+                    </div>
+                    <Input
+                      type="number"
+                      min={1}
+                      disabled={modalPlano.obrasIlimitado}
+                      value={modalPlano.obrasIlimitado ? "" : modalPlano.limiteEmpreendimentos}
+                      placeholder={modalPlano.obrasIlimitado ? "Ilimitado" : "Ex.: 10"}
+                      onChange={(e) => setModalPlano({ ...modalPlano, limiteEmpreendimentos: e.target.value })}
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* O que vem no plano */}
+              <div className="space-y-1">
+                <Label className="text-xs">O que vem no plano (1 benefício por linha)</Label>
+                <Textarea
+                  rows={5}
+                  value={modalPlano.destaquesTexto}
+                  onChange={(e) => setModalPlano({ ...modalPlano, destaquesTexto: e.target.value })}
+                  placeholder={"Até 15 usuários e 2.500 leads\nVitrine pública de imóveis inclusa\nWhatsApp 1 clique + Proposta PDF"}
+                  className="text-xs"
+                />
+              </div>
+            </div>
+          )}
+
+          <DialogFooter className="border-t px-6 py-3">
+            <Button type="button" variant="outline" onClick={() => setModalPlano(null)}>
+              Cancelar
+            </Button>
+            <Button type="button" disabled={pendente} onClick={salvarEditorPlano}>
+              <Save className="mr-1.5 size-3.5" />
+              {pendente ? "Salvando..." : "Salvar alterações"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* Faturas */}
       <Card>

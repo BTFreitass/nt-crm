@@ -16,7 +16,7 @@ import {
 import { auth } from "@/lib/auth";
 import { PAINEIS, TODOS_OS_PERFIS } from "@/lib/paineis";
 import { formatarMoeda } from "@/lib/format";
-import { PLANOS_SAAS } from "@/modules/saas/planos.regras";
+import { listarPlanosSaasEfetivos } from "@/modules/saas/planos.service";
 import { Logo } from "@/components/shared/Logo";
 import { ShowcaseSistema } from "@/components/landing/ShowcaseSistema";
 import { CalculadoraEconomia } from "@/components/landing/CalculadoraEconomia";
@@ -124,6 +124,26 @@ export default async function Home() {
     if (u.perfis.length === 1) redirect(PAINEIS[u.perfis[0]].rota);
     redirect("/escolher-painel");
   }
+
+  const planos = await listarPlanosSaasEfetivos();
+  const planosPagos = planos.filter((p) => p.valorMensal > 0);
+  const resumoPrecosAtuais = planosPagos.map((p) => formatarMoeda(p.valorMensal)).join(" / ");
+  const planosComNormal = planosPagos.filter((p) => p.valorNormalMensal && p.valorNormalMensal > p.valorMensal);
+  const resumoPrecosNormais = planosComNormal.map((p) => formatarMoeda(p.valorNormalMensal!)).join(" / ");
+  const planoIlimitado = planos.find((p) => p.codigo === "ilimitado") ?? planos[planos.length - 1];
+  const comparativoDinamico = COMPARATIVO.map((row) =>
+    row.destaque && planoIlimitado
+      ? { ...row, ntcrm: `${formatarMoeda(planoIlimitado.valorMensal)}/mês fixo` }
+      : row,
+  );
+  const faqsDinamicos = FAQS.map((f) =>
+    f.p.includes("Clientes Fundadores")
+      ? {
+          ...f,
+          r: `As 10 primeiras imobiliárias que assinarem garantem os valores de lançamento (${resumoPrecosAtuais}) congelados por 12 meses inteiros, sem reajuste no primeiro ano e sem fidelidade.`,
+        }
+      : f,
+  );
 
   return (
     <div className="flex min-h-screen flex-col bg-background text-foreground">
@@ -329,7 +349,7 @@ export default async function Home() {
                   </tr>
                 </thead>
                 <tbody className="divide-y">
-                  {COMPARATIVO.map((linha) => (
+                  {comparativoDinamico.map((linha) => (
                     <tr key={linha.recurso} className={linha.destaque ? "bg-primary/5" : ""}>
                       <td className="px-5 py-3.5 font-medium">{linha.recurso}</td>
                       <td className="px-5 py-3.5 font-semibold text-emerald-700 dark:text-emerald-400">
@@ -375,8 +395,10 @@ export default async function Home() {
                     Oferta para as 10 primeiras imobiliárias: preço fixo garantido por 1 ano (até 40% OFF)
                   </p>
                   <p className="text-xs text-muted-foreground">
-                    Quem entrar agora trava R$ 149 / R$ 349 / R$ 599 sem reajuste por 12 meses. Após as 10 primeiras vagas,
-                    entram os valores normais de tabela (R$ 249 / R$ 499 / R$ 899/mês).
+                    Quem entrar agora trava {resumoPrecosAtuais} sem reajuste por 12 meses.
+                    {resumoPrecosNormais
+                      ? ` Após as 10 primeiras vagas, entram os valores normais de tabela (${resumoPrecosNormais}/mês).`
+                      : ""}
                   </p>
                 </div>
               </div>
@@ -386,7 +408,7 @@ export default async function Home() {
             </div>
 
             <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-              {PLANOS_SAAS.map((p) => {
+              {planos.map((p) => {
                 const destaque = p.codigo === "ilimitado";
                 const descontoPct =
                   p.valorNormalMensal && p.valorMensal > 0
@@ -492,7 +514,7 @@ export default async function Home() {
               <h2 className="text-2xl font-bold sm:text-3xl">Perguntas frequentes</h2>
             </div>
             <div className="grid gap-3">
-              {FAQS.map((item) => (
+              {faqsDinamicos.map((item) => (
                 <details
                   key={item.p}
                   className="group rounded-xl border bg-background px-5 py-4 text-sm transition-colors open:border-primary/40"

@@ -7,21 +7,31 @@ import { registrarHistorico } from "@/modules/historico/historico.service";
 import { criarCobrancaAsaas } from "./asaas";
 import { PLANOS_SAAS, type DefinicaoPlano, deveBloquearPorInadimplencia, obterDefinicaoPlano } from "./planos.regras";
 
-/** Retorna o catálogo de planos SaaS aplicando os valores personalizados salvos pelo Super-Admin. */
+/** Retorna o catálogo de planos SaaS aplicando os valores, limites e benefícios personalizados salvos pelo Super-Admin. */
 export async function listarPlanosSaasEfetivos(): Promise<DefinicaoPlano[]> {
   const custom = await prisma.planoSaaSConfig.findMany().catch(() => []);
   const porCodigo = new Map(custom.map((c) => [c.codigo, c]));
   return PLANOS_SAAS.map((base) => {
     const ov = porCodigo.get(base.codigo);
     if (!ov) return base;
+    const destaquesSalvos = Array.isArray(ov.destaques)
+      ? ov.destaques.map((x) => String(x ?? "").trim()).filter(Boolean)
+      : [];
+    const valorNormal =
+      ov.valorNormalMensal !== null && ov.valorNormalMensal !== undefined
+        ? Number(ov.valorNormalMensal)
+        : undefined;
     return {
       ...base,
       nome: ov.nome || base.nome,
       descricao: ov.descricao || base.descricao,
       valorMensal: Number(ov.valorMensal),
+      valorNormalMensal: valorNormal && valorNormal > Number(ov.valorMensal) ? valorNormal : undefined,
       limiteUsuarios: ov.limiteUsuarios,
       limiteLeads: ov.limiteLeads,
       limiteEmpreendimentos: ov.limiteEmpreendimentos,
+      limiteAnalisesIAMes: ov.limiteAnalisesIAMes > 0 ? ov.limiteAnalisesIAMes : base.limiteAnalisesIAMes,
+      destaques: destaquesSalvos.length > 0 ? destaquesSalvos : base.destaques,
     };
   });
 }
@@ -172,20 +182,41 @@ export async function verificarInadimplenciaEmpresa(ctx: Contexto) {
   return { vencidas };
 }
 
-/** Atualiza o valor mensal (e nome/descrição opcionais) de um plano SaaS (exclusivo Super-Admin). */
-export async function atualizarValorPlanoSaaS(
-  ctx: Contexto,
-  codigoPlano: string,
-  valorMensal: number,
-) {
+export type DadosEdicaoPlanoSaaS = {
+  codigo: string;
+  nome: string;
+  descricao: string;
+  valorMensal: number;
+  valorNormalMensal?: number | null;
+  limiteUsuarios: number;
+  limiteLeads: number;
+  limiteEmpreendimentos: number;
+  limiteAnalisesIAMes: number;
+  destaques: string[];
+};
+
+/** Atualiza nome, descrição, valores, limites e benefícios de um plano SaaS (exclusivo Super-Admin). */
+export async function atualizarPlanoSaaSConfig(ctx: Contexto, dados: DadosEdicaoPlanoSaaS) {
   if (!ctx.superAdmin) {
-    throw new ErroNegocio("Somente o Super-Admin pode editar os valores dos planos.");
+    throw new ErroNegocio("Somente o Super-Admin pode editar a configuração dos planos.");
   }
-  if (!Number.isFinite(valorMensal) || valorMensal < 0) {
+  if (!Number.isFinite(dados.valorMensal) || dados.valorMensal < 0) {
     throw new ErroNegocio("Informe um valor mensal válido (>= 0).");
   }
+  const valorNormal =
+    dados.valorNormalMensal !== undefined && dados.valorNormalMensal !== null && Number.isFinite(dados.valorNormalMensal) && dados.valorNormalMensal > 0
+      ? dados.valorNormalMensal
+      : null;
 
-  const base = obterDefinicaoPlano(codigoPlano);
+  const base = obterDefinicaoPlano(dados.codigo);
+  const nome = dados.nome.trim() || base.nome;
+  const descricao = dados.descricao.trim() || base.descricao;
+  const limiteUsuarios = Math.max(1, Math.round(dados.limiteUsuarios || base.limiteUsuarios));
+  const limiteLeads = Math.max(1, Math.round(dados.limiteLeads || base.limiteLeads));
+  const limiteEmpreendimentos = Math.max(1, Math.round(dados.limiteEmpreendimentos || base.limiteEmpreendimentos));
+  const limiteAnalisesIAMes = Math.max(0, Math.round(dados.limiteAnalisesIAMes ?? base.limiteAnalisesIAMes));
+  const destaques = dados.destaques.map((d) => d.trim()).filter(Boolean);
+
   const existente = await prisma.planoSaaSConfig.findUnique({ where: { codigo: base.codigo } });
   const valorAnterior = existente ? Number(existente.valorMensal) : base.valorMensal;
 
@@ -194,21 +225,37 @@ export async function atualizarValorPlanoSaaS(
       where: { codigo: base.codigo },
       create: {
         codigo: base.codigo,
-        nome: base.nome,
-        descricao: base.descricao,
-        valorMensal,
-        limiteUsuarios: base.limiteUsuarios,
-        limiteLeads: base.limiteLeads,
-        limiteEmpreendimentos: base.limiteEmpreendimentos,
+        nome,
+        descricao,
+        valorMensal: dados.valorMensal,
+        valorNormalMensal: valorNormal,
+        limiteUsuarios,
+        limiteLeads,
+        limiteEmpreendimentos,
+        limiteAnalisesIAMes,
+        destaques: destaques.length > 0 ? destaques : base.destaques,
       },
       update: {
-        valorMensal,
+        nome,
+        descricao,
+        valorMensal: dados.valorMensal,
+        valorNormalMensal: valorNormal,
+        limiteUsuarios,
+        limiteLeads,
+        limiteEmpreendimentos,
+        limiteAnalisesIAMes,
+        destaques: destaques.length > 0 ? destaques : base.destaques,
       },
     });
 
     await tx.empresa.updateMany({
       where: { plano: base.codigo },
-      data: { valorMensal },
+      data: {
+        valorMensal: dados.valorMensal,
+        limiteUsuarios,
+        limiteLeads,
+        limiteEmpreendimentos,
+      },
     });
 
     await registrarHistorico(
@@ -216,9 +263,9 @@ export async function atualizarValorPlanoSaaS(
       ctx,
       "PlanoSaaSConfig",
       base.codigo,
-      "valorMensal",
-      String(valorAnterior),
-      String(valorMensal),
+      "configuracao",
+      `R$ ${valorAnterior}`,
+      `${nome} · R$ ${dados.valorMensal} · Usuários ${limiteUsuarios} · Leads ${limiteLeads} · Obras ${limiteEmpreendimentos}`,
     );
   });
 }

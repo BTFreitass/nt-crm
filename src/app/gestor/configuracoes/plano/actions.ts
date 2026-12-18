@@ -5,8 +5,9 @@ import { exigirContexto } from "@/lib/auth";
 import { executar, type Resultado } from "@/lib/result";
 import {
   alterarPlanoEmpresa,
+  atualizarPlanoSaaSConfig,
   atualizarValorFaturaSaaS,
-  atualizarValorPlanoSaaS,
+  type DadosEdicaoPlanoSaaS,
   pagarFaturaSaaS,
   verificarInadimplenciaEmpresa,
 } from "@/modules/saas/planos.service";
@@ -40,14 +41,14 @@ export async function verificarInadimplenciaAction(): Promise<Resultado<{ vencid
   });
 }
 
-export async function atualizarValorPlanoAction(
-  codigoPlano: string,
-  valorMensal: number,
+export async function atualizarPlanoConfigAction(
+  dados: DadosEdicaoPlanoSaaS,
 ): Promise<Resultado<undefined>> {
   return executar(async () => {
     const ctx = await exigirContexto("GESTOR");
-    await atualizarValorPlanoSaaS(ctx, codigoPlano, valorMensal);
+    await atualizarPlanoSaaSConfig(ctx, dados);
     revalidatePath(ROTA);
+    revalidatePath("/");
     return undefined;
   });
 }

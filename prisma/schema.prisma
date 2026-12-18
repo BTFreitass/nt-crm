@@ -1743,15 +1743,18 @@ model SimulacaoFinanciamento {
   @@index([empresaId, preCadastroId])
 }
 
-/// Configuração editável pelo Super-Admin dos valores e limites dos planos SaaS.
+/// Configuração editável pelo Super-Admin dos valores, limites e benefícios dos planos SaaS.
 model PlanoSaaSConfig {
   codigo                String   @id
   nome                  String
   descricao             String
   valorMensal           Decimal  @db.Decimal(14, 2)
+  valorNormalMensal     Decimal? @db.Decimal(14, 2)
   limiteUsuarios        Int
   limiteLeads           Int
   limiteEmpreendimentos Int
+  limiteAnalisesIAMes   Int      @default(0)
+  destaques             Json?
   atualizadoEm          DateTime @updatedAt
 }
 

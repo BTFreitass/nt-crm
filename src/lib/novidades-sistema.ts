@@ -20,6 +20,22 @@ export type AtualizacaoSistema = {
  */
 export const ATUALIZACOES_SISTEMA: AtualizacaoSistema[] = [
   {
+    id: "2026-12-18-editar-planos-completo-home",
+    data: "18/12/2026",
+    titulo: "Edição Completa de Planos (Limites, Benefícios e Site Inicial)",
+    resumo: "Super-Admin agora edita valores, limites de uso e benefícios de cada plano com reflexo automático na página inicial do site.",
+    itens: [
+      {
+        tipo: "acrescentado",
+        texto: "Modal completo 'Editar' em cada plano (/gestor/configuracoes/plano) para alterar nome, descrição, valor mensal, preço riscado, limites (usuários, leads, empreendimentos e IA/mês, com opção Ilimitado) e a lista de benefícios.",
+      },
+      {
+        tipo: "modificado",
+        texto: "Página inicial pública (/) sincronizada em tempo real com os planos configurados no banco de dados (cards, tabela comparativa, faixa de fundadores e FAQ).",
+      },
+    ],
+  },
+  {
     id: "2026-12-18-editar-planos-faturas",
     data: "18/12/2026",
     titulo: "Edição de Valores de Planos e Faturas (Super-Admin)",
