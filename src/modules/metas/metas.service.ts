@@ -8,10 +8,43 @@ export const salvarMetaSchema = z.object({
   corretorId: z.string().nullable().optional(),
   metaVgv: z.coerce.number().min(0, "Meta de VGV deve ser positiva"),
   metaVendas: z.coerce.number().int().min(0, "Meta de vendas deve ser >= 0"),
+  metaPastas: z.coerce.number().int().min(0, "Meta de pastas deve ser >= 0").default(0),
 });
 
 export function competenciaAtual(): string {
   return diaSP().slice(0, 7);
+}
+
+export function competenciaAnterior(base = competenciaAtual()): string {
+  const [anoStr, mesStr] = base.split("-");
+  let ano = Number(anoStr);
+  let mes = Number(mesStr) - 1;
+  if (mes <= 0) {
+    mes = 12;
+    ano -= 1;
+  }
+  return `${ano}-${String(mes).padStart(2, "0")}`;
+}
+
+const MESES_PT = [
+  "Janeiro",
+  "Fevereiro",
+  "Março",
+  "Abril",
+  "Maio",
+  "Junho",
+  "Julho",
+  "Agosto",
+  "Setembro",
+  "Outubro",
+  "Novembro",
+  "Dezembro",
+];
+
+function rotuloCompetencia(competencia: string): string {
+  const [anoStr, mesStr] = competencia.split("-");
+  const idx = Number(mesStr) - 1;
+  return `${MESES_PT[idx] ?? mesStr}/${anoStr}`;
 }
 
 function intervaloCompetencia(competencia: string): { inicio: Date; fim: Date } {
@@ -28,9 +61,12 @@ export interface RankingCorretorMeta {
   nome: string;
   vendas: number;
   vgv: number;
+  pastas: number;
   metaVgv: number;
   metaVendas: number;
+  metaPastas: number;
   percentualVgv: number;
+  percentualPastas: number;
   medalha: "OURO" | "PRATA" | "BRONZE" | null;
 }
 
@@ -39,7 +75,7 @@ export async function obterPainelMetas(ctx: Contexto, competenciaInput?: string)
     competenciaInput && /^\d{4}-\d{2}$/.test(competenciaInput) ? competenciaInput : competenciaAtual();
   const { inicio, fim } = intervaloCompetencia(competencia);
 
-  const [metas, corretores, reservas] = await Promise.all([
+  const [metas, corretores, reservas, pastasAgrupadas] = await Promise.all([
     prisma.metaComercial.findMany({
       where: { empresaId: ctx.empresaId, competencia },
       orderBy: { criadoEm: "desc" },
@@ -65,12 +101,28 @@ export async function obterPainelMetas(ctx: Contexto, competenciaInput?: string)
         valorTotal: true,
       },
     }),
+    prisma.preCadastro.groupBy({
+      by: ["corretorId"],
+      where: {
+        empresaId: ctx.empresaId,
+        criadoEm: { gte: inicio, lt: fim },
+      },
+      _count: { _all: true },
+    }),
   ]);
 
   const metaEmpresa = metas.find((m) => m.corretorId === null);
   const metaPorCorretor = new Map(
     metas.filter((m) => m.corretorId !== null).map((m) => [m.corretorId!, m]),
   );
+
+  const pastasPorCorretor = new Map<string, number>();
+  let pastasTotal = 0;
+  for (const g of pastasAgrupadas) {
+    const qtd = g._count._all;
+    pastasPorCorretor.set(g.corretorId, qtd);
+    pastasTotal += qtd;
+  }
 
   const realizadoPorCorretor = new Map<string, { vendas: number; vgv: number }>();
   let vgvTotal = 0;
@@ -88,18 +140,24 @@ export async function obterPainelMetas(ctx: Contexto, competenciaInput?: string)
 
   const rankingBase = corretores.map((c) => {
     const real = realizadoPorCorretor.get(c.id) ?? { vendas: 0, vgv: 0 };
+    const pastas = pastasPorCorretor.get(c.id) ?? 0;
     const meta = metaPorCorretor.get(c.id);
     const metaVgv = meta ? Number(meta.metaVgv) : 0;
     const metaVendas = meta ? meta.metaVendas : 0;
+    const metaPastas = meta ? meta.metaPastas : 0;
     const percentualVgv = metaVgv > 0 ? Math.min(200, Math.round((real.vgv / metaVgv) * 100)) : 0;
+    const percentualPastas = metaPastas > 0 ? Math.min(200, Math.round((pastas / metaPastas) * 100)) : 0;
     return {
       corretorId: c.id,
       nome: c.nome,
       vendas: real.vendas,
       vgv: real.vgv,
+      pastas,
       metaVgv,
       metaVendas,
+      metaPastas,
       percentualVgv,
+      percentualPastas,
       medalha: null as "OURO" | "PRATA" | "BRONZE" | null,
     };
   });
@@ -107,27 +165,32 @@ export async function obterPainelMetas(ctx: Contexto, competenciaInput?: string)
   rankingBase.sort((a, b) => {
     if (b.vgv !== a.vgv) return b.vgv - a.vgv;
     if (b.vendas !== a.vendas) return b.vendas - a.vendas;
+    if (b.pastas !== a.pastas) return b.pastas - a.pastas;
     return a.nome.localeCompare(b.nome);
   });
 
   const medalhas: Array<"OURO" | "PRATA" | "BRONZE"> = ["OURO", "PRATA", "BRONZE"];
   const ranking: RankingCorretorMeta[] = rankingBase.map((item, idx) => ({
     ...item,
-    medalha: idx < 3 && item.vgv > 0 ? medalhas[idx] : null,
+    medalha: idx < 3 && (item.vgv > 0 || item.pastas > 0) ? medalhas[idx] : null,
   }));
 
   const metaEmpresaVgv = metaEmpresa ? Number(metaEmpresa.metaVgv) : 0;
   const metaEmpresaVendas = metaEmpresa ? metaEmpresa.metaVendas : 0;
+  const metaEmpresaPastas = metaEmpresa ? metaEmpresa.metaPastas : 0;
 
   return {
     competencia,
     empresa: {
       vgvRealizado: vgvTotal,
       vendasRealizadas: vendasTotal,
+      pastasRealizadas: pastasTotal,
       metaVgv: metaEmpresaVgv,
       metaVendas: metaEmpresaVendas,
+      metaPastas: metaEmpresaPastas,
       percentualVgv: metaEmpresaVgv > 0 ? Math.min(200, Math.round((vgvTotal / metaEmpresaVgv) * 100)) : 0,
       percentualVendas: metaEmpresaVendas > 0 ? Math.min(200, Math.round((vendasTotal / metaEmpresaVendas) * 100)) : 0,
+      percentualPastas: metaEmpresaPastas > 0 ? Math.min(200, Math.round((pastasTotal / metaEmpresaPastas) * 100)) : 0,
     },
     corretores,
     ranking,
@@ -139,8 +202,9 @@ export async function salvarMetaComercial(ctx: Contexto, raw: z.input<typeof sal
   if (!parsed.success) {
     return { ok: false as const, erro: parsed.error.issues[0]?.message ?? "Dados inválidos" };
   }
-  const { competencia, metaVgv, metaVendas } = parsed.data;
+  const { competencia, metaVgv, metaVendas, metaPastas } = parsed.data;
   const corretorId = parsed.data.corretorId || null;
+  const podeDefinirMetaPastas = ctx.perfil === "GESTOR" || ctx.superAdmin;
 
   if (corretorId) {
     const u = await prisma.usuario.findFirst({
@@ -156,13 +220,17 @@ export async function salvarMetaComercial(ctx: Contexto, raw: z.input<typeof sal
       competencia,
       corretorId,
     },
-    select: { id: true },
+    select: { id: true, metaPastas: true },
   });
 
   if (existente) {
     await prisma.metaComercial.update({
       where: { id: existente.id },
-      data: { metaVgv, metaVendas },
+      data: {
+        metaVgv,
+        metaVendas,
+        metaPastas: podeDefinirMetaPastas ? metaPastas : existente.metaPastas,
+      },
     });
   } else {
     await prisma.metaComercial.create({
@@ -172,9 +240,55 @@ export async function salvarMetaComercial(ctx: Contexto, raw: z.input<typeof sal
         corretorId,
         metaVgv,
         metaVendas,
+        metaPastas: podeDefinirMetaPastas ? metaPastas : 0,
       },
     });
   }
 
   return { ok: true as const };
+}
+
+export type AlertaPromocaoMetaPastas = {
+  competencia: string;
+  rotuloMes: string;
+  pastasRealizadas: number;
+  metaPastas: number;
+};
+
+/**
+ * Verifica na virada do mês se o corretor NÃO atingiu sua meta individual de pastas subidas
+ * do mês anterior (definida pelo Gestor) para exibir o modal bem-humorado de "Você foi promovido/promovida!".
+ */
+export async function verificarPromocaoMesAnterior(ctx: Contexto): Promise<AlertaPromocaoMetaPastas | null> {
+  if (ctx.perfil !== "CORRETOR") return null;
+
+  const compAnterior = competenciaAnterior();
+  const meta = await prisma.metaComercial.findFirst({
+    where: {
+      empresaId: ctx.empresaId,
+      competencia: compAnterior,
+      corretorId: ctx.usuarioId,
+      metaPastas: { gt: 0 },
+    },
+    select: { metaPastas: true },
+  });
+  if (!meta) return null;
+
+  const { inicio, fim } = intervaloCompetencia(compAnterior);
+  const pastasRealizadas = await prisma.preCadastro.count({
+    where: {
+      empresaId: ctx.empresaId,
+      corretorId: ctx.usuarioId,
+      criadoEm: { gte: inicio, lt: fim },
+    },
+  });
+
+  if (pastasRealizadas >= meta.metaPastas) return null;
+
+  return {
+    competencia: compAnterior,
+    rotuloMes: rotuloCompetencia(compAnterior),
+    pastasRealizadas,
+    metaPastas: meta.metaPastas,
+  };
 }

@@ -2,9 +2,10 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Award, Flame, Medal, Target, Trophy } from "lucide-react";
+import { Award, Flame, FolderUp, Medal, PartyPopper, Target, Trophy } from "lucide-react";
 import { formatarMoeda } from "@/lib/format";
 import type { RankingCorretorMeta } from "@/modules/metas/metas.service";
+import { ModalPromocaoFogos } from "@/components/shared/ModalPromocaoFogos";
 import { salvarMetaAction } from "./actions";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -18,10 +19,13 @@ interface PainelMetasProps {
   empresa: {
     vgvRealizado: number;
     vendasRealizadas: number;
+    pastasRealizadas: number;
     metaVgv: number;
     metaVendas: number;
+    metaPastas: number;
     percentualVgv: number;
     percentualVendas: number;
+    percentualPastas: number;
   };
   corretores: Array<{ id: string; nome: string }>;
   ranking: RankingCorretorMeta[];
@@ -33,18 +37,23 @@ export function PainelMetas({ perfil = "GESTOR", competencia, empresa, corretore
   const [alvo, setAlvo] = useState("__EMPRESA__");
   const [metaVgv, setMetaVgv] = useState(empresa.metaVgv > 0 ? String(empresa.metaVgv) : "1500000");
   const [metaVendas, setMetaVendas] = useState(empresa.metaVendas > 0 ? String(empresa.metaVendas) : "5");
+  const [metaPastas, setMetaPastas] = useState(empresa.metaPastas > 0 ? String(empresa.metaPastas) : "15");
+  const [previaFesta, setPreviaFesta] = useState(false);
   const [mensagem, setMensagem] = useState<{ tipo: "ok" | "erro"; texto: string } | null>(null);
   const [pendente, startTransition] = useTransition();
+  const ehGestor = perfil === "GESTOR";
 
   function trocarAlvo(novoAlvo: string) {
     setAlvo(novoAlvo);
     if (novoAlvo === "__EMPRESA__") {
       setMetaVgv(empresa.metaVgv > 0 ? String(empresa.metaVgv) : "1500000");
       setMetaVendas(empresa.metaVendas > 0 ? String(empresa.metaVendas) : "5");
+      setMetaPastas(empresa.metaPastas > 0 ? String(empresa.metaPastas) : "15");
     } else {
       const item = ranking.find((r) => r.corretorId === novoAlvo);
       setMetaVgv(item && item.metaVgv > 0 ? String(item.metaVgv) : "450000");
       setMetaVendas(item && item.metaVendas > 0 ? String(item.metaVendas) : "2");
+      setMetaPastas(item && item.metaPastas > 0 ? String(item.metaPastas) : "5");
     }
   }
 
@@ -95,7 +104,7 @@ export function PainelMetas({ perfil = "GESTOR", competencia, empresa, corretore
       </div>
 
       {/* Termômetro da Meta da Empresa */}
-      <div className="grid gap-4 md:grid-cols-2">
+      <div className="grid gap-4 md:grid-cols-3">
         <Card className="border-primary/30">
           <CardHeader className="pb-2">
             <CardDescription className="flex items-center justify-between">
@@ -155,6 +164,36 @@ export function PainelMetas({ perfil = "GESTOR", competencia, empresa, corretore
             </p>
           </CardContent>
         </Card>
+
+        <Card className="border-amber-500/30">
+          <CardHeader className="pb-2">
+            <CardDescription className="flex items-center justify-between">
+              <span className="inline-flex items-center gap-1">
+                <FolderUp className="size-3.5 text-amber-500" /> Pastas Subidas (Pré-cadastros)
+              </span>
+              <Badge variant={empresa.percentualPastas >= 100 ? "default" : "secondary"}>
+                {empresa.percentualPastas}% atingido
+              </Badge>
+            </CardDescription>
+            <CardTitle className="text-2xl">
+              {empresa.pastasRealizadas}{" "}
+              <span className="text-sm font-normal text-muted-foreground">
+                / {empresa.metaPastas > 0 ? `${empresa.metaPastas} pastas` : "meta não definida"}
+              </span>
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="h-3 w-full overflow-hidden rounded-full bg-muted">
+              <div
+                className="h-full rounded-full bg-amber-500 transition-all duration-500"
+                style={{ width: `${Math.min(100, empresa.percentualPastas)}%` }}
+              />
+            </div>
+            <p className="mt-2 text-xs text-muted-foreground">
+              Pastas individuais definidas pelo Gestor. Quem não bater na virada do mês recebe o aviso festivo! 🎆
+            </p>
+          </CardContent>
+        </Card>
       </div>
 
       {/* Pódio Top 3 */}
@@ -185,8 +224,9 @@ export function PainelMetas({ perfil = "GESTOR", competencia, empresa, corretore
                 <CardContent className="text-sm">
                   <p className="text-xl font-bold text-primary">{formatarMoeda(c.vgv)}</p>
                   <p className="text-xs text-muted-foreground">
-                    {c.vendas} {c.vendas === 1 ? "venda" : "vendas"} no mês
-                    {c.metaVgv > 0 ? ` · Meta: ${formatarMoeda(c.metaVgv)} (${c.percentualVgv}%)` : ""}
+                    {c.vendas} {c.vendas === 1 ? "venda" : "vendas"} · {c.pastas} {c.pastas === 1 ? "pasta" : "pastas"}
+                    {c.metaPastas > 0 ? ` (meta ${c.metaPastas})` : ""}
+                    {c.metaVgv > 0 ? ` · VGV ${c.percentualVgv}%` : ""}
                   </p>
                 </CardContent>
               </Card>
@@ -227,20 +267,44 @@ export function PainelMetas({ perfil = "GESTOR", competencia, empresa, corretore
                       <div className="text-right">
                         <span className="font-bold">{formatarMoeda(r.vgv)}</span>
                         <span className="ml-2 text-xs text-muted-foreground">
-                          ({r.vendas} {r.vendas === 1 ? "venda" : "vendas"})
+                          ({r.vendas} {r.vendas === 1 ? "venda" : "vendas"} · {r.pastas}{" "}
+                          {r.pastas === 1 ? "pasta" : "pastas"})
                         </span>
                       </div>
                     </div>
                     {r.metaVgv > 0 && (
                       <div className="mt-2">
                         <div className="flex justify-between text-[11px] text-muted-foreground">
-                          <span>Meta: {formatarMoeda(r.metaVgv)}</span>
+                          <span>Meta VGV: {formatarMoeda(r.metaVgv)}</span>
                           <span className="font-medium text-foreground">{r.percentualVgv}%</span>
                         </div>
                         <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-muted">
                           <div
                             className="h-full rounded-full bg-primary"
                             style={{ width: `${Math.min(100, r.percentualVgv)}%` }}
+                          />
+                        </div>
+                      </div>
+                    )}
+                    {r.metaPastas > 0 && (
+                      <div className="mt-2">
+                        <div className="flex justify-between text-[11px] text-muted-foreground">
+                          <span className="inline-flex items-center gap-1">
+                            <FolderUp className="size-3 text-amber-500" />
+                            Meta de Pastas: {r.pastas} / {r.metaPastas}
+                          </span>
+                          <span
+                            className={`font-medium ${
+                              r.pastas >= r.metaPastas ? "text-emerald-600 dark:text-emerald-400" : "text-amber-600 dark:text-amber-400"
+                            }`}
+                          >
+                            {r.percentualPastas}%
+                          </span>
+                        </div>
+                        <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-muted">
+                          <div
+                            className={`h-full rounded-full ${r.pastas >= r.metaPastas ? "bg-emerald-500" : "bg-amber-500"}`}
+                            style={{ width: `${Math.min(100, r.percentualPastas)}%` }}
                           />
                         </div>
                       </div>
@@ -310,6 +374,26 @@ export function PainelMetas({ perfil = "GESTOR", competencia, empresa, corretore
                 />
               </div>
 
+              <div className="grid gap-1">
+                <Label htmlFor="metaPastas" className="flex items-center justify-between">
+                  <span>Meta de Pastas Subidas</span>
+                  {!ehGestor && <span className="text-[10px] font-normal text-muted-foreground">Exclusivo do Gestor</span>}
+                </Label>
+                <Input
+                  id="metaPastas"
+                  name="metaPastas"
+                  type="number"
+                  min={0}
+                  step="1"
+                  disabled={!ehGestor}
+                  value={metaPastas}
+                  onChange={(e) => setMetaPastas(e.target.value)}
+                />
+                <p className="text-[11px] text-muted-foreground">
+                  Se o corretor não bater esta meta individual na virada do mês, ele vê o modal festivo com fogos de artifício.
+                </p>
+              </div>
+
               {mensagem && (
                 <p
                   className={`rounded-md p-2 text-xs ${
@@ -325,10 +409,34 @@ export function PainelMetas({ perfil = "GESTOR", competencia, empresa, corretore
               <Button type="submit" disabled={pendente}>
                 {pendente ? "Salvando..." : "Salvar meta"}
               </Button>
+
+              {ehGestor && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setPreviaFesta(true)}
+                  className="gap-1.5 text-xs"
+                >
+                  <PartyPopper className="size-3.5 text-amber-500" />
+                  Visualizar modal de fogos (prévia)
+                </Button>
+              )}
             </form>
           </CardContent>
         </Card>
       </div>
+
+      <ModalPromocaoFogos
+        previaAberta={previaFesta}
+        onFecharPrevia={() => setPreviaFesta(false)}
+        alerta={{
+          competencia,
+          rotuloMes: competencia,
+          pastasRealizadas: 2,
+          metaPastas: Number(metaPastas) > 0 ? Number(metaPastas) : 5,
+        }}
+      />
     </div>
   );
 }

@@ -1381,6 +1381,7 @@ model MetaComercial {
   competencia String
   metaVgv     Decimal  @db.Decimal(14, 2)
   metaVendas  Int      @default(0)
+  metaPastas  Int      @default(0)
   criadoEm    DateTime @default(now())
 
   empresa  Empresa  @relation(fields: [empresaId], references: [id])

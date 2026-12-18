@@ -20,6 +20,22 @@ export type AtualizacaoSistema = {
  */
 export const ATUALIZACOES_SISTEMA: AtualizacaoSistema[] = [
   {
+    id: "2026-12-18-meta-pastas-fogos",
+    data: "18/12/2026",
+    titulo: "Meta Individual de Pastas Subidas & Modal Festivo na Gamificação",
+    resumo: "Novo acompanhamento de metas de pastas por corretor (definida pelo Gestor) com surpresa festiva na virada do mês.",
+    itens: [
+      {
+        tipo: "acrescentado",
+        texto: "Meta individual de Pastas Subidas na tela de Metas & Gamificação (/gestor/metas), definida exclusivamente pelo Gestor com barra de progresso no ranking e pódio.",
+      },
+      {
+        tipo: "acrescentado",
+        texto: "Modal festivo com fogos de artifício animados na virada do mês ('Parabéns! Você foi promovido/promovida!') para o corretor que não atingir sua meta individual de pastas, com botão de prévia para o Gestor.",
+      },
+    ],
+  },
+  {
     id: "2026-12-18-doc-obs-changelog",
     data: "18/12/2026",
     titulo: "Observações na Documentação & Sino de Atualizações",

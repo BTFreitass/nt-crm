@@ -12,21 +12,24 @@ import { BarraMobile } from "@/components/shared/BarraMobile";
 import { SinoNotificacoes } from "@/components/shared/SinoNotificacoes";
 import { NovidadesSistema } from "@/components/shared/NovidadesSistema";
 import { InstaladorPwa } from "@/components/shared/InstaladorPwa";
+import { ModalPromocaoFogos } from "@/components/shared/ModalPromocaoFogos";
 import { MenuUsuario } from "@/components/shared/MenuUsuario";
 import { SeletorPainel } from "@/components/shared/SeletorPainel";
 import { PAINEIS, menuDoPainel, perfisAcessiveis } from "@/lib/paineis";
 import { obterModulosDesativadosEfetivos } from "@/lib/modulos";
 import { exigirContexto, auth, obterMarcaEmpresaSessao } from "@/lib/auth";
 import { contarNotificacoesNaoLidas } from "@/modules/notificacoes/notificacoes.service";
+import { verificarPromocaoMesAnterior } from "@/modules/metas/metas.service";
 import { escolherPainelAction } from "@/app/actions/shell";
 
 /** Moldura comum dos 6 painéis: menu superior, busca, notificações e avatar. */
 export async function AppShell({ perfil, children }: { perfil: Perfil; children: React.ReactNode }) {
   const ctx = await exigirContexto(perfil);
-  const [session, naoLidas, empresa] = await Promise.all([
+  const [session, naoLidas, empresa, alertaPromocao] = await Promise.all([
     auth(),
     contarNotificacoesNaoLidas(ctx),
     obterMarcaEmpresaSessao(ctx.usuarioId),
+    verificarPromocaoMesAnterior(ctx),
   ]);
   const perfisUsuario = session?.user.perfis ?? [perfil];
   const ehSuperAdmin = Boolean(session?.user.superAdmin);
@@ -125,6 +128,7 @@ export async function AppShell({ perfil, children }: { perfil: Perfil; children:
       <RastreadorAcesso perfil={perfil} />
       <main className="w-full flex-1 px-3 py-4 pb-24 sm:px-5 sm:py-6 md:pb-6">{children}</main>
       <BarraMobile perfil={perfil} modulosDesativados={modulosDesativados} />
+      <ModalPromocaoFogos usuarioId={ctx.usuarioId} alerta={alertaPromocao} />
     </div>
   );
 }
