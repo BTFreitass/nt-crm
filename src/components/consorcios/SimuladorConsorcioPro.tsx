@@ -19,6 +19,8 @@ import { toast } from "sonner";
 import type { Perfil } from "@/generated/prisma/enums";
 import { salvarSimulacaoConsorcioAction } from "@/app/actions/consorcio-pro";
 import { formatarMoeda, linkWhatsApp } from "@/lib/format";
+import { imprimirPropostaConsorcioPdf } from "@/lib/pdf-proposta";
+import { Printer } from "lucide-react";
 import {
   ADMINISTRADORAS_CONSORCIO,
   calcularSimulacaoPro,
@@ -194,6 +196,29 @@ export function SimuladorConsorcioPro({
         <div className="flex flex-wrap items-center gap-2">
           <Button asChild variant="outline" size="sm">
             <Link href={`${base}/simulacoes`}>Minhas Simulações</Link>
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="gap-1.5"
+            onClick={() => {
+              const ok = imprimirPropostaConsorcioPdf({
+                clienteNome: clienteNome || "Cliente",
+                administradora: p.administradora,
+                categoria: nome || "Consórcio",
+                valorCarta: resultado.creditoTotal,
+                creditoLiquido: resultado.creditoLiquido,
+                prazoMeses: p.prazoMeses,
+                parcelaInicial: resultado.parcelaInicial,
+                parcelaPosContemplacao: resultado.parcelaPosContemplacao,
+                lanceTotal: resultado.lanceTotalValor,
+                taxaAdmPct: p.taxaAdmPct,
+              });
+              if (!ok) toast.error("Permita pop-ups no navegador para gerar o PDF.");
+            }}
+          >
+            <Printer className="size-3.5" /> Baixar PDF timbrado
           </Button>
           <Button type="button" disabled={pendente} onClick={() => salvar("EM_ANALISE")} className="gap-1.5">
             {pendente ? <Loader2 className="size-4 animate-spin" /> : <Save className="size-4" />}

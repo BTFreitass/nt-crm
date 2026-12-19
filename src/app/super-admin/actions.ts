@@ -5,7 +5,12 @@ import type { StatusAssinatura } from "@/generated/prisma/enums";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { ErroNegocio, executar, type Resultado } from "@/lib/result";
-import { atualizarEmpresaSuperAdmin, verificarSuperAdmin } from "@/modules/saas/superadmin.service";
+import {
+  atualizarEmpresaSuperAdmin,
+  estenderTrialSuperAdmin,
+  gerarFaturaManualSuperAdmin,
+  verificarSuperAdmin,
+} from "@/modules/saas/superadmin.service";
 
 export async function atualizarEmpresaSaasAction(
   empresaId: string,
@@ -15,6 +20,26 @@ export async function atualizarEmpresaSaasAction(
     const session = await auth();
     if (!session?.user?.id) throw new ErroNegocio("Sessão expirada.");
     await atualizarEmpresaSuperAdmin(session.user.id, empresaId, dados);
+    revalidatePath("/super-admin");
+    return undefined;
+  });
+}
+
+export async function estenderTrialEmpresaSaasAction(empresaId: string): Promise<Resultado<undefined>> {
+  return executar(async () => {
+    const session = await auth();
+    if (!session?.user?.id) throw new ErroNegocio("Sessão expirada.");
+    await estenderTrialSuperAdmin(session.user.id, empresaId, 14);
+    revalidatePath("/super-admin");
+    return undefined;
+  });
+}
+
+export async function gerarFaturaEmpresaSaasAction(empresaId: string): Promise<Resultado<undefined>> {
+  return executar(async () => {
+    const session = await auth();
+    if (!session?.user?.id) throw new ErroNegocio("Sessão expirada.");
+    await gerarFaturaManualSuperAdmin(session.user.id, empresaId);
     revalidatePath("/super-admin");
     return undefined;
   });

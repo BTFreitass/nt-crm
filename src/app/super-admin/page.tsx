@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { FileSearch, Shield } from "lucide-react";
+import { Bug, FileSearch, Shield } from "lucide-react";
 import { auth } from "@/lib/auth";
 import { sairAction } from "@/app/actions/shell";
 import { formatarMoeda } from "@/lib/format";
@@ -31,7 +31,18 @@ export default async function SuperAdminPage() {
               <Shield className="size-3.5" /> Super-Admin SaaS
             </span>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <Button asChild size="sm" variant="outline" className="gap-1.5">
+              <Link href="/super-admin/erros">
+                <Bug className="size-3.5 text-destructive" />
+                Central de Erros
+                {dados.errosAbertos > 0 && (
+                  <span className="rounded-full bg-destructive px-1.5 py-0.5 text-[10px] font-bold text-destructive-foreground">
+                    {dados.errosAbertos}
+                  </span>
+                )}
+              </Link>
+            </Button>
             <Button asChild size="sm" variant="outline">
               <Link href="/super-admin/logs">
                 <FileSearch className="size-3.5 text-primary" /> Logs & Auditoria
@@ -55,10 +66,10 @@ export default async function SuperAdminPage() {
           <p className="text-sm text-muted-foreground">Acompanhe todas as empresas cadastradas, MRR, planos e bloqueios por inadimplência.</p>
         </div>
 
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
           <Card>
             <CardHeader className="pb-2">
-              <CardDescription>MRR (Receita mensal recorrente)</CardDescription>
+              <CardDescription>MRR (Receita mensal)</CardDescription>
               <CardTitle className="text-2xl text-emerald-600">{formatarMoeda(dados.mrr)}</CardTitle>
             </CardHeader>
           </Card>
@@ -70,15 +81,27 @@ export default async function SuperAdminPage() {
               </CardTitle>
             </CardHeader>
           </Card>
+          <Card className={dados.trialsVencendo > 0 ? "border-amber-500/40 bg-amber-500/[0.04]" : ""}>
+            <CardHeader className="pb-2">
+              <CardDescription>Trials vencendo (7d)</CardDescription>
+              <CardTitle className="text-2xl text-amber-600 dark:text-amber-400">{dados.trialsVencendo}</CardTitle>
+            </CardHeader>
+          </Card>
+          <Card className={dados.inadimplentes > 0 ? "border-destructive/40 bg-destructive/[0.04]" : ""}>
+            <CardHeader className="pb-2">
+              <CardDescription>Inadimplentes / Bloq.</CardDescription>
+              <CardTitle className="text-2xl text-destructive">{dados.inadimplentes}</CardTitle>
+            </CardHeader>
+          </Card>
           <Card>
             <CardHeader className="pb-2">
-              <CardDescription>Total de usuários na plataforma</CardDescription>
+              <CardDescription>Usuários na plataforma</CardDescription>
               <CardTitle className="text-2xl">{dados.totalUsuarios}</CardTitle>
             </CardHeader>
           </Card>
           <Card>
             <CardHeader className="pb-2">
-              <CardDescription>Total de leads gerenciados</CardDescription>
+              <CardDescription>Leads gerenciados</CardDescription>
               <CardTitle className="text-2xl">{dados.totalLeads}</CardTitle>
             </CardHeader>
           </Card>
@@ -94,6 +117,8 @@ export default async function SuperAdminPage() {
             statusAssinatura: e.statusAssinatura,
             valorMensal: Number(e.valorMensal),
             ativa: e.ativa,
+            trialAte: e.trialAte?.toISOString() ?? null,
+            faturasAbertas: e.faturasSaaS.filter((f) => f.status === "ABERTA" || f.status === "VENCIDA").length,
             aceiteTermosEm: e.aceiteTermosEm?.toISOString() ?? null,
             criadoEm: e.criadoEm.toISOString(),
             usuarios: e._count.usuarios,

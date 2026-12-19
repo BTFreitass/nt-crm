@@ -17,6 +17,7 @@ import {
   inferirCategoriaDocumento,
   type CategoriaDocumento,
 } from "./catalogo-pf-pj";
+import { checklistInteligentePorPerfil, documentoCorrespondeItem } from "./checklist-perfil";
 
 export type EntidadeDoc = "Lead" | "PreCadastro" | "Reserva" | "Repasse" | "Comissao";
 
@@ -241,21 +242,55 @@ export async function documentoParaDownload(ctx: Contexto, id: string) {
   return d;
 }
 
-/** Checklist: documentos exigidos por alguma situação do processo e o estado de cada um. */
+/** Checklist: documentos exigidos por situação do processo + checklist inteligente por perfil do cliente (CLT/Autônomo/Casado/PJ). */
 export async function checklistDocumentos(ctx: Contexto, entidade: "PreCadastro" | "Reserva" | "Repasse", entidadeId: string) {
   const processo = entidade === "PreCadastro" ? "PRECADASTRO" : entidade === "Repasse" ? "REPASSE" : "RESERVA";
-  const [situacoes, docs] = await Promise.all([
+  const [situacoes, docs, pcPessoa] = await Promise.all([
     prisma.workflowSituacao.findMany({ where: { empresaId: ctx.empresaId, processo, ativa: true }, orderBy: { ordem: "asc" }, select: { nome: true, documentosObrigatorios: true } }),
     prisma.documento.findMany({ where: { empresaId: ctx.empresaId, entidade, entidadeId, excluidoEm: null }, select: { tipo: true, status: true } }),
+    entidade === "PreCadastro"
+      ? prisma.preCadastro.findFirst({
+          where: { id: entidadeId, empresaId: ctx.empresaId },
+          select: {
+            pessoa: {
+              select: {
+                tipoPessoa: true,
+                estadoCivil: true,
+                regimeTrabalho: true,
+                tem3AnosCarteira: true,
+              },
+            },
+          },
+        })
+      : Promise.resolve(null),
   ]);
+
   const itens: { tipo: string; exigidoEm: string; status: "FALTA" | StatusDocumento }[] = [];
+  const adicionarItem = (tipo: string, exigidoEm: string) => {
+    if (itens.some((i) => documentoCorrespondeItem(i.tipo, tipo))) return;
+    const enviados = docs.filter((d) => documentoCorrespondeItem(d.tipo, tipo));
+    const status = enviados.some((d) => d.status === "OK")
+      ? "OK"
+      : enviados.some((d) => d.status === "PENDENTE")
+        ? "PENDENTE"
+        : enviados.length
+          ? "RECUSADO"
+          : "FALTA";
+    itens.push({ tipo, exigidoEm, status });
+  };
+
   for (const s of situacoes) {
     for (const tipo of s.documentosObrigatorios) {
-      if (itens.some((i) => i.tipo.toLowerCase() === tipo.toLowerCase())) continue;
-      const enviados = docs.filter((d) => d.tipo.toLowerCase() === tipo.toLowerCase());
-      const status = enviados.some((d) => d.status === "OK") ? "OK" : enviados.some((d) => d.status === "PENDENTE") ? "PENDENTE" : enviados.length ? "RECUSADO" : "FALTA";
-      itens.push({ tipo, exigidoEm: s.nome, status });
+      adicionarItem(tipo, s.nome);
     }
   }
+
+  if (pcPessoa?.pessoa) {
+    const template = checklistInteligentePorPerfil(pcPessoa.pessoa);
+    for (const docTipo of template.documentos) {
+      adicionarItem(docTipo, template.rotuloPerfil);
+    }
+  }
+
   return itens;
 }

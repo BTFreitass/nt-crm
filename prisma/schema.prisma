@@ -683,6 +683,7 @@ model Mensagem {
   anexoUrl   String?
   anexoNome  String?
   anexoTipo  String?
+  statusErro String?
   criadoEm   DateTime @default(now())
 
   autor Usuario @relation(fields: [autorId], references: [id])

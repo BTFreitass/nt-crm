@@ -9,9 +9,11 @@ import {
   ExternalLink,
   Loader2,
   MessageCircle,
+  Printer,
   Sparkles,
 } from "lucide-react";
 import { toast } from "sonner";
+import { imprimirPropostaCaixaPdf } from "@/lib/pdf-proposta";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -309,6 +311,32 @@ export function SimuladorMcmvCard({
         <Button type="button" size="sm" variant="outline" disabled={salvando} onClick={() => salvarEGerarLink(false)}>
           <Copy className="mr-1.5 size-3.5" />
           Gerar e copiar link público
+        </Button>
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          onClick={() => {
+            const ok = imprimirPropostaCaixaPdf({
+              clienteNome,
+              empreendimentoNome,
+              faixaMcmv: resultado.faixaMcmv,
+              taxaJurosAa: resultado.taxaJurosAa,
+              valorImovel: Number(valorImovel) || 0,
+              entrada: resultado.entrada,
+              fgts: resultado.fgts,
+              subsidio: resultado.subsidio,
+              valorFinanciado: resultado.valorFinanciado,
+              prazoMeses: resultado.prazoMeses,
+              primeiraParcelaSac: resultado.primeiraParcelaSac,
+              ultimaParcelaSac: resultado.ultimaParcelaSac,
+              parcelaPrice: resultado.parcelaPrice,
+            });
+            if (!ok) toast.error("Permita pop-ups no navegador para gerar o PDF.");
+          }}
+        >
+          <Printer className="mr-1.5 size-3.5" />
+          Baixar PDF timbrado
         </Button>
       </div>
 

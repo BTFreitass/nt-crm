@@ -168,6 +168,7 @@ export async function enviarMensagem(
           anexoUrl,
           anexoNome,
           anexoTipo,
+          statusErro: ctx.superAdmin ? null : "ABERTO",
         },
       });
       for (const u of destinatarios) {
@@ -177,7 +178,7 @@ export async function enviarMensagem(
           usuarioId: u.id,
           titulo: "🐛 Novo relato no Chat de Erros do Sistema",
           texto: resumoNotif,
-          link: u.superAdmin ? "/super-admin/logs" : "/gestor",
+          link: u.superAdmin ? "/super-admin/erros" : "/gestor",
         });
       }
       return m;
@@ -218,6 +219,111 @@ export async function enviarMensagem(
       });
     }
     return m;
+  });
+}
+
+export type StatusErroSistema = "ABERTO" | "EM_ANALISE" | "RESOLVIDO";
+
+export type ChamadoErroSuperAdmin = {
+  id: string;
+  empresaId: string;
+  empresaNome: string;
+  autorId: string;
+  autorNome: string;
+  autorSuperAdmin: boolean;
+  texto: string;
+  anexoUrl: string | null;
+  anexoNome: string | null;
+  anexoTipo: string | null;
+  statusErro: StatusErroSistema;
+  criadoEm: string;
+};
+
+/** Lista todos os relatos do Chat de Erros de todas as empresas (exclusivo Super-Admin). */
+export async function listarChamadosErroSuperAdmin(): Promise<ChamadoErroSuperAdmin[]> {
+  const [msgs, empresas] = await Promise.all([
+    prisma.mensagem.findMany({
+      where: { entidade: "ErroSistema" },
+      include: {
+        autor: { select: { id: true, nome: true, superAdmin: true } },
+      },
+      orderBy: { criadoEm: "desc" },
+      take: 200,
+    }),
+    prisma.empresa.findMany({ select: { id: true, nome: true } }),
+  ]);
+  const empMap = new Map(empresas.map((e) => [e.id, e.nome]));
+  return msgs.map((m) => ({
+    id: m.id,
+    empresaId: m.empresaId,
+    empresaNome: empMap.get(m.empresaId) ?? "Empresa",
+    autorId: m.autor.id,
+    autorNome: m.autor.nome,
+    autorSuperAdmin: Boolean(m.autor.superAdmin),
+    texto: m.texto,
+    anexoUrl: m.anexoUrl ? `/api/mensagens/anexo/${m.id}` : null,
+    anexoNome: m.anexoNome,
+    anexoTipo: m.anexoTipo,
+    statusErro: (m.statusErro === "EM_ANALISE" || m.statusErro === "RESOLVIDO" ? m.statusErro : "ABERTO"),
+    criadoEm: m.criadoEm.toISOString(),
+  }));
+}
+
+/** Atualiza o status de um relato de erro (Aberto / Em análise / Resolvido) e avisa quem reportou ao resolver. */
+export async function atualizarStatusErroSuperAdmin(
+  mensagemId: string,
+  status: StatusErroSistema,
+) {
+  const m = await prisma.mensagem.findUnique({
+    where: { id: mensagemId },
+    select: { id: true, empresaId: true, autorId: true, entidade: true, texto: true },
+  });
+  if (!m || m.entidade !== "ErroSistema") throw new ErroNegocio("Relato de erro não encontrado.");
+
+  await prisma.$transaction(async (tx) => {
+    await tx.mensagem.update({ where: { id: mensagemId }, data: { statusErro: status } });
+    if (status === "RESOLVIDO") {
+      await notificar(tx, {
+        empresaId: m.empresaId,
+        usuarioId: m.autorId,
+        titulo: "✅ Erro reportado foi resolvido!",
+        texto: m.texto ? `Seu relato ("${m.texto.slice(0, 90)}") foi marcado como resolvido pelo suporte.` : "Seu relato no Chat de Erros foi marcado como resolvido!",
+        link: "/gestor",
+      });
+    }
+  });
+}
+
+/** Resposta direta do Super-Admin no Chat de Erros de uma empresa específica. */
+export async function responderErroSuperAdmin(
+  superAdminId: string,
+  empresaId: string,
+  destinatarioId: string,
+  texto: string,
+) {
+  const limpo = texto.trim();
+  if (!limpo) throw new ErroNegocio("Escreva uma resposta.");
+
+  await prisma.$transaction(async (tx) => {
+    await tx.mensagem.create({
+      data: {
+        empresaId,
+        entidade: "ErroSistema",
+        entidadeId: empresaId,
+        autorId: superAdminId,
+        texto: limpo,
+        statusErro: "RESOLVIDO",
+      },
+    });
+    if (destinatarioId && destinatarioId !== superAdminId) {
+      await notificar(tx, {
+        empresaId,
+        usuarioId: destinatarioId,
+        titulo: "💬 Resposta no Chat de Erros do Sistema",
+        texto: limpo.slice(0, 140),
+        link: "/gestor",
+      });
+    }
   });
 }
 

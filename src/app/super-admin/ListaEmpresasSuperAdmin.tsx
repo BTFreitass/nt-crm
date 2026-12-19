@@ -1,7 +1,7 @@
 "use client";
 
-import { useState, useTransition } from "react";
-import { Pencil, Trash2 } from "lucide-react";
+import { useMemo, useState, useTransition } from "react";
+import { CalendarPlus, Pencil, Receipt, Search, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import type { StatusAssinatura } from "@/generated/prisma/enums";
 import { PLANOS_SAAS } from "@/modules/saas/planos.regras";
@@ -14,7 +14,9 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
   atualizarEmpresaSaasAction,
+  estenderTrialEmpresaSaasAction,
   excluirEmpresaSaasAction,
+  gerarFaturaEmpresaSaasAction,
   renomearEmpresaSaasAction,
 } from "./actions";
 
@@ -27,6 +29,8 @@ type EmpresaSuperUI = {
   statusAssinatura: StatusAssinatura;
   valorMensal: number;
   ativa: boolean;
+  trialAte: string | null;
+  faturasAbertas: number;
   aceiteTermosEm: string | null;
   criadoEm: string;
   usuarios: number;
@@ -38,6 +42,19 @@ type EmpresaSuperUI = {
 export function ListaEmpresasSuperAdmin({ empresas }: { empresas: EmpresaSuperUI[] }) {
   const [pendente, startTransition] = useTransition();
   const [editando, setEditando] = useState<{ id: string; nome: string; slug: string } | null>(null);
+  const [busca, setBusca] = useState("");
+  const [filtro, setFiltro] = useState<"TODAS" | "ATIVAS" | "TRIAL" | "INADIMPLENTES">("TODAS");
+
+  const filtradas = useMemo(() => {
+    const q = busca.trim().toLowerCase();
+    return empresas.filter((e) => {
+      if (filtro === "ATIVAS" && (!e.ativa || e.statusAssinatura !== "ATIVA")) return false;
+      if (filtro === "TRIAL" && e.statusAssinatura !== "TRIAL") return false;
+      if (filtro === "INADIMPLENTES" && e.ativa && e.statusAssinatura !== "INADIMPLENTE") return false;
+      if (!q) return true;
+      return e.nome.toLowerCase().includes(q) || e.slug.toLowerCase().includes(q);
+    });
+  }, [empresas, busca, filtro]);
 
   function atualizar(id: string, dados: { plano?: string; ativa?: boolean; statusAssinatura?: StatusAssinatura; bloqueadaMotivo?: string | null }) {
     startTransition(async () => {
@@ -70,14 +87,52 @@ export function ListaEmpresasSuperAdmin({ empresas }: { empresas: EmpresaSuperUI
 
   return (
     <div className="grid gap-3">
-      {empresas.map((e) => (
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-card p-3">
+        <div className="flex flex-wrap gap-1.5">
+          {(
+            [
+              ["TODAS", "Todas"],
+              ["ATIVAS", "Ativas"],
+              ["TRIAL", "Trial"],
+              ["INADIMPLENTES", "Inadimplentes / Bloq."],
+            ] as const
+          ).map(([k, label]) => (
+            <button
+              key={k}
+              type="button"
+              onClick={() => setFiltro(k)}
+              className={`rounded-full px-3 py-1 text-xs font-medium transition-colors ${
+                filtro === k ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        <div className="relative w-full sm:w-64">
+          <Search className="pointer-events-none absolute left-2.5 top-2.5 size-3.5 text-muted-foreground" />
+          <Input
+            value={busca}
+            onChange={(e) => setBusca(e.target.value)}
+            placeholder="Buscar empresa ou slug..."
+            className="h-8 pl-8 text-xs"
+          />
+        </div>
+      </div>
+
+      {filtradas.map((e) => (
         <Card key={e.id}>
           <CardContent className="flex flex-wrap items-center justify-between gap-4 py-4 text-sm">
             <div>
-              <p className="flex items-center gap-2 font-semibold">
+              <p className="flex flex-wrap items-center gap-2 font-semibold">
                 {e.nome}
                 <Badge variant={e.ativa ? "default" : "destructive"}>{e.ativa ? "Ativa" : "Bloqueada"}</Badge>
                 <Badge variant="outline">{e.statusAssinatura}</Badge>
+                {e.faturasAbertas > 0 && (
+                  <Badge variant="secondary" className="text-[10px]">
+                    {e.faturasAbertas} fatura(s) em aberto
+                  </Badge>
+                )}
               </p>
               <p className="text-xs text-muted-foreground">
                 slug: <code>{e.slug}</code> · {e.tipo} · {e.usuarios} usuário(s) · {e.leads} lead(s) · {e.empreendimentos} empreendimento(s) ·{" "}
@@ -85,6 +140,7 @@ export function ListaEmpresasSuperAdmin({ empresas }: { empresas: EmpresaSuperUI
               </p>
               <p className="text-xs text-muted-foreground">
                 Criada em {formatarData(new Date(e.criadoEm))} · Mensalidade: <strong>{formatarMoeda(e.valorMensal)}</strong>
+                {e.trialAte ? ` · Trial até ${formatarData(new Date(e.trialAte))}` : ""}
                 {e.aceiteTermosEm ? ` · LGPD aceita em ${formatarData(new Date(e.aceiteTermosEm))}` : ""}
               </p>
             </div>
@@ -101,6 +157,40 @@ export function ListaEmpresasSuperAdmin({ empresas }: { empresas: EmpresaSuperUI
                   </option>
                 ))}
               </select>
+              {e.statusAssinatura === "TRIAL" && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={pendente}
+                  title="Estender período de avaliação por +14 dias"
+                  onClick={() =>
+                    startTransition(async () => {
+                      const r = await estenderTrialEmpresaSaasAction(e.id);
+                      if (!r.ok) return void toast.error(r.erro);
+                      toast.success(`Trial de "${e.nome}" estendido por +14 dias!`);
+                    })
+                  }
+                >
+                  <CalendarPlus className="size-3.5" /> +14d Trial
+                </Button>
+              )}
+              {e.valorMensal > 0 && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={pendente}
+                  title="Gerar fatura do mês atual para esta empresa"
+                  onClick={() =>
+                    startTransition(async () => {
+                      const r = await gerarFaturaEmpresaSaasAction(e.id);
+                      if (!r.ok) return void toast.error(r.erro);
+                      toast.success(`Fatura do mês gerada para "${e.nome}"!`);
+                    })
+                  }
+                >
+                  <Receipt className="size-3.5" /> Gerar fatura
+                </Button>
+              )}
               <Button
                 size="sm"
                 variant="outline"

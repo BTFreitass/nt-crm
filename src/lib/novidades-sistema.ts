@@ -20,6 +20,34 @@ export type AtualizacaoSistema = {
  */
 export const ATUALIZACOES_SISTEMA: AtualizacaoSistema[] = [
   {
+    id: "2026-12-19-pacote-5-melhorias-saas-corretor",
+    data: "19/12/2026",
+    titulo: "Fila de Hoje do Corretor, Checklist Inteligente, Central de Erros, Painel SaaS e PDF Timbrado",
+    resumo: "Novo pacote com 5 recursos de produtividade comercial, análise de crédito e gestão global do SaaS.",
+    itens: [
+      {
+        tipo: "acrescentado",
+        texto: "Card 'Sua Fila de Hoje' no início do painel do Corretor destacando simulações abertas nas últimas 48h, pastas com pendência/doc recusado e leads parados +48h com botão de 1 clique no WhatsApp.",
+      },
+      {
+        tipo: "acrescentado",
+        texto: "Checklist inteligente de documentos por perfil do cliente (CLT Solteiro, CLT Casado, Autônomo, PJ + cotista FGTS 3+ anos) integrado ao Pré-cadastro e ao botão de cobrança no WhatsApp.",
+      },
+      {
+        tipo: "acrescentado",
+        texto: "Central de Chamados & Erros do Sistema (/super-admin/erros) reunindo relatos de todas as empresas com status (Aberto / Em análise / Resolvido), resposta direta e notificação ao usuário.",
+      },
+      {
+        tipo: "acrescentado",
+        texto: "Painel SaaS expandido no Super-Admin com KPIs de Trials vencendo (7d) e Inadimplentes, filtros rápidos, botão '+14d Trial' e emissão de fatura em 1 clique.",
+      },
+      {
+        tipo: "acrescentado",
+        texto: "Botão 'Baixar PDF timbrado' no Simulador MCMV / Caixa e no Simulador Pro de Consórcio para gerar propostas prontas para enviar no WhatsApp.",
+      },
+    ],
+  },
+  {
     id: "2026-12-18-comprovantes-excluir-responsivo",
     data: "18/12/2026",
     titulo: "Botão Excluir nos Comprovantes & Correção de Visualização para Corretor",

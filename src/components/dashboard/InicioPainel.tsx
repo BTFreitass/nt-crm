@@ -15,6 +15,8 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ItemTarefa } from "@/components/agenda/ItemTarefa";
 import { Calculadora } from "./Calculadora";
 import { resumoReservas } from "@/modules/reservas/reservas.service";
+import { obterFilaHojeCorretor } from "@/modules/corretor/fila-hoje.service";
+import { FilaHojeCard } from "@/components/corretor/FilaHojeCard";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 
 const SIMULADORES = [
@@ -31,7 +33,7 @@ export async function InicioPainel({ perfil }: { perfil: Perfil }) {
   const ctx = await exigirContexto(perfil);
   const base = PAINEIS[perfil].rota;
   const equipe = perfil !== "CORRETOR";
-  const [contadores, leads, tarefas, emps, ranking, reservas, esfriando, onboardingInfo] = await Promise.all([
+  const [contadores, leads, tarefas, emps, ranking, reservas, esfriando, onboardingInfo, filaHoje] = await Promise.all([
     contadoresLeads(ctx),
     ultimosLeads(ctx, 10),
     tarefasDoPainel(ctx),
@@ -46,6 +48,7 @@ export async function InicioPainel({ perfil }: { perfil: Perfil }) {
           prisma.imovelAvulso.count({ where: { empresaId: ctx.empresaId } }),
         ])
       : Promise.resolve(null),
+    perfil === "CORRETOR" ? obterFilaHojeCorretor(ctx) : Promise.resolve(null),
   ]);
   const agora = agoraMs();
   const qs = (f: Record<string, string>) => new URLSearchParams(f).toString();
@@ -80,6 +83,19 @@ export async function InicioPainel({ perfil }: { perfil: Perfil }) {
           </Button>
         </div>
       </div>
+
+      {filaHoje && (
+        <FilaHojeCard
+          fila={filaHoje}
+          leadsParados={esfriando.map((l) => ({
+            id: l.id,
+            nome: l.nome,
+            telefone: l.telefone,
+            situacao: l.situacao.nome,
+            horasSemContato: l.horasSemContato,
+          }))}
+        />
+      )}
 
       {reservas.pendentes > 0 && (
         <Alert>
