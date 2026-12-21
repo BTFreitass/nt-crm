@@ -8,6 +8,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import {
   ArrowRight,
   Building2,
+  Car,
   CreditCard,
   FileCheck2,
   Home,
@@ -57,8 +58,8 @@ const SERVICOS = [
   },
   {
     icone: Users,
-    titulo: "Consórcio",
-    desc: "Planeje sua casa ou veículo com parcelas que cabem no orçamento e sem entrada obrigatória.",
+    titulo: "Consórcio (Embracon & Volkswagen)",
+    desc: "Parceria oficial Embracon (imóveis) e Consórcio Nacional Volkswagen (veículos): conquiste seu bem sem juros e sem entrada obrigatória.",
   },
   {
     icone: Scale,
@@ -135,6 +136,9 @@ export function PortalLoginEmpresa({ empresa }: { empresa: DadosPortalEmpresa })
           <nav className="flex items-center gap-4 text-xs font-medium text-[#C9C3B8] sm:gap-6">
             <a href="#servicos" className="hidden transition-colors hover:text-white md:inline">
               Serviços
+            </a>
+            <a href="#consorcio" className="hidden transition-colors hover:text-white md:inline">
+              Consórcio
             </a>
             {empresa.empreendimentos.length > 0 && (
               <a href="#imoveis" className="hidden transition-colors hover:text-white md:inline">
@@ -398,6 +402,81 @@ export function PortalLoginEmpresa({ empresa }: { empresa: DadosPortalEmpresa })
               </div>
             );
           })}
+        </div>
+      </section>
+
+      {/* Parceiros Oficiais de Consórcio (Embracon & Volkswagen) */}
+      <section id="consorcio" className="border-t border-[#222222] bg-[#111111] py-16">
+        <div className="mx-auto max-w-6xl px-5">
+          <div className="mb-10 flex flex-wrap items-end justify-between gap-4">
+            <div>
+              <span className="text-xs font-semibold uppercase tracking-[0.22em]" style={{ color: cor }}>
+                Consórcio · Parceiros Oficiais
+              </span>
+              <h2 className="mt-2 font-serif text-3xl font-semibold text-[#F2EFE8]">
+                Trabalhamos com as maiores administradoras do Brasil
+              </h2>
+            </div>
+            <p className="max-w-md text-xs leading-relaxed text-[#B7B1A6]">
+              Simule cartas de crédito para imóveis ou veículos com transparência, sem juros bancários e assessoria completa na contemplação.
+            </p>
+          </div>
+
+          <div className="grid gap-5 md:grid-cols-2">
+            {/* Parceiro Embracon */}
+            <div className="flex flex-col justify-between rounded-2xl border border-[#2C2822] bg-[#161616] p-6 shadow-lg">
+              <div>
+                <div className="flex items-center justify-between gap-3">
+                  <span
+                    className="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-[#121212]"
+                    style={{ backgroundColor: cor }}
+                  >
+                    <Building2 className="size-3.5" /> Imóveis
+                  </span>
+                  <span className="text-[11px] font-semibold uppercase tracking-widest text-[#A9A39A]">
+                    Parceiro Oficial
+                  </span>
+                </div>
+                <h3 className="mt-4 font-serif text-2xl font-bold text-[#F2EFE8]">Consórcio Embracon</h3>
+                <p className="mt-2 text-xs leading-relaxed text-[#B7B1A6]">
+                  Especialista em <strong className="text-[#F2EFE8]">cartas de crédito imobiliárias</strong> para compra de
+                  casa, apartamento, terreno, construção ou reforma — com uso de FGTS, lance embutido e prazos estendidos.
+                </p>
+              </div>
+              <div className="mt-5 flex flex-wrap gap-2 border-t border-[#262626] pt-4 text-[11px] text-[#C9C3B8]">
+                <span className="rounded-full border border-[#2F2D29] bg-[#0E0E0E] px-3 py-1">Sem juros</span>
+                <span className="rounded-full border border-[#2F2D29] bg-[#0E0E0E] px-3 py-1">Aceita FGTS</span>
+                <span className="rounded-full border border-[#2F2D29] bg-[#0E0E0E] px-3 py-1">Lance embutido</span>
+              </div>
+            </div>
+
+            {/* Parceiro Volkswagen */}
+            <div className="flex flex-col justify-between rounded-2xl border border-[#2C2822] bg-[#161616] p-6 shadow-lg">
+              <div>
+                <div className="flex items-center justify-between gap-3">
+                  <span
+                    className="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-[#121212]"
+                    style={{ backgroundColor: cor }}
+                  >
+                    <Car className="size-3.5" /> Veículos
+                  </span>
+                  <span className="text-[11px] font-semibold uppercase tracking-widest text-[#A9A39A]">
+                    Parceiro Oficial
+                  </span>
+                </div>
+                <h3 className="mt-4 font-serif text-2xl font-bold text-[#F2EFE8]">Consórcio Nacional Volkswagen</h3>
+                <p className="mt-2 text-xs leading-relaxed text-[#B7B1A6]">
+                  Referência nacional em <strong className="text-[#F2EFE8]">consórcio de veículos 0 km e seminovos</strong>,
+                  com grupos consolidados, parcelas reduzidas e flexibilidade para escolher o carro que você deseja.
+                </p>
+              </div>
+              <div className="mt-5 flex flex-wrap gap-2 border-t border-[#262626] pt-4 text-[11px] text-[#C9C3B8]">
+                <span className="rounded-full border border-[#2F2D29] bg-[#0E0E0E] px-3 py-1">0 km e seminovos</span>
+                <span className="rounded-full border border-[#2F2D29] bg-[#0E0E0E] px-3 py-1">Parcela reduzida</span>
+                <span className="rounded-full border border-[#2F2D29] bg-[#0E0E0E] px-3 py-1">Contemplação estratégica</span>
+              </div>
+            </div>
+          </div>
         </div>
       </section>
 
