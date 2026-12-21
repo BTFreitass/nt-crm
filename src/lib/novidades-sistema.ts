@@ -20,6 +20,30 @@ export type AtualizacaoSistema = {
  */
 export const ATUALIZACOES_SISTEMA: AtualizacaoSistema[] = [
   {
+    id: "2026-12-22-cartao-bio-nfc-aniversariantes-validade-csv",
+    data: "22/12/2026",
+    titulo: "Cartão Digital / Link na Bio & NFC, Aniversariantes, Validade Caixa e Exportação Excel",
+    resumo: "Link na Bio com 12 temas + NFC integrado ao Kanban, card de aniversariantes, validade da aprovação Caixa e exportação CSV.",
+    itens: [
+      {
+        tipo: "acrescentado",
+        texto: "Cartão Digital / Link na Bio & NFC (/corretor/meu-cartao, /gestor/meu-cartao e página pública /c/[slug]) com os 12 temas do meuslinks-bio, botão 'Salvar contato na agenda (vCard .vcf)', QR Code, Vitrine e formulário de captação que envia o lead direto para o Kanban do corretor.",
+      },
+      {
+        tipo: "acrescentado",
+        texto: "Card de Aniversariantes (hoje e próximos 7 dias) no Início com botão de parabéns em 1 clique no WhatsApp.",
+      },
+      {
+        tipo: "acrescentado",
+        texto: "Alerta automático de validade da aprovação Caixa (90 e 180 dias) no topo das pastas aprovadas.",
+      },
+      {
+        tipo: "acrescentado",
+        texto: "Botão 'Exportar Excel (CSV)' na Gestão de Leads e nos Pré-cadastros (exclusivo para Gestor, Coordenador e Super-Admin).",
+      },
+    ],
+  },
+  {
     id: "2026-12-21-pacote-5-comercial-visitas-webhooks",
     data: "21/12/2026",
     titulo: "Resumo p/ Grupo WhatsApp, Filtros no Kanban, Termo de Visita Digital, Entrada Parcelada e Testador de Webhook",

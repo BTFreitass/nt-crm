@@ -16,7 +16,9 @@ import { ItemTarefa } from "@/components/agenda/ItemTarefa";
 import { Calculadora } from "./Calculadora";
 import { resumoReservas } from "@/modules/reservas/reservas.service";
 import { obterFilaHojeCorretor } from "@/modules/corretor/fila-hoje.service";
+import { listarAniversariantesProximos } from "@/modules/dashboard/aniversariantes.service";
 import { FilaHojeCard } from "@/components/corretor/FilaHojeCard";
+import { AniversariantesCard } from "@/components/dashboard/AniversariantesCard";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 
 const SIMULADORES = [
@@ -33,7 +35,7 @@ export async function InicioPainel({ perfil }: { perfil: Perfil }) {
   const ctx = await exigirContexto(perfil);
   const base = PAINEIS[perfil].rota;
   const equipe = perfil !== "CORRETOR";
-  const [contadores, leads, tarefas, emps, ranking, reservas, esfriando, onboardingInfo, filaHoje] = await Promise.all([
+  const [contadores, leads, tarefas, emps, ranking, reservas, esfriando, onboardingInfo, filaHoje, aniversariantes] = await Promise.all([
     contadoresLeads(ctx),
     ultimosLeads(ctx, 10),
     tarefasDoPainel(ctx),
@@ -49,6 +51,7 @@ export async function InicioPainel({ perfil }: { perfil: Perfil }) {
         ])
       : Promise.resolve(null),
     perfil === "CORRETOR" ? obterFilaHojeCorretor(ctx) : Promise.resolve(null),
+    listarAniversariantesProximos(ctx),
   ]);
   const agora = agoraMs();
   const qs = (f: Record<string, string>) => new URLSearchParams(f).toString();
@@ -96,6 +99,8 @@ export async function InicioPainel({ perfil }: { perfil: Perfil }) {
           }))}
         />
       )}
+
+      {aniversariantes.length > 0 && <AniversariantesCard base={base} itens={aniversariantes} />}
 
       {reservas.pendentes > 0 && (
         <Alert>

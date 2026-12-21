@@ -1785,6 +1785,35 @@ model TermoVisita {
   @@index([empresaId, corretorId])
 }
 
+/// Cartão Digital / Link na Bio & NFC do corretor/usuário (inspirado no meuslinks-bio, integrado ao Kanban).
+model CartaoBio {
+  id                    String   @id @default(cuid())
+  empresaId             String
+  usuarioId             String   @unique
+  slug                  String   @unique
+  nome                  String
+  subtitulo             String?
+  creci                 String?
+  bio                   String?
+  avatarDataUrl         String?
+  whatsapp              String?
+  instagram             String?
+  email                 String?
+  tema                  String   @default("noite")
+  estiloBotao           String   @default("fill")
+  formatoBotao          String   @default("pill")
+  links                 Json?
+  mostrarFormularioLead Boolean  @default(true)
+  mostrarVitrine        Boolean  @default(true)
+  ativo                 Boolean  @default(true)
+  visualizacoes         Int      @default(0)
+  cliques               Int      @default(0)
+  criadoEm              DateTime @default(now())
+  atualizadoEm          DateTime @updatedAt
+
+  @@index([empresaId])
+}
+
 /// Central de Logs & Auditoria (exclusivo Super-Admin): ações, segurança, erros de servidor e erros de tela.
 model LogSistema {
   id          String   @id @default(cuid())

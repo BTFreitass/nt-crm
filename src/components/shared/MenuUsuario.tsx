@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useTheme } from "next-themes";
-import { LayoutGrid, LogOut, Monitor, Moon, Shield, Sun, UserRound } from "lucide-react";
+import { LayoutGrid, LogOut, Monitor, Moon, Shield, Smartphone, Sun, UserRound } from "lucide-react";
 import type { Perfil } from "@/generated/prisma/enums";
 import { sairAction } from "@/app/actions/shell";
 import { PAINEIS } from "@/lib/paineis";
@@ -54,6 +54,13 @@ export function MenuUsuario({
             <UserRound /> Meus dados
           </Link>
         </DropdownMenuItem>
+        {(perfilAtual === "CORRETOR" || perfilAtual === "GESTOR") && (
+          <DropdownMenuItem asChild>
+            <Link href={`${PAINEIS[perfilAtual].rota}/meu-cartao`}>
+              <Smartphone /> Meu Cartão Digital (Bio / NFC)
+            </Link>
+          </DropdownMenuItem>
+        )}
         {perfis.length > 1 && (
           <DropdownMenuItem asChild>
             <Link href="/escolher-painel">

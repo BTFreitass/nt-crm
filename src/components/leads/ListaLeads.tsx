@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Columns3, Plus, Upload } from "lucide-react";
+import { Columns3, Download, Plus, Upload } from "lucide-react";
 import type { Perfil } from "@/generated/prisma/enums";
 import { exigirContexto } from "@/lib/auth";
 import { diasDesde } from "@/lib/format";
@@ -24,6 +24,13 @@ export async function ListaLeads({ perfil, searchParams }: { perfil: Perfil; sea
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h1 className="text-2xl font-semibold">Gestão de leads</h1>
         <div className="flex flex-wrap gap-2">
+          {(perfil === "GESTOR" || perfil === "COORDENADOR" || ctx.superAdmin) && (
+            <Button variant="outline" asChild>
+              <a href="/api/exportar/leads" download="leads-nt-crm.csv">
+                <Download /> Exportar Excel
+              </a>
+            </Button>
+          )}
           {perfil === "GESTOR" && (
             <Button variant="outline" asChild>
               <Link href="/gestor/leads/importar">

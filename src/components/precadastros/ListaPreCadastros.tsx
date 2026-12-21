@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Columns3, List } from "lucide-react";
+import { Columns3, Download, List } from "lucide-react";
 import type { Perfil } from "@/generated/prisma/enums";
 import { exigirContexto } from "@/lib/auth";
 import { diasDesde, formatarMoeda, mascararCpf } from "@/lib/format";
@@ -49,6 +49,13 @@ export async function ListaPreCadastros({ perfil, searchParams, modo }: { perfil
           <p className="text-sm text-muted-foreground">Suba novas pastas, anexe documentos e converse direto com o correspondente.</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          {(perfil === "GESTOR" || perfil === "COORDENADOR" || ctx.superAdmin) && (
+            <Button variant="outline" asChild>
+              <a href="/api/exportar/pre-cadastros" download="pre-cadastros-nt-crm.csv">
+                <Download /> Exportar Excel
+              </a>
+            </Button>
+          )}
           {perfil !== "CORRESPONDENTE" && (
             <BotaoSubirPasta
               perfil={perfil}

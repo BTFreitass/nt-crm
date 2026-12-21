@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import type { Perfil } from "@/generated/prisma/enums";
 import { exigirContexto } from "@/lib/auth";
 import { formatarCnpj, formatarCpf, formatarData, formatarDataHora, formatarDataIsoInput, formatarMoeda, formatarNumeroInput, formatarTelefone } from "@/lib/format";
+import { agoraMs } from "@/lib/datas";
 import { PAINEIS } from "@/lib/paineis";
 import { fichaPreCadastro } from "@/modules/precadastros/precadastros.service";
 import { TIPOS_DOCUMENTO } from "@/modules/documentos/documentos.service";
@@ -246,6 +247,33 @@ export async function FichaPreCadastro({ perfil, id }: { perfil: Perfil; id: str
               <p className="mt-1 whitespace-pre-wrap text-foreground">{pc.observacoesDocumentacao}</p>
             </div>
           )}
+          {pc.situacao.finaliza && (() => {
+            const baseAprov = pc.atualizadoEm;
+            const diasAprovado = Math.max(0, Math.floor((agoraMs() - baseAprov.getTime()) / 86_400_000));
+            const restam90 = 90 - diasAprovado;
+            const restam180 = 180 - diasAprovado;
+            const critico = restam90 <= 15;
+            return (
+              <div
+                className={`flex flex-wrap items-center justify-between gap-2 rounded-md border px-3 py-2 text-xs ${
+                  restam90 <= 0
+                    ? "border-destructive/50 bg-destructive/10 text-destructive"
+                    : critico
+                      ? "border-amber-500/50 bg-amber-500/10 text-amber-800 dark:text-amber-300"
+                      : "border-emerald-500/40 bg-emerald-500/10 text-emerald-800 dark:text-emerald-300"
+                }`}
+              >
+                <span>
+                  <strong>Validade da Aprovação Caixa:</strong> aprovado há <strong>{diasAprovado} dia(s)</strong> (ref. {formatarData(baseAprov)}).
+                </span>
+                <span className="font-semibold">
+                  {restam90 <= 0
+                    ? `Prazo de 90 dias vencido (${restam180 > 0 ? `restam ${restam180}d para 180d` : "prazo de 180d vencido — reavaliar"})`
+                    : `Restam ${restam90}d (prazo 90d) · ${restam180}d (prazo 180d)`}
+                </span>
+              </div>
+            );
+          })()}
           {(pc.situacao.finaliza || comprovantesAprovacao.length > 0) && (
             <ComprovanteAprovacao
               modo="aprovado"
