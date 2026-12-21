@@ -20,6 +20,26 @@ export type AtualizacaoSistema = {
  */
 export const ATUALIZACOES_SISTEMA: AtualizacaoSistema[] = [
   {
+    id: "2026-12-22-portal-virtus-captacao-leads-crm",
+    data: "22/12/2026",
+    titulo: "Captação de Leads do Site da Virtus direto para o CRM + Parceiros Consórcio",
+    resumo: "Visitantes do site da imobiliária (/entrar/virtus) agora preenchem o formulário de atendimento e caem direto no Kanban com distribuição automática pela roleta.",
+    itens: [
+      {
+        tipo: "acrescentado",
+        texto: "Formulário público de captação de leads no site (/entrar/[slug]#contato) integrado direto ao CRM: cria cliente + lead (origem 'Site Virtus'), distribui automaticamente pela roleta de corretores e dispara notificação no sininho para o corretor e liderança.",
+      },
+      {
+        tipo: "acrescentado",
+        texto: "Seção Consórcio · Parceiros Oficiais destacando Embracon (Imóveis) e Consórcio Nacional Volkswagen (Veículos) com logos oficiais e botão 'Simular carta' pré-selecionando o interesse no formulário.",
+      },
+      {
+        tipo: "modificado",
+        texto: "Login da equipe tornado discreto em modal ('Área restrita') e rodapé atualizado com créditos do desenvolvedor (Bruno Freitas + GitHub).",
+      },
+    ],
+  },
+  {
     id: "2026-12-22-portal-login-white-label-virtus",
     data: "22/12/2026",
     titulo: "Site / Portal de Login Exclusivo por Imobiliária (Modelo Virtus)",

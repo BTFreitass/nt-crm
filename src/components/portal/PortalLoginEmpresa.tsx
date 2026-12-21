@@ -9,20 +9,25 @@ import {
   ArrowRight,
   Building2,
   Car,
+  CheckCircle2,
   CreditCard,
   FileCheck2,
   Home,
   KeyRound,
   Loader2,
   Lock,
+  MessageSquare,
   Scale,
+  Send,
   ShieldCheck,
+  Sparkles,
   Users,
   X,
 } from "lucide-react";
 import type { z } from "zod";
 import { loginSchema } from "@/modules/auth/auth.schema";
 import { loginAction } from "@/app/(auth)/actions";
+import { capturarLeadPortalAction } from "@/app/actions/portal";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 
 export type DadosPortalEmpresa = {
@@ -73,12 +78,81 @@ const SERVICOS = [
   },
 ];
 
+const OPCOES_INTERESSE = [
+  "Compra de imóvel / Financiamento Caixa",
+  "Consórcio Embracon (Imóveis)",
+  "Consórcio Nacional Volkswagen (Veículos)",
+  "Venda ou compra de ágio",
+  "Locação de imóvel",
+  "Avaliação de imóvel",
+] as const;
+
+function formatarTelefoneBr(valor: string) {
+  const digitos = valor.replace(/\D/g, "").slice(0, 11);
+  if (digitos.length <= 2) return digitos;
+  if (digitos.length <= 6) return `(${digitos.slice(0, 2)}) ${digitos.slice(2)}`;
+  if (digitos.length <= 10) return `(${digitos.slice(0, 2)}) ${digitos.slice(2, 6)}-${digitos.slice(6)}`;
+  return `(${digitos.slice(0, 2)}) ${digitos.slice(2, 7)}-${digitos.slice(7)}`;
+}
+
 export function PortalLoginEmpresa({ empresa }: { empresa: DadosPortalEmpresa }) {
   const router = useRouter();
   const [modalLoginAberto, setModalLoginAberto] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
   const [pedir2fa, setPedir2fa] = useState(false);
   const [pendente, startTransition] = useTransition();
+
+  // Estado do formulário de captação de leads direto pro CRM
+  const [leadNome, setLeadNome] = useState("");
+  const [leadTelefone, setLeadTelefone] = useState("");
+  const [leadInteresse, setLeadInteresse] = useState<string>(OPCOES_INTERESSE[0]);
+  const [leadEmpreendimentoId, setLeadEmpreendimentoId] = useState("");
+  const [leadRenda, setLeadRenda] = useState("");
+  const [leadMensagem, setLeadMensagem] = useState("");
+  const [leadErro, setLeadErro] = useState<string | null>(null);
+  const [leadEnviado, setLeadEnviado] = useState<{ corretorNome: string | null } | null>(null);
+  const [enviandoLead, startLeadTransition] = useTransition();
+
+  function irParaContatoComInteresse(interesse: string) {
+    setLeadInteresse(interesse);
+    setLeadEnviado(null);
+    setLeadErro(null);
+    const el = document.getElementById("contato");
+    if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  function enviarLead(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    setLeadErro(null);
+    if (leadNome.trim().length < 2) {
+      setLeadErro("Por favor, informe seu nome completo.");
+      return;
+    }
+    if (leadTelefone.replace(/\D/g, "").length < 10) {
+      setLeadErro("Informe um WhatsApp válido com DDD.");
+      return;
+    }
+    startLeadTransition(async () => {
+      const r = await capturarLeadPortalAction(empresa.slug, {
+        nome: leadNome.trim(),
+        telefone: leadTelefone.trim(),
+        interesse: leadInteresse,
+        empreendimentoId: leadEmpreendimentoId || undefined,
+        renda: leadRenda.trim() || undefined,
+        mensagem: leadMensagem.trim() || undefined,
+      });
+      if (!r.ok) {
+        setLeadErro(r.erro);
+        return;
+      }
+      setLeadEnviado({ corretorNome: r.data.corretorNome });
+      setLeadNome("");
+      setLeadTelefone("");
+      setLeadRenda("");
+      setLeadMensagem("");
+      setLeadEmpreendimentoId("");
+    });
+  }
 
   const cor = empresa.corDestaque || "#CFA456";
   const form = useForm<z.infer<typeof loginSchema>>({
@@ -145,6 +219,9 @@ export function PortalLoginEmpresa({ empresa }: { empresa: DadosPortalEmpresa })
                 Imóveis
               </a>
             )}
+            <a href="#contato" className="hidden transition-colors hover:text-white md:inline">
+              Fale conosco
+            </a>
             <Link
               href={`/vitrine/${empresa.slug}`}
               className="hidden rounded-full border px-4 py-2 text-xs font-semibold transition-colors hover:bg-white/5 sm:inline-flex"
@@ -206,10 +283,11 @@ export function PortalLoginEmpresa({ empresa }: { empresa: DadosPortalEmpresa })
                 <ArrowRight className="size-4" />
               </Link>
               <a
-                href="#servicos"
+                href="#contato"
                 className="inline-flex items-center gap-2 rounded-full border border-[#4A4640] px-7 py-3.5 text-sm font-semibold text-[#F2EFE8] transition-colors hover:bg-white/5"
               >
-                Conhecer serviços
+                <MessageSquare className="size-4" style={{ color: cor }} />
+                Falar com especialista
               </a>
             </div>
           </div>
@@ -451,10 +529,20 @@ export function PortalLoginEmpresa({ empresa }: { empresa: DadosPortalEmpresa })
                   casa, apartamento, terreno, construção ou reforma — com uso de FGTS, lance embutido e prazos estendidos.
                 </p>
               </div>
-              <div className="mt-5 flex flex-wrap gap-2 border-t border-[#262626] pt-4 text-[11px] text-[#C9C3B8]">
-                <span className="rounded-full border border-[#2F2D29] bg-[#0E0E0E] px-3 py-1">Sem juros</span>
-                <span className="rounded-full border border-[#2F2D29] bg-[#0E0E0E] px-3 py-1">Aceita FGTS</span>
-                <span className="rounded-full border border-[#2F2D29] bg-[#0E0E0E] px-3 py-1">Lance embutido</span>
+              <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-[#262626] pt-4 text-[11px] text-[#C9C3B8]">
+                <div className="flex flex-wrap gap-2">
+                  <span className="rounded-full border border-[#2F2D29] bg-[#0E0E0E] px-3 py-1">Sem juros</span>
+                  <span className="rounded-full border border-[#2F2D29] bg-[#0E0E0E] px-3 py-1">Aceita FGTS</span>
+                  <span className="rounded-full border border-[#2F2D29] bg-[#0E0E0E] px-3 py-1">Lance embutido</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => irParaContatoComInteresse("Consórcio Embracon (Imóveis)")}
+                  className="inline-flex items-center gap-1 text-xs font-semibold hover:underline"
+                  style={{ color: cor }}
+                >
+                  Simular carta <ArrowRight className="size-3.5" />
+                </button>
               </div>
             </div>
 
@@ -486,10 +574,20 @@ export function PortalLoginEmpresa({ empresa }: { empresa: DadosPortalEmpresa })
                   com grupos consolidados, parcelas reduzidas e flexibilidade para escolher o carro que você deseja.
                 </p>
               </div>
-              <div className="mt-5 flex flex-wrap gap-2 border-t border-[#262626] pt-4 text-[11px] text-[#C9C3B8]">
-                <span className="rounded-full border border-[#2F2D29] bg-[#0E0E0E] px-3 py-1">0 km e seminovos</span>
-                <span className="rounded-full border border-[#2F2D29] bg-[#0E0E0E] px-3 py-1">Parcela reduzida</span>
-                <span className="rounded-full border border-[#2F2D29] bg-[#0E0E0E] px-3 py-1">Contemplação estratégica</span>
+              <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-[#262626] pt-4 text-[11px] text-[#C9C3B8]">
+                <div className="flex flex-wrap gap-2">
+                  <span className="rounded-full border border-[#2F2D29] bg-[#0E0E0E] px-3 py-1">0 km e seminovos</span>
+                  <span className="rounded-full border border-[#2F2D29] bg-[#0E0E0E] px-3 py-1">Parcela reduzida</span>
+                  <span className="rounded-full border border-[#2F2D29] bg-[#0E0E0E] px-3 py-1">Contemplação estratégica</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => irParaContatoComInteresse("Consórcio Nacional Volkswagen (Veículos)")}
+                  className="inline-flex items-center gap-1 text-xs font-semibold hover:underline"
+                  style={{ color: cor }}
+                >
+                  Simular carta <ArrowRight className="size-3.5" />
+                </button>
               </div>
             </div>
           </div>
@@ -546,13 +644,226 @@ export function PortalLoginEmpresa({ empresa }: { empresa: DadosPortalEmpresa })
         </section>
       )}
 
+      {/* Captação de Leads direto para o CRM */}
+      <section id="contato" className="relative overflow-hidden border-t border-[#222222] bg-[#0E0E0E] py-16">
+        <div
+          className="pointer-events-none absolute -right-24 top-12 size-80 rounded-full opacity-10 blur-3xl"
+          style={{ backgroundColor: cor }}
+        />
+        <div className="relative mx-auto grid max-w-6xl items-start gap-10 px-5 lg:grid-cols-[1fr_1.1fr]">
+          <div className="space-y-5">
+            <span className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-[0.22em]" style={{ color: cor }}>
+              <Sparkles className="size-3.5" /> Atendimento imediato
+            </span>
+            <h2 className="font-serif text-3xl font-semibold leading-tight text-[#F2EFE8] sm:text-4xl">
+              Fale com um especialista da{" "}
+              <span style={{ color: cor }}>{empresa.ehVirtus ? "Virtus" : empresa.nome}</span>
+            </h2>
+            <p className="text-sm leading-relaxed text-[#B7B1A6]">
+              Quer simular seu financiamento Caixa, conhecer opções de consórcio Embracon ou Volkswagen, ou encontrar o imóvel ideal? Preencha seus dados ao lado — seu atendimento entra na hora para nossa equipe.
+            </p>
+            <ul className="space-y-2.5 pt-2 text-xs text-[#C9C3B8]">
+              <li className="flex items-center gap-2.5">
+                <CheckCircle2 className="size-4 shrink-0" style={{ color: cor }} />
+                Simulação gratuita de financiamento imobiliário e subsídio Minha Casa Minha Vida
+              </li>
+              <li className="flex items-center gap-2.5">
+                <CheckCircle2 className="size-4 shrink-0" style={{ color: cor }} />
+                Consultoria oficial em Consórcio Embracon (Imóveis) e Volkswagen (Veículos)
+              </li>
+              <li className="flex items-center gap-2.5">
+                <CheckCircle2 className="size-4 shrink-0" style={{ color: cor }} />
+                Retorno rápido no WhatsApp com um corretor especialista da região
+              </li>
+            </ul>
+          </div>
+
+          <div className="rounded-2xl border border-[#2B2823] bg-[#151515] p-6 shadow-2xl sm:p-7">
+            {leadEnviado ? (
+              <div className="flex flex-col items-center py-6 text-center">
+                <div
+                  className="mb-4 flex size-14 items-center justify-center rounded-full"
+                  style={{ backgroundColor: `${cor}22`, color: cor }}
+                >
+                  <CheckCircle2 className="size-7" />
+                </div>
+                <h3 className="font-serif text-2xl font-semibold text-[#F2EFE8]">
+                  Solicitação recebida!
+                </h3>
+                <p className="mt-2 max-w-md text-xs leading-relaxed text-[#B7B1A6]">
+                  {leadEnviado.corretorNome ? (
+                    <>
+                      Seu contato já foi direcionado para <strong className="text-[#F2EFE8]">{leadEnviado.corretorNome}</strong> da equipe {empresa.nome}. Em breve falaremos com você no WhatsApp!
+                    </>
+                  ) : (
+                    <>
+                      Nossa equipe da <strong className="text-[#F2EFE8]">{empresa.nome}</strong> já recebeu seus dados e entrará em contato pelo WhatsApp em breve.
+                    </>
+                  )}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setLeadEnviado(null)}
+                  className="mt-6 rounded-full border border-[#3A3630] px-5 py-2 text-xs font-semibold text-[#F2EFE8] transition-colors hover:bg-white/5"
+                >
+                  Enviar outra solicitação
+                </button>
+              </div>
+            ) : (
+              <form onSubmit={enviarLead} className="grid gap-4" noValidate>
+                <div>
+                  <h3 className="text-lg font-bold text-[#F2EFE8]">Receba uma simulação personalizada</h3>
+                  <p className="mt-0.5 text-xs text-[#A9A39A]">
+                    Sem compromisso. Seus dados são protegidos e enviados direto ao nosso time.
+                  </p>
+                </div>
+
+                {leadErro && (
+                  <Alert variant="destructive" className="border-red-500/40 bg-red-500/10 text-red-200">
+                    <AlertDescription>{leadErro}</AlertDescription>
+                  </Alert>
+                )}
+
+                <div className="grid gap-3.5 sm:grid-cols-2">
+                  <div className="grid gap-1.5">
+                    <label htmlFor="lead-nome" className="text-xs font-medium text-[#C9C3B8]">
+                      Seu nome *
+                    </label>
+                    <input
+                      id="lead-nome"
+                      type="text"
+                      required
+                      placeholder="Ex.: Maria Oliveira"
+                      value={leadNome}
+                      onChange={(e) => setLeadNome(e.target.value)}
+                      className="h-11 w-full rounded-xl border border-[#2E2C28] bg-[#0E0E0E] px-3.5 text-sm text-[#F2EFE8] placeholder:text-[#6E6A63] focus:outline-none focus:ring-2"
+                      style={{ ["--tw-ring-color" as string]: cor }}
+                    />
+                  </div>
+                  <div className="grid gap-1.5">
+                    <label htmlFor="lead-telefone" className="text-xs font-medium text-[#C9C3B8]">
+                      WhatsApp com DDD *
+                    </label>
+                    <input
+                      id="lead-telefone"
+                      type="tel"
+                      required
+                      inputMode="tel"
+                      placeholder="(61) 99999-9999"
+                      value={leadTelefone}
+                      onChange={(e) => setLeadTelefone(formatarTelefoneBr(e.target.value))}
+                      className="h-11 w-full rounded-xl border border-[#2E2C28] bg-[#0E0E0E] px-3.5 text-sm text-[#F2EFE8] placeholder:text-[#6E6A63] focus:outline-none focus:ring-2"
+                      style={{ ["--tw-ring-color" as string]: cor }}
+                    />
+                  </div>
+                </div>
+
+                <div className="grid gap-3.5 sm:grid-cols-2">
+                  <div className="grid gap-1.5">
+                    <label htmlFor="lead-interesse" className="text-xs font-medium text-[#C9C3B8]">
+                      O que você procura?
+                    </label>
+                    <select
+                      id="lead-interesse"
+                      value={leadInteresse}
+                      onChange={(e) => setLeadInteresse(e.target.value)}
+                      className="h-11 w-full rounded-xl border border-[#2E2C28] bg-[#0E0E0E] px-3 text-sm text-[#F2EFE8] focus:outline-none focus:ring-2"
+                      style={{ ["--tw-ring-color" as string]: cor }}
+                    >
+                      {OPCOES_INTERESSE.map((opt) => (
+                        <option key={opt} value={opt} className="bg-[#151515] text-[#F2EFE8]">
+                          {opt}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="grid gap-1.5">
+                    <label htmlFor="lead-renda" className="text-xs font-medium text-[#C9C3B8]">
+                      Renda mensal aprox. <span className="text-[#6E6A63]">(opcional)</span>
+                    </label>
+                    <input
+                      id="lead-renda"
+                      type="text"
+                      placeholder="Ex.: R$ 4.500"
+                      value={leadRenda}
+                      onChange={(e) => setLeadRenda(e.target.value)}
+                      className="h-11 w-full rounded-xl border border-[#2E2C28] bg-[#0E0E0E] px-3.5 text-sm text-[#F2EFE8] placeholder:text-[#6E6A63] focus:outline-none focus:ring-2"
+                      style={{ ["--tw-ring-color" as string]: cor }}
+                    />
+                  </div>
+                </div>
+
+                {empresa.empreendimentos.length > 0 && (
+                  <div className="grid gap-1.5">
+                    <label htmlFor="lead-emp" className="text-xs font-medium text-[#C9C3B8]">
+                      Empreendimento de interesse <span className="text-[#6E6A63]">(opcional)</span>
+                    </label>
+                    <select
+                      id="lead-emp"
+                      value={leadEmpreendimentoId}
+                      onChange={(e) => setLeadEmpreendimentoId(e.target.value)}
+                      className="h-11 w-full rounded-xl border border-[#2E2C28] bg-[#0E0E0E] px-3 text-sm text-[#F2EFE8] focus:outline-none focus:ring-2"
+                      style={{ ["--tw-ring-color" as string]: cor }}
+                    >
+                      <option value="" className="bg-[#151515] text-[#A9A39A]">
+                        Ainda estou pesquisando / Qualquer opção
+                      </option>
+                      {empresa.empreendimentos.map((e) => (
+                        <option key={e.id} value={e.id} className="bg-[#151515] text-[#F2EFE8]">
+                          {e.nome}{e.cidade ? ` — ${e.cidade}` : ""}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+
+                <div className="grid gap-1.5">
+                  <label htmlFor="lead-msg" className="text-xs font-medium text-[#C9C3B8]">
+                    Detalhes ou dúvida <span className="text-[#6E6A63]">(opcional)</span>
+                  </label>
+                  <textarea
+                    id="lead-msg"
+                    rows={2}
+                    placeholder="Ex.: Quero simular carta de R$ 200 mil, ou financiamento com uso de FGTS..."
+                    value={leadMensagem}
+                    onChange={(e) => setLeadMensagem(e.target.value)}
+                    className="w-full rounded-xl border border-[#2E2C28] bg-[#0E0E0E] px-3.5 py-2.5 text-sm text-[#F2EFE8] placeholder:text-[#6E6A63] focus:outline-none focus:ring-2"
+                    style={{ ["--tw-ring-color" as string]: cor }}
+                  />
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={enviandoLead}
+                  className="mt-1 inline-flex h-12 w-full items-center justify-center gap-2 rounded-full text-sm font-bold text-[#121212] transition-opacity hover:opacity-90 disabled:opacity-60"
+                  style={{ backgroundColor: cor }}
+                >
+                  {enviandoLead ? (
+                    <>
+                      <Loader2 className="size-4 animate-spin" />
+                      Enviando...
+                    </>
+                  ) : (
+                    <>
+                      <Send className="size-4" />
+                      Quero atendimento agora
+                    </>
+                  )}
+                </button>
+              </form>
+            )}
+          </div>
+        </div>
+      </section>
+
       {/* Rodapé */}
       <footer className="border-t border-[#222222] py-8 text-center text-xs text-[#A9A39A]">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-5">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-5">
           <span>
             © {new Date().getFullYear()} <strong className="text-[#F2EFE8]">{empresa.nome}</strong>. Todos os direitos reservados.
           </span>
-          <div className="flex items-center gap-4">
+          <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2">
             <button
               type="button"
               onClick={() => setModalLoginAberto(true)}
@@ -561,6 +872,25 @@ export function PortalLoginEmpresa({ empresa }: { empresa: DadosPortalEmpresa })
               <Lock className="size-3" /> Acesso da equipe
             </button>
             <span>· Tecnologia NT CRM</span>
+            <span className="inline-flex items-center gap-1.5">
+              · Desenvolvido por{" "}
+              <a
+                href="https://github.com/BTFreitass"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 font-semibold text-[#F2EFE8] transition-colors hover:underline"
+                style={{ color: cor }}
+              >
+                <svg
+                  viewBox="0 0 24 24"
+                  aria-hidden="true"
+                  className="size-3.5 fill-current"
+                >
+                  <path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.58.11.79-.25.79-.56 0-.28-.01-1.02-.02-2-3.2.7-3.88-1.54-3.88-1.54-.52-1.33-1.28-1.69-1.28-1.69-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.71 1.26 3.37.96.1-.75.4-1.26.73-1.55-2.55-.29-5.24-1.28-5.24-5.69 0-1.26.45-2.28 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.18 1.18a11.05 11.05 0 0 1 5.8 0c2.21-1.49 3.18-1.18 3.18-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.83 1.19 3.09 0 4.42-2.69 5.39-5.26 5.68.41.36.78 1.06.78 2.14 0 1.55-.01 2.8-.01 3.18 0 .31.21.68.8.56A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z" />
+                </svg>
+                Bruno Freitas
+              </a>
+            </span>
           </div>
         </div>
       </footer>
