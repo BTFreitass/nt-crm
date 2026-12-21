@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Palette, RotateCcw, Save } from "lucide-react";
+import { Copy, ExternalLink, Globe, Palette, RotateCcw, Save } from "lucide-react";
 import { toast } from "sonner";
 import { salvarIdentidadeAction } from "@/app/actions/identidade";
 import { Button } from "@/components/ui/button";
@@ -120,6 +120,43 @@ export function FormIdentidade({
             </Button>
           </CardContent>
         </Card>
+
+        {inicial.slug && (
+          <Card className="h-fit border-amber-500/30 bg-amber-500/[0.03]">
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2 text-base">
+                <Globe className="size-4 text-amber-500" /> Site / Portal de Login Exclusivo
+              </CardTitle>
+              <CardDescription>
+                Toda imobiliária ganha um site exclusivo com sua marca, serviços, imóveis e tela de login integrada para a equipe!
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              <div className="rounded-md border bg-background px-3 py-2 font-mono text-xs">
+                /entrar/{inicial.slug}
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    const url = `${window.location.origin}/entrar/${inicial.slug}`;
+                    void navigator.clipboard.writeText(url);
+                    toast.success("Link do Portal de Login exclusivo copiado!");
+                  }}
+                >
+                  <Copy className="mr-1.5 size-3.5" /> Copiar link de login
+                </Button>
+                <Button asChild size="sm">
+                  <a href={`/entrar/${inicial.slug}`} target="_blank" rel="noreferrer">
+                    <ExternalLink className="mr-1.5 size-3.5" /> Abrir Portal da Empresa
+                  </a>
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
+        )}
 
         <Card>
           <CardHeader>

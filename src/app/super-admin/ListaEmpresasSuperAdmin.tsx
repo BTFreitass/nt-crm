@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState, useTransition } from "react";
-import { CalendarPlus, Pencil, Receipt, Search, Trash2 } from "lucide-react";
+import { CalendarPlus, ExternalLink, Pencil, Receipt, Search, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import type { StatusAssinatura } from "@/generated/prisma/enums";
 import { PLANOS_SAAS } from "@/modules/saas/planos.regras";
@@ -191,6 +191,11 @@ export function ListaEmpresasSuperAdmin({ empresas }: { empresas: EmpresaSuperUI
                   <Receipt className="size-3.5" /> Gerar fatura
                 </Button>
               )}
+              <Button asChild size="sm" variant="outline" title="Abrir site exclusivo de login desta empresa">
+                <a href={`/entrar/${e.slug}`} target="_blank" rel="noreferrer">
+                  <ExternalLink className="size-3.5" /> Site Login
+                </a>
+              </Button>
               <Button
                 size="sm"
                 variant="outline"

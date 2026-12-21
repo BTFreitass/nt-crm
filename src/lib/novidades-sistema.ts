@@ -20,6 +20,22 @@ export type AtualizacaoSistema = {
  */
 export const ATUALIZACOES_SISTEMA: AtualizacaoSistema[] = [
   {
+    id: "2026-12-22-portal-login-white-label-virtus",
+    data: "22/12/2026",
+    titulo: "Site / Portal de Login Exclusivo por Imobiliária (Modelo Virtus)",
+    resumo: "Toda imobiliária que fechar o sistema agora ganha automaticamente um site institucional de luxo com login integrado (/entrar/[slug]).",
+    itens: [
+      {
+        tipo: "acrescentado",
+        texto: "Portal de Login White-Label em /entrar/[slug] (ex.: /entrar/virtus) inspirado no repositório virtus-site (visual dark + dourado #CFA456, emblema/logo oficiais da Virtus, faixa de serviços, vitrine de imóveis e formulário de login com 2FA).",
+      },
+      {
+        tipo: "acrescentado",
+        texto: "Atalhos 'Abrir Portal da Empresa' e 'Copiar link de login' em Configurações → Identidade Visual e botão 'Site Login' em cada empresa no painel Super-Admin.",
+      },
+    ],
+  },
+  {
     id: "2026-12-22-cartao-bio-nfc-aniversariantes-validade-csv",
     data: "22/12/2026",
     titulo: "Cartão Digital / Link na Bio & NFC, Aniversariantes, Validade Caixa e Exportação Excel",
