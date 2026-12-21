@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 64" fill="none">
+  <rect width="300" height="64" rx="12" fill="#FFFFFF"/>
+  <g transform="translate(16, 12)">
+    <text x="0" y="13" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="11" font-weight="600" fill="#001E50" letter-spacing="0.2">Consórcio Nacional</text>
+    <text x="0" y="34" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="22" font-weight="800" fill="#001E50" letter-spacing="-0.4">Volkswagen</text>
+  </g>
+  <g transform="translate(232, 10)">
+    <circle cx="22" cy="22" r="20" fill="#FFFFFF" stroke="#001E50" stroke-width="2.8"/>
+    <path d="M12.5 10.5L22 28.5L31.5 10.5" stroke="#001E50" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M9.5 18.5L17.5 34.5L22 25.5L26.5 34.5L34.5 18.5" stroke="#001E50" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+</svg>

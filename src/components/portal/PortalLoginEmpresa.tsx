@@ -437,6 +437,14 @@ export function PortalLoginEmpresa({ empresa }: { empresa: DadosPortalEmpresa })
                     Parceiro Oficial
                   </span>
                 </div>
+                <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src="/brand/parceiro-embracon.svg"
+                    alt="Consórcio Embracon"
+                    className="h-12 w-auto rounded-lg shadow-sm"
+                  />
+                </div>
                 <h3 className="mt-4 font-serif text-2xl font-bold text-[#F2EFE8]">Consórcio Embracon</h3>
                 <p className="mt-2 text-xs leading-relaxed text-[#B7B1A6]">
                   Especialista em <strong className="text-[#F2EFE8]">cartas de crédito imobiliárias</strong> para compra de
@@ -463,6 +471,14 @@ export function PortalLoginEmpresa({ empresa }: { empresa: DadosPortalEmpresa })
                   <span className="text-[11px] font-semibold uppercase tracking-widest text-[#A9A39A]">
                     Parceiro Oficial
                   </span>
+                </div>
+                <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src="/brand/parceiro-volkswagen.svg"
+                    alt="Consórcio Nacional Volkswagen"
+                    className="h-12 w-auto rounded-lg shadow-sm"
+                  />
                 </div>
                 <h3 className="mt-4 font-serif text-2xl font-bold text-[#F2EFE8]">Consórcio Nacional Volkswagen</h3>
                 <p className="mt-2 text-xs leading-relaxed text-[#B7B1A6]">
