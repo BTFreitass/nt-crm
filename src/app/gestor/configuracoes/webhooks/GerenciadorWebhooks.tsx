@@ -2,13 +2,13 @@
 
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
-import { Clock, Copy, Pause, Play, Plus, Trash2 } from "lucide-react";
+import { Clock, Copy, Pause, Play, Plus, Send, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
-import { alternarWebhookAction, criarWebhookAction, excluirWebhookAction, executarVencimentosAction } from "./actions";
+import { alternarWebhookAction, criarWebhookAction, excluirWebhookAction, executarVencimentosAction, testarWebhookAction } from "./actions";
 
 type WebhookUI = {
   id: string;
@@ -157,8 +157,24 @@ export function GerenciadorWebhooks({
                         Origem: {w.origem} · {w.empreendimentoNome ?? "Sem empreendimento padrão"}
                       </p>
                     </div>
-                    <div className="flex items-center gap-1">
-                      <Button size="sm" variant="outline" onClick={() => copiarUrl(w.token)}>
+                    <div className="flex flex-wrap items-center gap-1">
+                      <Button
+                        size="sm"
+                        variant="default"
+                        disabled={pendente || !w.ativo}
+                        onClick={() =>
+                          startTransition(async () => {
+                            const r = await testarWebhookAction(w.id);
+                            if (!r.ok) toast.error(r.erro);
+                            else toast.success(r.data.mensagem);
+                          })
+                        }
+                        title="Simula a chegada de um lead real por este webhook e testa a roleta"
+                        className="h-8 gap-1 text-xs"
+                      >
+                        <Send className="size-3.5" /> Enviar lead de teste
+                      </Button>
+                      <Button size="sm" variant="outline" onClick={() => copiarUrl(w.token)} className="h-8 text-xs">
                         <Copy className="size-3.5" /> Copiar URL
                       </Button>
                       <Button
@@ -201,6 +217,61 @@ export function GerenciadorWebhooks({
           )}
         </div>
       </div>
+
+      {/* Guia de integração rápida (Meta Ads / Zapier / Make / n8n) */}
+      <Card>
+        <CardHeader className="pb-2">
+          <CardTitle className="text-base">Guia Rápido de Integração (Meta Lead Ads, Zapier, Make, n8n e Site)</CardTitle>
+          <CardDescription>
+            Envie um <code>POST</code> com JSON para a URL do webhook acima. O lead entra automaticamente no Kanban e na roleta de corretores.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="grid gap-3 md:grid-cols-2">
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-semibold">Exemplo de JSON aceito</span>
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                className="h-7 text-xs"
+                onClick={() => {
+                  const json = JSON.stringify(
+                    {
+                      nome: "Maria Oliveira",
+                      telefone: "61999998888",
+                      email: "maria@email.com",
+                      observacoes: "Interesse no 2 quartos - Campanha Instagram",
+                    },
+                    null,
+                    2,
+                  );
+                  void navigator.clipboard.writeText(json);
+                  toast.success("JSON de exemplo copiado!");
+                }}
+              >
+                <Copy className="mr-1 size-3" /> Copiar JSON
+              </Button>
+            </div>
+            <pre className="overflow-x-auto rounded-lg border bg-muted/50 p-3 text-xs">
+{`{
+  "nome": "Maria Oliveira",
+  "telefone": "61999998888",
+  "email": "maria@email.com",
+  "observacoes": "Interesse no 2 quartos - Instagram"
+}`}
+            </pre>
+          </div>
+          <div className="space-y-1.5 text-xs text-muted-foreground">
+            <p className="font-semibold text-foreground">Como conectar em 3 passos:</p>
+            <ol className="list-decimal space-y-1.5 pl-4">
+              <li>Crie um webhook acima (ex.: <strong>Meta Lead Ads · Instagram</strong>) e clique em <strong>Copiar URL</strong>.</li>
+              <li>No <strong>Make / Zapier / n8n</strong>, conecte o gatilho <em>Facebook Lead Ads</em> a uma ação <em>HTTP POST (JSON)</em> apontando para a URL copiada.</li>
+              <li>Clique em <strong>Enviar lead de teste</strong> acima para validar na hora se o lead cai no Kanban e no corretor certo da roleta.</li>
+            </ol>
+          </div>
+        </CardContent>
+      </Card>
 
       {/* Últimos eventos */}
       <Card>

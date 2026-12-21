@@ -74,6 +74,13 @@ export function SimuladorMcmvCard({
   const [subsidioManual, setSubsidioManual] = useState<string>("");
   const [taxaManual, setTaxaManual] = useState<string>("");
 
+  // Parcelamento da entrada com a construtora (Sinal + Mensais + Intermediárias + Chaves)
+  const [sinalAto, setSinalAto] = useState<string>("2000");
+  const [qtdMensaisEntrada, setQtdMensaisEntrada] = useState<string>("24");
+  const [qtdIntermediarias, setQtdIntermediarias] = useState<string>("0");
+  const [valorIntermediaria, setValorIntermediaria] = useState<string>("0");
+  const [valorChaves, setValorChaves] = useState<string>("0");
+
   const [historico, setHistorico] = useState<SimulacaoFinanciamentoResumo[]>([]);
   const [salvando, startSalvando] = useTransition();
   const [copiadoId, setCopiadoId] = useState<string | null>(null);
@@ -101,6 +108,19 @@ export function SimuladorMcmvCard({
     });
   }, [valorImovel, rendaFamiliar, entrada, fgts, prazoMeses, cotistaFgts, subsidioManual, taxaManual]);
 
+  const planoEntrada = useMemo(() => {
+    const totalEntrada = Math.max(0, Number(entrada) || 0);
+    const sinal = Math.min(totalEntrada, Math.max(0, Number(sinalAto) || 0));
+    const nInter = Math.max(0, Math.round(Number(qtdIntermediarias) || 0));
+    const vInter = Math.max(0, Number(valorIntermediaria) || 0);
+    const totalInter = nInter * vInter;
+    const chaves = Math.max(0, Number(valorChaves) || 0);
+    const saldoMensais = Math.max(0, totalEntrada - sinal - totalInter - chaves);
+    const nMensais = Math.max(1, Math.round(Number(qtdMensaisEntrada) || 1));
+    const valorMensal = saldoMensais / nMensais;
+    return { totalEntrada, sinal, nMensais, valorMensal, saldoMensais, nInter, vInter, chaves };
+  }, [entrada, sinalAto, qtdMensaisEntrada, qtdIntermediarias, valorIntermediaria, valorChaves]);
+
   function montarUrl(token: string) {
     if (typeof window === "undefined") return `/proposta-financiamento/${token}`;
     return `${window.location.origin}/proposta-financiamento/${token}`;
@@ -126,6 +146,9 @@ export function SimuladorMcmvCard({
       `💰 Financiado: *${formatarMoeda(sim.valorFinanciado)}* em ${sim.prazoMeses} meses`,
       `📉 1ª parcela SAC: *~${formatarMoeda(sim.primeiraParcelaSac)}/mês*`,
       `📊 Parcela PRICE: *~${formatarMoeda(sim.parcelaPrice)}/mês*`,
+      planoEntrada.totalEntrada > 0
+        ? `🏗️ Entrada (${formatarMoeda(planoEntrada.totalEntrada)}): Sinal ${formatarMoeda(planoEntrada.sinal)} + ${planoEntrada.nMensais}x de ${formatarMoeda(planoEntrada.valorMensal)}${planoEntrada.nInter > 0 ? ` + ${planoEntrada.nInter}x intermed. de ${formatarMoeda(planoEntrada.vInter)}` : ""}${planoEntrada.chaves > 0 ? ` + Chaves ${formatarMoeda(planoEntrada.chaves)}` : ""}`
+        : null,
       "",
       `👉 Veja todos os detalhes aqui: ${url}`,
     ]
@@ -302,6 +325,38 @@ export function SimuladorMcmvCard({
         </div>
       )}
 
+      {/* Parcelamento da Entrada (Construtora) */}
+      <div className="space-y-2.5 rounded-lg border bg-muted/20 p-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-xs font-semibold">Parcelamento da Entrada com a Construtora (Sinal + Mensais + Balão + Chaves)</p>
+          <span className="text-xs font-semibold text-primary">
+            {planoEntrada.nMensais}x de {formatarMoeda(planoEntrada.valorMensal)}/mês
+          </span>
+        </div>
+        <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
+          <div className="space-y-1">
+            <Label className="text-[11px]">Sinal / Ato (R$)</Label>
+            <Input type="number" step="500" value={sinalAto} onChange={(e) => setSinalAto(e.target.value)} className="h-8 text-xs" />
+          </div>
+          <div className="space-y-1">
+            <Label className="text-[11px]">Qtd. Mensais</Label>
+            <Input type="number" min={1} max={120} value={qtdMensaisEntrada} onChange={(e) => setQtdMensaisEntrada(e.target.value)} className="h-8 text-xs" />
+          </div>
+          <div className="space-y-1">
+            <Label className="text-[11px]">Qtd. Intermediárias</Label>
+            <Input type="number" min={0} max={20} value={qtdIntermediarias} onChange={(e) => setQtdIntermediarias(e.target.value)} className="h-8 text-xs" />
+          </div>
+          <div className="space-y-1">
+            <Label className="text-[11px]">Valor cada Intermed. (R$)</Label>
+            <Input type="number" step="500" value={valorIntermediaria} onChange={(e) => setValorIntermediaria(e.target.value)} className="h-8 text-xs" />
+          </div>
+          <div className="space-y-1">
+            <Label className="text-[11px]">Parcela Chaves (R$)</Label>
+            <Input type="number" step="500" value={valorChaves} onChange={(e) => setValorChaves(e.target.value)} className="h-8 text-xs" />
+          </div>
+        </div>
+      </div>
+
       {/* Ações */}
       <div className="flex flex-wrap items-center gap-2">
         <Button type="button" size="sm" disabled={salvando} onClick={() => salvarEGerarLink(true)} className="bg-emerald-600 text-white hover:bg-emerald-700">
@@ -331,6 +386,17 @@ export function SimuladorMcmvCard({
               primeiraParcelaSac: resultado.primeiraParcelaSac,
               ultimaParcelaSac: resultado.ultimaParcelaSac,
               parcelaPrice: resultado.parcelaPrice,
+              planoEntrada:
+                planoEntrada.totalEntrada > 0
+                  ? {
+                      sinal: planoEntrada.sinal,
+                      qtdMensais: planoEntrada.nMensais,
+                      valorMensal: planoEntrada.valorMensal,
+                      qtdIntermediarias: planoEntrada.nInter,
+                      valorIntermediaria: planoEntrada.vInter,
+                      chaves: planoEntrada.chaves,
+                    }
+                  : null,
             });
             if (!ok) toast.error("Permita pop-ups no navegador para gerar o PDF.");
           }}

@@ -2,9 +2,10 @@
 
 import { revalidatePath } from "next/cache";
 import { exigirContexto } from "@/lib/auth";
-import { executar, type Resultado } from "@/lib/result";
+import { prisma } from "@/lib/prisma";
+import { ErroNegocio, executar, type Resultado } from "@/lib/result";
 import { processarVencimentos, type ResultadoVencimentos } from "@/modules/automacoes/vencimentos.service";
-import { alternarWebhook, criarWebhook, excluirWebhook } from "@/modules/webhooks/webhooks.service";
+import { alternarWebhook, criarWebhook, excluirWebhook, processarWebhookLead } from "@/modules/webhooks/webhooks.service";
 
 const ROTA = "/gestor/configuracoes/webhooks";
 
@@ -41,5 +42,31 @@ export async function executarVencimentosAction(): Promise<Resultado<ResultadoVe
     const r = await processarVencimentos({ empresaId: ctx.empresaId, usuarioExecutorId: ctx.usuarioId });
     revalidatePath(ROTA);
     return r;
+  });
+}
+
+export async function testarWebhookAction(webhookId: string): Promise<Resultado<{ leadId?: string; mensagem: string }>> {
+  return executar(async () => {
+    const ctx = await exigirContexto("GESTOR");
+    const wh = await prisma.webhookEntrada.findFirst({
+      where: { id: webhookId, empresaId: ctx.empresaId },
+      select: { token: true, nome: true, ativo: true },
+    });
+    if (!wh) throw new ErroNegocio("Webhook não encontrado.");
+    if (!wh.ativo) throw new ErroNegocio("Ative o webhook antes de enviar um lead de teste.");
+
+    const sufixo = String(Date.now()).slice(-4);
+    const res = await processarWebhookLead(wh.token, {
+      nome: `Lead Teste (${wh.nome}) #${sufixo}`,
+      telefone: `1199999${sufixo}`,
+      email: `teste.${sufixo}@ntcrm.local`,
+      observacoes: "Lead de teste enviado diretamente pelo painel de Webhooks do NT CRM.",
+    });
+    revalidatePath(ROTA);
+    if (!res.ok) throw new ErroNegocio(res.erro);
+    return {
+      leadId: "leadId" in res ? String(res.leadId ?? "") : undefined,
+      mensagem: `Lead de teste recebido com sucesso em "${wh.nome}"! Confira no Kanban de Leads e no log abaixo.`,
+    };
   });
 }

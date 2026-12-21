@@ -20,6 +20,34 @@ export type AtualizacaoSistema = {
  */
 export const ATUALIZACOES_SISTEMA: AtualizacaoSistema[] = [
   {
+    id: "2026-12-21-pacote-5-comercial-visitas-webhooks",
+    data: "21/12/2026",
+    titulo: "Resumo p/ Grupo WhatsApp, Filtros no Kanban, Termo de Visita Digital, Entrada Parcelada e Testador de Webhook",
+    resumo: "Novo pacote com 5 ferramentas para acelerar reuniões, visitas, propostas e integrações.",
+    itens: [
+      {
+        tipo: "acrescentado",
+        texto: "Botões 'Resumo p/ Grupo WhatsApp' e 'Copiar resumo' no Relatório de Reunião dos Dashboards com números do período e Top 3 Corretores formatados com emojis.",
+      },
+      {
+        tipo: "acrescentado",
+        texto: "Filtros rápidos de Corretor e Empreendimento direto no topo dos quadros Kanban (com botão Limpar filtros).",
+      },
+      {
+        tipo: "acrescentado",
+        texto: "Termo de Visita Digital na aba do Lead (assinatura na tela do celular ou por link público /visita/[token] + comprovante em PDF para proteção de comissão).",
+      },
+      {
+        tipo: "acrescentado",
+        texto: "Simulador de Parcelamento da Entrada (Sinal + Mensais + Intermediárias + Chaves) dentro do Simulador Caixa/MCMV, já saindo no WhatsApp e no PDF timbrado.",
+      },
+      {
+        tipo: "acrescentado",
+        texto: "Botão 'Enviar lead de teste' e guia rápido de integração (Meta Ads, Zapier, Make, n8n) em Configurações → Webhooks.",
+      },
+    ],
+  },
+  {
     id: "2026-12-19-pacote-5-melhorias-saas-corretor",
     data: "19/12/2026",
     titulo: "Fila de Hoje do Corretor, Checklist Inteligente, Central de Erros, Painel SaaS e PDF Timbrado",

@@ -1762,6 +1762,29 @@ model PlanoSaaSConfig {
   atualizadoEm          DateTime @updatedAt
 }
 
+/// Termo de Visita Digital assinado na tela do celular ou via link público (proteção de comissão).
+model TermoVisita {
+  id                 String    @id @default(cuid())
+  empresaId          String
+  leadId             String
+  corretorId         String
+  tokenPublico       String    @unique
+  clienteNome        String
+  clienteCpf         String?
+  clienteTelefone    String?
+  empreendimentoNome String
+  imovelDescricao    String?
+  dataVisita         DateTime  @default(now())
+  observacoes        String?
+  assinaturaDataUrl  String?
+  assinadoEm         DateTime?
+  ipAssinatura       String?
+  criadoEm           DateTime  @default(now())
+
+  @@index([empresaId, leadId])
+  @@index([empresaId, corretorId])
+}
+
 /// Central de Logs & Auditoria (exclusivo Super-Admin): ações, segurança, erros de servidor e erros de tela.
 model LogSistema {
   id          String   @id @default(cuid())

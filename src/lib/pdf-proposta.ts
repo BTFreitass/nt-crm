@@ -27,6 +27,14 @@ export function imprimirPropostaCaixaPdf(dados: {
   primeiraParcelaSac: number;
   ultimaParcelaSac: number;
   parcelaPrice: number;
+  planoEntrada?: {
+    sinal: number;
+    qtdMensais: number;
+    valorMensal: number;
+    qtdIntermediarias: number;
+    valorIntermediaria: number;
+    chaves: number;
+  } | null;
 }): boolean {
   const w = window.open("", "_blank", "width=920,height=780");
   if (!w) return false;
@@ -104,6 +112,19 @@ export function imprimirPropostaCaixaPdf(dados: {
           <div class="val" style="color:#059669">${formatarMoeda(dados.subsidio)}</div>
         </div>
       </div>
+      ${
+        dados.planoEntrada
+          ? `<div class="card">
+          <div class="label">Plano de Parcelamento da Entrada (Construtora)</div>
+          <div class="sub" style="color:#0f172a;font-size:13px;margin-top:6px;">
+            Sinal / Ato: <strong>${formatarMoeda(dados.planoEntrada.sinal)}</strong> ·
+            <strong>${dados.planoEntrada.qtdMensais}x</strong> mensais de <strong>${formatarMoeda(dados.planoEntrada.valorMensal)}</strong>
+            ${dados.planoEntrada.qtdIntermediarias > 0 ? ` · <strong>${dados.planoEntrada.qtdIntermediarias}x</strong> intermediárias de <strong>${formatarMoeda(dados.planoEntrada.valorIntermediaria)}</strong>` : ""}
+            ${dados.planoEntrada.chaves > 0 ? ` · Chaves: <strong>${formatarMoeda(dados.planoEntrada.chaves)}</strong>` : ""}
+          </div>
+        </div>`
+          : ""
+      }
     </div>
     <div class="rodape">
       <span>Simulação estimativa sujeita à aprovação oficial do agente financeiro.</span>

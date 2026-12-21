@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { CalendarRange, Download, FileSpreadsheet, Printer, Users } from "lucide-react";
+import { CalendarRange, Copy, Download, FileSpreadsheet, MessageCircle, Printer, Users } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -250,6 +250,41 @@ export function RelatorioReuniaoCard({ funil }: { funil: DadosFunilPersonalizado
     window.setTimeout(() => w.print(), 250);
   }
 
+  function montarResumoWhatsApp(): string {
+    const medalhas = ["🥇", "🥈", "🥉"];
+    const top3 = calculo.linhas.filter((r) => r.leads > 0 || r.pastas > 0 || r.vendas > 0).slice(0, 3);
+    const linhas = [
+      `📊 *RESUMO COMERCIAL · ${calculo.rotuloPeriodo.toUpperCase()}*`,
+      "",
+      `👥 Prospecção (Leads): *${calculo.totais.leads}*`,
+      `📁 Documentação (Pastas): *${calculo.totais.pastas}*`,
+      `✅ Aprovados / Condicionados: *${calculo.totais.aprovCond}*`,
+      `🏠 Vendas fechadas: *${calculo.totais.vendas}*`,
+      `💰 VGV do período: *${formatarMoeda(calculo.totais.vgv)}*`,
+      `📈 Conversão geral: *${calculo.totais.conversaoGeral.toFixed(1)}%*`,
+    ];
+    if (top3.length > 0) {
+      linhas.push("", "🏆 *Destaques da Equipe:*");
+      top3.forEach((r, idx) => {
+        linhas.push(
+          `${medalhas[idx] ?? "•"} *${r.nome}* — ${r.vendas} venda(s) · ${r.pastas} pasta(s) · ${r.aprovCond} aprov/cond${r.vgv > 0 ? ` · ${formatarMoeda(r.vgv)}` : ""}`,
+        );
+      });
+    }
+    linhas.push("", "🚀 Bora pra cima, time!");
+    return linhas.join("\n");
+  }
+
+  function copiarResumoWhatsApp() {
+    void navigator.clipboard.writeText(montarResumoWhatsApp());
+    toast.success("Resumo pronto para colar no grupo do WhatsApp!");
+  }
+
+  function abrirWhatsAppGrupo() {
+    const url = `https://wa.me/?text=${encodeURIComponent(montarResumoWhatsApp())}`;
+    window.open(url, "_blank", "noopener,noreferrer");
+  }
+
   return (
     <Card>
       <CardHeader className="pb-3">
@@ -259,14 +294,26 @@ export function RelatorioReuniaoCard({ funil }: { funil: DadosFunilPersonalizado
               <FileSpreadsheet className="size-4 text-primary" />
               Relatório de Reunião Semanal & Fechamento do Mês
             </CardTitle>
-            <CardDescription>{calculo.rotuloPeriodo} · Exportação em 1 clique para PDF ou Excel</CardDescription>
+            <CardDescription>{calculo.rotuloPeriodo} · Exportação em 1 clique para WhatsApp, PDF ou Excel</CardDescription>
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            <Button
+              type="button"
+              size="sm"
+              onClick={abrirWhatsAppGrupo}
+              className="h-8 bg-emerald-600 text-xs text-white hover:bg-emerald-700"
+              title="Abre o WhatsApp já com o resumo formatado para o grupo da equipe"
+            >
+              <MessageCircle className="mr-1.5 size-3.5" /> Resumo p/ Grupo WhatsApp
+            </Button>
+            <Button type="button" size="sm" variant="outline" onClick={copiarResumoWhatsApp} className="h-8 text-xs">
+              <Copy className="mr-1.5 size-3.5" /> Copiar resumo
+            </Button>
             <Button type="button" size="sm" variant="outline" onClick={exportarCsv} className="h-8 text-xs">
-              <Download className="mr-1.5 size-3.5" /> Baixar Excel (CSV)
+              <Download className="mr-1.5 size-3.5" /> Excel (CSV)
             </Button>
             <Button type="button" size="sm" onClick={imprimirPdf} className="h-8 text-xs">
-              <Printer className="mr-1.5 size-3.5" /> Imprimir / Salvar PDF
+              <Printer className="mr-1.5 size-3.5" /> PDF
             </Button>
           </div>
         </div>

@@ -620,6 +620,8 @@ export function QuadroKanban({
   }
   const [, startTransition] = useTransition();
   const [soParados, setSoParados] = useState(false);
+  const [corretorFiltro, setCorretorFiltro] = useState("TODOS");
+  const [empFiltro, setEmpFiltro] = useState("TODOS");
   const [aoVivo, setAoVivo] = useState(true);
   const [atualizouAgora, setAtualizouAgora] = useState(false);
   const versaoRef = useRef<string | null>(null);
@@ -740,6 +742,36 @@ export function QuadroKanban({
 
   const mesMaisRecente = mesesDisponiveis[0]?.[0] ?? null;
 
+  const corretoresDisponiveis = useMemo(() => {
+    const set = new Set<string>();
+    for (const col of colunas) {
+      for (const it of col.itens) {
+        if (it.responsavel?.trim()) set.add(it.responsavel.trim());
+      }
+    }
+    return Array.from(set).sort((a, b) => a.localeCompare(b, "pt-BR"));
+  }, [colunas]);
+
+  const empreendimentosDisponiveis = useMemo(() => {
+    const set = new Set<string>();
+    for (const col of colunas) {
+      for (const it of col.itens) {
+        const emp = it.linhas[0]?.trim();
+        if (emp) set.add(emp);
+      }
+    }
+    return Array.from(set).sort((a, b) => a.localeCompare(b, "pt-BR"));
+  }, [colunas]);
+
+  const temFiltroAtivo = mesFiltro !== "TODOS" || corretorFiltro !== "TODOS" || empFiltro !== "TODOS" || soParados;
+
+  const passaFiltrosBase = (it: CardKanban) => {
+    if (mesFiltro !== "TODOS" && it.mesChave !== mesFiltro) return false;
+    if (corretorFiltro !== "TODOS" && (it.responsavel?.trim() ?? "") !== corretorFiltro) return false;
+    if (empFiltro !== "TODOS" && (it.linhas[0]?.trim() ?? "") !== empFiltro) return false;
+    return true;
+  };
+
   const colunaDo = (id: string) => colunas.find((c) => c.itens.some((l) => l.id === id));
 
   function moverLocal(estado: ColunaKanban[], id: string, de: string, para: string): ColunaKanban[] {
@@ -793,10 +825,16 @@ export function QuadroKanban({
     let vencidos = 0;
     let parados24h = 0;
     let parados48h = 0;
+    const semFiltroCard = mesFiltro === "TODOS" && corretorFiltro === "TODOS" && empFiltro === "TODOS";
     for (const c of colunas) {
       const final = ehColunaFinal(c);
-      const lista = mesFiltro === "TODOS" ? c.itens : c.itens.filter((it) => it.mesChave === mesFiltro);
-      qtd += mesFiltro === "TODOS" ? c.total : lista.length;
+      const lista = c.itens.filter((it) => {
+        if (mesFiltro !== "TODOS" && it.mesChave !== mesFiltro) return false;
+        if (corretorFiltro !== "TODOS" && (it.responsavel?.trim() ?? "") !== corretorFiltro) return false;
+        if (empFiltro !== "TODOS" && (it.linhas[0]?.trim() ?? "") !== empFiltro) return false;
+        return true;
+      });
+      qtd += semFiltroCard ? c.total : lista.length;
       for (const it of lista) {
         valor += it.valorImovel ?? 0;
         if (it.vencido) vencidos += 1;
@@ -809,7 +847,7 @@ export function QuadroKanban({
       }
     }
     return { qtd, valor, vencidos, parados24h, parados48h };
-  }, [colunas, mesFiltro]);
+  }, [colunas, mesFiltro, corretorFiltro, empFiltro]);
 
   return (
     <>
@@ -926,37 +964,88 @@ export function QuadroKanban({
         </div>
       </div>
 
-      {mesesDisponiveis.length > 0 && (
+      {(mesesDisponiveis.length > 0 || corretoresDisponiveis.length > 1 || empreendimentosDisponiveis.length > 1) && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-card px-3 py-2 text-xs">
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span className="inline-flex items-center gap-1 font-medium text-muted-foreground">
-              <Calendar className="size-3.5 text-primary" /> Mês:
-            </span>
-            <button
-              type="button"
-              onClick={() => setMesFiltro("TODOS")}
-              className={cn(
-                "rounded-full px-2.5 py-0.5 font-medium transition-colors",
-                mesFiltro === "TODOS" ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground hover:text-foreground",
-              )}
-            >
-              Todos
-            </button>
-            {mesesDisponiveis.map(([chave, rotulo]) => (
-              <button
-                key={chave}
-                type="button"
-                onClick={() => setMesFiltro(chave)}
-                className={cn(
-                  "rounded-full px-2.5 py-0.5 font-medium transition-colors",
-                  mesFiltro === chave ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground hover:text-foreground",
-                )}
+          <div className="flex flex-wrap items-center gap-2">
+            {mesesDisponiveis.length > 0 && (
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="inline-flex items-center gap-1 font-medium text-muted-foreground">
+                  <Calendar className="size-3.5 text-primary" /> Mês:
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setMesFiltro("TODOS")}
+                  className={cn(
+                    "rounded-full px-2.5 py-0.5 font-medium transition-colors",
+                    mesFiltro === "TODOS" ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground hover:text-foreground",
+                  )}
+                >
+                  Todos
+                </button>
+                {mesesDisponiveis.map(([chave, rotulo]) => (
+                  <button
+                    key={chave}
+                    type="button"
+                    onClick={() => setMesFiltro(chave)}
+                    className={cn(
+                      "rounded-full px-2.5 py-0.5 font-medium transition-colors",
+                      mesFiltro === chave ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground hover:text-foreground",
+                    )}
+                  >
+                    {rotulo}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {corretoresDisponiveis.length > 1 && (
+              <select
+                aria-label="Filtrar por corretor"
+                value={corretorFiltro}
+                onChange={(e) => setCorretorFiltro(e.target.value)}
+                className="h-7 rounded-md border bg-background px-2 text-xs"
               >
-                {rotulo}
+                <option value="TODOS">Corretor: Todos ({corretoresDisponiveis.length})</option>
+                {corretoresDisponiveis.map((nome) => (
+                  <option key={nome} value={nome}>
+                    {nome}
+                  </option>
+                ))}
+              </select>
+            )}
+
+            {empreendimentosDisponiveis.length > 1 && (
+              <select
+                aria-label="Filtrar por empreendimento"
+                value={empFiltro}
+                onChange={(e) => setEmpFiltro(e.target.value)}
+                className="h-7 rounded-md border bg-background px-2 text-xs"
+              >
+                <option value="TODOS">Empreendimento: Todos</option>
+                {empreendimentosDisponiveis.map((emp) => (
+                  <option key={emp} value={emp}>
+                    {emp}
+                  </option>
+                ))}
+              </select>
+            )}
+
+            {temFiltroAtivo && (
+              <button
+                type="button"
+                onClick={() => {
+                  setMesFiltro("TODOS");
+                  setCorretorFiltro("TODOS");
+                  setEmpFiltro("TODOS");
+                  setSoParados(false);
+                }}
+                className="rounded-md border border-destructive/40 bg-destructive/10 px-2 py-0.5 text-[11px] font-medium text-destructive hover:bg-destructive/20"
+              >
+                Limpar filtros
               </button>
-            ))}
+            )}
           </div>
-          {mesFiltro === "TODOS" && (
+          {mesFiltro === "TODOS" && mesesDisponiveis.length > 0 && (
             <button
               type="button"
               onClick={() => setAgruparPorMes((v) => !v)}
@@ -997,15 +1086,14 @@ export function QuadroKanban({
         >
           {colunas.map((c, idx) => {
             const final = ehColunaFinal(c);
-            const itensBase =
-              mesFiltro === "TODOS" ? c.itens : c.itens.filter((it) => it.mesChave === mesFiltro);
+            const itensBase = c.itens.filter(passaFiltrosBase);
             const itensFiltrados = soParados
               ? final
                 ? []
                 : itensBase.filter((it) => it.dias >= 1)
               : itensBase;
             const somaValor = itensFiltrados.reduce((acc, it) => acc + (it.valorImovel ?? 0), 0);
-            const qtdVisivel = mesFiltro === "TODOS" && !soParados ? c.total : itensFiltrados.length;
+            const qtdVisivel = !temFiltroAtivo ? c.total : itensFiltrados.length;
 
             // Agrupa por mês quando ativado e há metadados de mês nos cards
             const deveAgrupar = agruparPorMes && mesFiltro === "TODOS" && itensFiltrados.some((i) => i.mesChave);
