@@ -98,7 +98,7 @@ export function BotaoComparadorProposta({
         ],
       });
       if (!r.ok) return void toast.error(r.erro);
-      const url = `${window.location.origin}/comparar/${r.data.tokenPublico}`;
+      const url = `${window.location.origin}/comparativo/${r.data.tokenPublico}`;
       setLinkGerado(url);
       toast.success("Comparador gerado! Você será notificado no sino quando o cliente abrir.");
     });
