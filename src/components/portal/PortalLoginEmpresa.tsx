@@ -871,7 +871,22 @@ export function PortalLoginEmpresa({ empresa }: { empresa: DadosPortalEmpresa })
             >
               <Lock className="size-3" /> Acesso da equipe
             </button>
-            <span>· Tecnologia NT CRM</span>
+            <span>
+              · Tecnologia{" "}
+              <Link href="/" className="font-medium text-[#D6D0C4] transition-colors hover:text-[#F2EFE8] hover:underline">
+                NT CRM
+              </Link>
+              {" · "}
+              <a
+                href="https://ntlabs.dev.br"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-semibold transition-colors hover:underline"
+                style={{ color: cor }}
+              >
+                NT Labs
+              </a>
+            </span>
             <span className="inline-flex items-center gap-1.5">
               · Desenvolvido por{" "}
               <a
