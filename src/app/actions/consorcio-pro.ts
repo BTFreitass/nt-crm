@@ -15,6 +15,7 @@ import {
   duplicarSimulacaoConsorcio,
   excluirGrupoConsorcio,
   excluirSimulacaoConsorcio,
+  registrarInteresseSimulacaoPublica,
   registrarLanceGrupoConsorcio,
   salvarGrupoConsorcio,
   salvarSimulacaoConsorcio,
@@ -139,4 +140,11 @@ export async function atualizarPosVendaCotaAction(
     revalidatePath(PAINEIS[perfil].rota, "layout");
     return undefined;
   });
+}
+
+export async function registrarInteresseSimulacaoAction(
+  token: string,
+  dados: { nivel: string; valorCredito: number; parcelaInicial: number },
+) {
+  return executar(async () => registrarInteresseSimulacaoPublica(token, dados));
 }

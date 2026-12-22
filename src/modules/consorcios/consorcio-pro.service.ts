@@ -247,7 +247,7 @@ export async function obterSimulacaoPublicaERegistrarAbertura(token: string, reg
   const s = await prisma.simulacaoConsorcio.findUnique({
     where: { tokenPublico: token },
     include: {
-      empresa: { select: { nome: true, logoUrl: true, corPrimaria: true } },
+      empresa: { select: { nome: true, logoUrl: true, corPrimaria: true, portalConfig: true } },
       corretor: { select: { nome: true, telefone: true, email: true } },
     },
   });
@@ -287,6 +287,12 @@ export async function obterSimulacaoPublicaERegistrarAbertura(token: string, reg
     }
   }
 
+  const cfgPortal =
+    s.empresa.portalConfig && typeof s.empresa.portalConfig === "object" && !Array.isArray(s.empresa.portalConfig)
+      ? (s.empresa.portalConfig as Record<string, unknown>)
+      : {};
+  const empresaWhatsapp = typeof cfgPortal.whatsapp === "string" && cfgPortal.whatsapp.trim() ? cfgPortal.whatsapp.trim() : null;
+
   return {
     id: s.id,
     tokenPublico: s.tokenPublico,
@@ -297,10 +303,45 @@ export async function obterSimulacaoPublicaERegistrarAbertura(token: string, reg
     administradora: s.administradora,
     status: s.status,
     parametros: normalizarParametrosPro(s.parametros),
-    empresa: s.empresa,
+    empresa: {
+      nome: s.empresa.nome,
+      logoUrl: s.empresa.logoUrl,
+      corPrimaria: s.empresa.corPrimaria,
+      whatsapp: empresaWhatsapp,
+    },
     corretor: s.corretor,
     criadoEm: s.criadoEm.toISOString(),
   };
+}
+
+/** Registra o clique do cliente em "Tenho interesse" na proposta pública e notifica o consultor em tempo real. */
+export async function registrarInteresseSimulacaoPublica(
+  token: string,
+  dados: { nivel: string; valorCredito: number; parcelaInicial: number },
+) {
+  const s = await prisma.simulacaoConsorcio.findUnique({
+    where: { tokenPublico: token },
+    select: { id: true, empresaId: true, corretorId: true, clienteNome: true, nome: true },
+  });
+  if (!s) throw new ErroNegocio("Simulação não encontrada.");
+
+  await prisma.$transaction(async (tx) => {
+    await tx.simulacaoConsorcio.update({
+      where: { id: s.id },
+      data: { status: "APROVADA" },
+    });
+    await tx.notificacao.create({
+      data: {
+        empresaId: s.empresaId,
+        usuarioId: s.corretorId,
+        titulo: `🎉 ${s.clienteNome} clicou em "Tenho interesse"!`,
+        texto: `Escolheu o plano ${dados.nivel} (crédito R$ ${dados.valorCredito.toLocaleString("pt-BR")} · 1ª parcela R$ ${dados.parcelaInicial.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}) na proposta "${s.nome}".`,
+        link: "/consorcio/simulacoes",
+      },
+    });
+  });
+
+  return { ok: true };
 }
 
 // ───────────────────── Administradoras & Grupos ─────────────────────

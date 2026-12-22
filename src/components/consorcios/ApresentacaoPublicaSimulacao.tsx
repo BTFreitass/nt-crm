@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useTransition } from "react";
 import {
   ArrowLeft,
   ArrowRight,
@@ -14,6 +14,7 @@ import {
   ChevronRight,
   Landmark,
   Layers,
+  Loader2,
   MessageCircle,
   Printer,
   ShieldCheck,
@@ -24,6 +25,7 @@ import {
   X,
   XCircle,
 } from "lucide-react";
+import { registrarInteresseSimulacaoAction } from "@/app/actions/consorcio-pro";
 import { formatarMoeda, linkWhatsApp } from "@/lib/format";
 import {
   calcularSimulacaoPro,
@@ -112,12 +114,13 @@ export function ApresentacaoPublicaSimulacao({
   simulacao,
 }: {
   simulacao: {
+    tokenPublico?: string;
     nome: string;
     clienteNome: string;
     administradora: string;
     tipoBem: string;
     parametros: ParametrosSimulacaoPro;
-    empresa: { nome: string; logoUrl: string | null; corPrimaria: string | null };
+    empresa: { nome: string; logoUrl: string | null; corPrimaria: string | null; whatsapp?: string | null };
     corretor: { nome: string; telefone: string | null; email: string | null };
     criadoEm: string;
   };
@@ -173,6 +176,15 @@ export function ApresentacaoPublicaSimulacao({
   // Modal flutuante Tabela & Gráfico
   const [modalTabelaAberto, setModalTabelaAberto] = useState(false);
   const [abaModalTabela, setAbaModalTabela] = useState<"tabela" | "grafico">("tabela");
+  const [interesseRegistrado, setInteresseRegistrado] = useState<{
+    nivel: string;
+    valorCredito: number;
+    parcelaInicial: number;
+    waUrl: string | null;
+  } | null>(null);
+  const [registrandoInteresse, startInteresseTransition] = useTransition();
+
+  const telefoneWhatsEfetivo = simulacao.corretor.telefone || simulacao.empresa.whatsapp || null;
 
   const slideAtual = slides[Math.min(slideIdx, slides.length - 1)] ?? slides[0];
   const slideAnterior = slideIdx > 0 ? slides[slideIdx - 1] : null;
@@ -202,8 +214,37 @@ export function ApresentacaoPublicaSimulacao({
     const msg =
       msgExtra ??
       `Olá ${simulacao.corretor.nome}! Analisei minha simulação de consórcio (${simulacao.administradora} · ${formatarMoeda(resultado.creditoTotal)}) e tenho interesse em avançar!`;
-    const url = linkWhatsApp(simulacao.corretor.telefone, msg);
-    if (url) window.open(url, "_blank", "noopener,noreferrer");
+    const url = linkWhatsApp(telefoneWhatsEfetivo, msg);
+    if (url) {
+      window.open(url, "_blank", "noopener,noreferrer");
+    } else if (simulacao.corretor.email) {
+      window.open(
+        `mailto:${simulacao.corretor.email}?subject=${encodeURIComponent(
+          `Interesse na proposta: ${simulacao.nome}`,
+        )}&body=${encodeURIComponent(msg)}`,
+        "_self",
+      );
+    }
+  }
+
+  function escolherOferta(nivel: string, valorCredito: number, parcelaInicial: number) {
+    const msg = `Olá ${simulacao.corretor.nome}! Escolhi a proposta ${nivel} (${formatarMoeda(valorCredito)} · 1ª parcela ${formatarMoeda(parcelaInicial)}) na simulação "${simulacao.nome}". Vamos avançar!`;
+    const waUrl = linkWhatsApp(telefoneWhatsEfetivo, msg);
+    setInteresseRegistrado({ nivel, valorCredito, parcelaInicial, waUrl });
+
+    if (simulacao.tokenPublico) {
+      startInteresseTransition(async () => {
+        await registrarInteresseSimulacaoAction(simulacao.tokenPublico!, {
+          nivel,
+          valorCredito,
+          parcelaInicial,
+        }).catch(() => {});
+      });
+    }
+
+    if (waUrl) {
+      window.open(waUrl, "_blank", "noopener,noreferrer");
+    }
   }
 
   function avancar() {
@@ -1279,37 +1320,75 @@ export function ApresentacaoPublicaSimulacao({
                       </div>
                       <button
                         type="button"
-                        onClick={() =>
-                          abrirWhatsApp(
-                            `Olá ${simulacao.corretor.nome}! Escolhi a proposta ${of.nivel} (${formatarMoeda(of.creditoTotal)} · 1ª parcela ${formatarMoeda(of.parcelaInicial)}) na simulação "${simulacao.nome}". Vamos avançar!`,
-                          )
-                        }
-                        className="mt-6 inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl text-xs font-bold transition-opacity hover:opacity-95"
+                        disabled={registrandoInteresse}
+                        onClick={() => escolherOferta(of.nivel, of.creditoTotal, of.parcelaInicial)}
+                        className="mt-6 inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl text-xs font-bold transition-opacity hover:opacity-95 disabled:opacity-60"
                         style={
                           destaque
                             ? { backgroundColor: cor, color: "#fff" }
                             : { border: `1px solid ${cor}`, color: cor, backgroundColor: "#fff" }
                         }
                       >
-                        Tenho interesse <ArrowRight className="size-3.5" />
+                        {registrandoInteresse && interesseRegistrado?.nivel === of.nivel ? (
+                          <Loader2 className="size-3.5 animate-spin" />
+                        ) : (
+                          <>
+                            Tenho interesse <ArrowRight className="size-3.5" />
+                          </>
+                        )}
                       </button>
                     </div>
                   );
                 })}
               </div>
 
+              {interesseRegistrado && (
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-emerald-300 bg-emerald-50 p-4 text-xs text-emerald-900">
+                  <div className="flex items-start gap-2.5">
+                    <CheckCircle2 className="mt-0.5 size-5 shrink-0 text-emerald-600" />
+                    <div>
+                      <p className="text-sm font-bold text-emerald-900">
+                        Interesse registrado no plano {interesseRegistrado.nivel}!
+                      </p>
+                      <p className="mt-0.5 text-emerald-800">
+                        <strong>{simulacao.corretor.nome}</strong> acabou de ser notificado sobre sua escolha (
+                        {formatarMoeda(interesseRegistrado.valorCredito)} · 1ª parcela{" "}
+                        {formatarMoeda(interesseRegistrado.parcelaInicial)}) e falará com você em breve.
+                      </p>
+                    </div>
+                  </div>
+                  {interesseRegistrado.waUrl && (
+                    <a
+                      href={interesseRegistrado.waUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-emerald-600 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-700"
+                    >
+                      <MessageCircle className="size-4" /> Abrir WhatsApp agora
+                    </a>
+                  )}
+                </div>
+              )}
+
               <div className="flex flex-wrap items-center justify-center gap-2 border-t pt-4 text-xs text-slate-500">
                 <span>Dúvidas? Fale com</span>
                 <strong className="text-slate-800">{simulacao.corretor.nome}</strong>
-                {simulacao.corretor.telefone && (
+                {telefoneWhatsEfetivo ? (
                   <button
                     type="button"
                     onClick={() => abrirWhatsApp()}
                     className="inline-flex items-center gap-1 font-semibold text-emerald-600 hover:underline"
                   >
-                    <MessageCircle className="size-3.5" /> {simulacao.corretor.telefone}
+                    <MessageCircle className="size-3.5" /> {telefoneWhatsEfetivo}
                   </button>
-                )}
+                ) : simulacao.corretor.email ? (
+                  <a
+                    href={`mailto:${simulacao.corretor.email}`}
+                    className="font-semibold text-slate-700 hover:underline"
+                  >
+                    · {simulacao.corretor.email}
+                  </a>
+                ) : null}
               </div>
             </div>
           )}
