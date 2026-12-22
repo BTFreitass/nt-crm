@@ -13,6 +13,7 @@ import { SinoNotificacoes } from "@/components/shared/SinoNotificacoes";
 import { NovidadesSistema } from "@/components/shared/NovidadesSistema";
 import { ChatErrosSistema } from "@/components/shared/ChatErrosSistema";
 import { InstaladorPwa } from "@/components/shared/InstaladorPwa";
+import { BotaoPushPwa } from "@/components/shared/BotaoPushPwa";
 import { ModalPromocaoFogos } from "@/components/shared/ModalPromocaoFogos";
 import { BotaoOnlineRoleta } from "@/components/shared/BotaoOnlineRoleta";
 import { MenuUsuario } from "@/components/shared/MenuUsuario";
@@ -101,6 +102,7 @@ export async function AppShell({ perfil, children }: { perfil: Perfil; children:
               <AjudaContextual />
             </div>
             <InstaladorPwa />
+            <BotaoPushPwa />
             <ChatErrosSistema perfil={perfil} empresaId={ctx.empresaId} usuarioId={ctx.usuarioId} />
             <NovidadesSistema />
             <SinoNotificacoes perfil={perfil} naoLidas={naoLidas} />
