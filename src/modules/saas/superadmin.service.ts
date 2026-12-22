@@ -25,7 +25,8 @@ export async function dadosSuperAdmin(usuarioId: string) {
     throw new ErroNegocio("Acesso exclusivo do Super-Admin do SaaS.");
   }
 
-  const [empresas, errosAbertos] = await Promise.all([
+  const inicioMes = new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth(), 1, 0, 0, 0));
+  const [empresas, errosAbertos, usoIAMes] = await Promise.all([
     prisma.empresa.findMany({
       include: {
         _count: { select: { usuarios: true, leads: true, empreendimentos: true, reservas: true } },
@@ -38,13 +39,31 @@ export async function dadosSuperAdmin(usuarioId: string) {
         where: { entidade: "ErroSistema", statusErro: "ABERTO" },
       })
       .catch(() => 0),
+    prisma.analiseIA
+      .groupBy({
+        by: ["empresaId"],
+        where: { criadoEm: { gte: inicioMes } },
+        _count: { _all: true },
+      })
+      .catch(() => []),
   ]);
 
   const agora = Date.now();
   const em7Dias = agora + 7 * 86_400_000;
-  const mrr = empresas
-    .filter((e) => e.ativa && e.statusAssinatura === "ATIVA")
-    .reduce((acc, e) => acc + Number(e.valorMensal), 0);
+  const pagantes = empresas.filter((e) => e.ativa && e.statusAssinatura === "ATIVA" && Number(e.valorMensal) > 0);
+  const mrr = pagantes.reduce((acc, e) => acc + Number(e.valorMensal), 0);
+  const arr = mrr * 12;
+  const arpu = pagantes.length > 0 ? mrr / pagantes.length : 0;
+  const canceladasOuInativas = empresas.filter((e) => !e.ativa || e.statusAssinatura === "CANCELADA").length;
+  const taxaChurn = empresas.length > 0 ? Math.round((canceladasOuInativas / empresas.length) * 100) : 0;
+  const taxaConversaoTrial = empresas.length > 0 ? Math.round((pagantes.length / empresas.length) * 100) : 0;
+  const iaPorEmpresa = new Map(usoIAMes.map((x) => [x.empresaId, x._count._all]));
+  const totalIAMes = usoIAMes.reduce((acc, x) => acc + x._count._all, 0);
+  const topUsoIA = empresas
+    .map((e) => ({ id: e.id, nome: e.nome, plano: e.plano, analisesMes: iaPorEmpresa.get(e.id) ?? 0 }))
+    .filter((x) => x.analisesMes > 0)
+    .sort((a, b) => b.analisesMes - a.analisesMes)
+    .slice(0, 6);
   const trialsVencendo = empresas.filter(
     (e) => e.statusAssinatura === "TRIAL" && e.trialAte && e.trialAte.getTime() <= em7Dias,
   ).length;
@@ -54,6 +73,12 @@ export async function dadosSuperAdmin(usuarioId: string) {
 
   return {
     mrr,
+    arr,
+    arpu,
+    taxaChurn,
+    taxaConversaoTrial,
+    totalIAMes,
+    topUsoIA,
     totalEmpresas: empresas.length,
     empresasAtivas: empresas.filter((e) => e.ativa).length,
     trialsVencendo,

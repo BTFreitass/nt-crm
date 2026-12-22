@@ -20,6 +20,38 @@ export type AtualizacaoSistema = {
  */
 export const ATUALIZACOES_SISTEMA: AtualizacaoSistema[] = [
   {
+    id: "2026-12-22-mega-pacote-22-melhorias",
+    data: "22/12/2026",
+    titulo: "Mega Pacote de 22 Melhorias (Site White-Label, IA OCR, Consórcio Pro, SLA, Push e SaaS)",
+    resumo: "Entrega completa em 6 ondas cobrindo personalização do site da imobiliária, conversão no Kanban, automação de crédito/docs, pós-venda de consórcio, gestão/comissões e escala SaaS.",
+    itens: [
+      {
+        tipo: "acrescentado",
+        texto: "Site / Portal White-Label: Editor completo em Identidade Visual (Hero, WhatsApp flutuante, Instagram, CRECI, endereço e seções visíveis), Calculadora de Poder de Compra instantânea e seção de Depoimentos.",
+      },
+      {
+        tipo: "acrescentado",
+        texto: "Conversão & Kanban: Termômetro de Leads (Frio/Morno/Quente 🔥), botão Online/Offline de plantão na roleta, Cadência ativa D+1/D+3/D+7/D+15 na Fila de Hoje e Comparador Público de Propostas (/comparar/[token]).",
+      },
+      {
+        tipo: "acrescentado",
+        texto: "Crédito, Documentos & IA: Baixar pasta completa em .ZIP (1 clique), Leitura automática de documentos por IA (OCR Gemini), Portal de Rastreio do Cliente (/acompanhar/[token]) e Autorização LGPD/Crédito com assinatura digital (/assinar-credito/[token]).",
+      },
+      {
+        tipo: "acrescentado",
+        texto: "Consórcio Pro: Calendário de Assembleias com alerta no sino (5d), Histórico de Médias de Lance por grupo e Jornada Pós-Venda das Cotas (parcelas pagas, lances, contemplação e faturamento).",
+      },
+      {
+        tipo: "acrescentado",
+        texto: "Gestão, Comissões & Push: Split/Rateio de Comissões com Recibo PDF, Ranking de Tempo Médio de 1º Atendimento (SLA da Equipe) nos Dashboards e Notificações Push nativas (Web Push PWA).",
+      },
+      {
+        tipo: "acrescentado",
+        texto: "Escala SaaS: Checkout Asaas (Pix/Boleto/Cartão) nas faturas, Onboarding Expresso em 2 minutos (/gestor/onboarding-expresso), Alertas automáticos de limite 80%/100% e Central de Métricas SaaS (ARR, ARPU, Conversão, Churn e Consumo de IA) no /super-admin.",
+      },
+    ],
+  },
+  {
     id: "2026-12-22-portal-virtus-captacao-leads-crm",
     data: "22/12/2026",
     titulo: "Captação de Leads do Site da Virtus direto para o CRM + Parceiros Consórcio",

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { exigirContexto } from "@/lib/auth";
 import { resumoAssinatura } from "@/modules/saas/planos.service";
+import { BannerAlertaLimitePlano, calcularAlertasLimitePlano } from "@/components/saas/BannerAlertaLimitePlano";
 import { GerenciadorPlano } from "./GerenciadorPlano";
 
 export const metadata: Metadata = { title: "Plano e cobrança" };
@@ -8,9 +9,15 @@ export const metadata: Metadata = { title: "Plano e cobrança" };
 export default async function PlanoPage() {
   const ctx = await exigirContexto("GESTOR");
   const { empresa, uso, faturas, planos } = await resumoAssinatura(ctx);
+  const alertasLimite = calcularAlertasLimitePlano(uso, {
+    usuarios: empresa.limiteUsuarios,
+    leads: empresa.limiteLeads,
+    empreendimentos: empresa.limiteEmpreendimentos,
+  });
 
   return (
     <div className="grid gap-4">
+      <BannerAlertaLimitePlano alertas={alertasLimite} />
       <div>
         <h1 className="text-2xl font-semibold">Plano e cobrança</h1>
         <p className="text-sm text-muted-foreground">

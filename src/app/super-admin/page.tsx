@@ -107,6 +107,58 @@ export default async function SuperAdminPage() {
           </Card>
         </div>
 
+        {/* Item 25: Central de Métricas SaaS (ARR, Conversão, Churn, ARPU e Uso de IA) */}
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+          <Card className="border-emerald-500/20">
+            <CardHeader className="pb-2">
+              <CardDescription>ARR Projetado (12m)</CardDescription>
+              <CardTitle className="text-xl text-emerald-600">{formatarMoeda(dados.arr)}</CardTitle>
+            </CardHeader>
+          </Card>
+          <Card>
+            <CardHeader className="pb-2">
+              <CardDescription>Ticket Médio (ARPU)</CardDescription>
+              <CardTitle className="text-xl">{formatarMoeda(dados.arpu)}</CardTitle>
+            </CardHeader>
+          </Card>
+          <Card>
+            <CardHeader className="pb-2">
+              <CardDescription>Conversão Trial → Pago</CardDescription>
+              <CardTitle className="text-xl text-sky-600">{dados.taxaConversaoTrial}%</CardTitle>
+            </CardHeader>
+          </Card>
+          <Card>
+            <CardHeader className="pb-2">
+              <CardDescription>Taxa de Churn</CardDescription>
+              <CardTitle className={dados.taxaChurn > 10 ? "text-xl text-destructive" : "text-xl"}>{dados.taxaChurn}%</CardTitle>
+            </CardHeader>
+          </Card>
+          <Card>
+            <CardHeader className="pb-2">
+              <CardDescription>Análises de IA no mês</CardDescription>
+              <CardTitle className="text-xl text-purple-600">{dados.totalIAMes}</CardTitle>
+            </CardHeader>
+          </Card>
+        </div>
+
+        {dados.topUsoIA.length > 0 && (
+          <Card>
+            <CardHeader className="pb-2">
+              <CardTitle className="text-sm">Consumo de IA por Empresa (mês atual)</CardTitle>
+              <CardDescription>Empresas com maior utilização de análises generativas e OCR no mês.</CardDescription>
+            </CardHeader>
+            <div className="flex flex-wrap gap-2 px-6 pb-4 text-xs">
+              {dados.topUsoIA.map((t) => (
+                <span key={t.id} className="inline-flex items-center gap-1.5 rounded-full border bg-muted/40 px-3 py-1">
+                  <strong>{t.nome}</strong>
+                  <span className="text-muted-foreground">({t.plano})</span>
+                  <span className="font-semibold text-purple-600">{t.analisesMes} chamadas</span>
+                </span>
+              ))}
+            </div>
+          </Card>
+        )}
+
         <ListaEmpresasSuperAdmin
           empresas={dados.empresas.map((e) => ({
             id: e.id,

@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { Check, CreditCard, Pencil, Save, ShieldAlert, X } from "lucide-react";
 import type { StatusAssinatura, StatusFatura } from "@/generated/prisma/enums";
 import { LIMITE_ILIMITADO, type DefinicaoPlano, ehIlimitado, percentualUso } from "@/modules/saas/planos.regras";
+import { gerarLinkPagamentoFaturaAction } from "@/app/actions/cobranca-saas";
 import { formatarData, formatarMoeda } from "@/lib/format";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -570,9 +571,29 @@ export function GerenciadorPlano({
                     {f.status}
                   </Badge>
                   {(f.status === "ABERTA" || f.status === "VENCIDA") && (
-                    <Button size="sm" variant="outline" disabled={pendente} onClick={() => confirmarPagamento(f.id)}>
-                      Confirmar pagamento
-                    </Button>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <Button
+                        size="sm"
+                        disabled={pendente}
+                        onClick={() =>
+                          startTransition(async () => {
+                            const r = await gerarLinkPagamentoFaturaAction(f.id);
+                            if (!r.ok) return void toast.error(r.erro);
+                            if (r.data.modo === "ASAAS") {
+                              window.open(r.data.linkPagamento, "_blank", "noopener,noreferrer");
+                              toast.success("Link de pagamento Pix / Cartão / Boleto aberto!");
+                            } else {
+                              toast.info("Cobrança simulada gerada (configure ASAAS_API_KEY na Vercel para checkout real).");
+                            }
+                          })
+                        }
+                      >
+                        Pagar (Pix / Cartão / Boleto)
+                      </Button>
+                      <Button size="sm" variant="outline" disabled={pendente} onClick={() => confirmarPagamento(f.id)}>
+                        Confirmar pagamento
+                      </Button>
+                    </div>
                   )}
                 </div>
               </div>
