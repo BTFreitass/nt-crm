@@ -3,6 +3,7 @@ import { exigirContexto } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { escopoConsorcio, exigirPerfilConsorcio } from "@/modules/consorcios/consorcios.policy";
 import { PainelConsorcios } from "./PainelConsorcios";
+import { JornadaPosVendaCotas } from "./JornadaPosVendaCotas";
 
 export async function PaginaConsorcios({
   perfil,
@@ -22,35 +23,55 @@ export async function PaginaConsorcios({
   });
 
   return (
-    <PainelConsorcios
-      perfil={perfil}
-      abaInicial={abaInicial}
-      cotas={cotas.map((c) => ({
-        id: c.id,
-        clienteNome: c.clienteNome,
-        clienteTelefone: c.clienteTelefone,
-        corretorNome: c.corretor.nome,
-        administradora: c.administradora,
-        grupo: c.grupo,
-        cota: c.cota,
-        valorCarta: Number(c.valorCarta),
-        embutidoPct: Number(c.embutidoPct),
-        taxaAdmPct: Number(c.taxaAdmPct),
-        taxaAdesaoPct: Number(c.taxaAdesaoPct),
-        modoAdesao: c.modoAdesao,
-        fundoReservaPct: Number(c.fundoReservaPct),
-        seguroMensalPct: Number(c.seguroMensalPct),
-        reducaoParcelaPct: Number(c.reducaoParcelaPct),
-        assembleiasRealizadas: c.assembleiasRealizadas,
-        prazoRestante: c.prazoRestante,
-        mesContemplacaoSimulado: c.mesContemplacaoSimulado,
-        lanceLivreProprio: Number(c.lanceLivreProprio),
-        valorParcela: Number(c.valorParcela),
-        dataAssembleia: c.dataAssembleia ? c.dataAssembleia.toISOString() : null,
-        status: c.status,
-        observacoes: c.observacoes,
-        criadoEm: c.criadoEm.toISOString(),
-      }))}
-    />
+    <div className="grid gap-6">
+      <PainelConsorcios
+        perfil={perfil}
+        abaInicial={abaInicial}
+        cotas={cotas.map((c) => ({
+          id: c.id,
+          clienteNome: c.clienteNome,
+          clienteTelefone: c.clienteTelefone,
+          corretorNome: c.corretor.nome,
+          administradora: c.administradora,
+          grupo: c.grupo,
+          cota: c.cota,
+          valorCarta: Number(c.valorCarta),
+          embutidoPct: Number(c.embutidoPct),
+          taxaAdmPct: Number(c.taxaAdmPct),
+          taxaAdesaoPct: Number(c.taxaAdesaoPct),
+          modoAdesao: c.modoAdesao,
+          fundoReservaPct: Number(c.fundoReservaPct),
+          seguroMensalPct: Number(c.seguroMensalPct),
+          reducaoParcelaPct: Number(c.reducaoParcelaPct),
+          assembleiasRealizadas: c.assembleiasRealizadas,
+          prazoRestante: c.prazoRestante,
+          mesContemplacaoSimulado: c.mesContemplacaoSimulado,
+          lanceLivreProprio: Number(c.lanceLivreProprio),
+          valorParcela: Number(c.valorParcela),
+          dataAssembleia: c.dataAssembleia ? c.dataAssembleia.toISOString() : null,
+          status: c.status,
+          observacoes: c.observacoes,
+          criadoEm: c.criadoEm.toISOString(),
+        }))}
+      />
+      <JornadaPosVendaCotas
+        perfil={perfil}
+        cotas={cotas.map((c) => ({
+          id: c.id,
+          clienteNome: c.clienteNome,
+          administradora: c.administradora,
+          grupo: c.grupo,
+          cota: c.cota,
+          valorCarta: Number(c.valorCarta),
+          prazoRestante: c.prazoRestante,
+          parcelasPagas: c.parcelasPagas,
+          etapaPosVenda: c.etapaPosVenda,
+          bemAdquirido: c.bemAdquirido,
+          lancesOfertados: Array.isArray(c.lancesOfertados)
+            ? (c.lancesOfertados as Array<{ data: string; pct: number }>)
+            : [],
+        }))}
+      />
+    </div>
   );
 }

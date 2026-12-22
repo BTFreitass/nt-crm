@@ -8,13 +8,17 @@ import { PAINEIS } from "@/lib/paineis";
 import type { ParametrosSimulacaoPro } from "@/modules/consorcios/motor-pro";
 import {
   alterarStatusSimulacaoConsorcio,
+  atualizarPosVendaCotaConsorcio,
   atualizarStatusComissaoConsorcio,
   criarComissaoConsorcio,
+  dispararAlertaAssembleiasProximas,
   duplicarSimulacaoConsorcio,
   excluirGrupoConsorcio,
   excluirSimulacaoConsorcio,
+  registrarLanceGrupoConsorcio,
   salvarGrupoConsorcio,
   salvarSimulacaoConsorcio,
+  type RegistroLanceGrupo,
 } from "@/modules/consorcios/consorcio-pro.service";
 
 export async function salvarSimulacaoConsorcioAction(
@@ -99,6 +103,39 @@ export async function atualizarStatusComissaoConsorcioAction(
 ) {
   return executar(async () => {
     await atualizarStatusComissaoConsorcio(await exigirContexto(perfil), id, status, motivoCancelamento);
+    revalidatePath(PAINEIS[perfil].rota, "layout");
+    return undefined;
+  });
+}
+
+export async function registrarLanceGrupoAction(
+  perfil: Perfil,
+  grupoId: string,
+  registro: RegistroLanceGrupo,
+) {
+  return executar(async () => {
+    const lista = await registrarLanceGrupoConsorcio(await exigirContexto(perfil), grupoId, registro);
+    revalidatePath(PAINEIS[perfil].rota, "layout");
+    return lista;
+  });
+}
+
+export async function dispararAlertaAssembleiasAction(perfil: Perfil) {
+  return executar(async () => dispararAlertaAssembleiasProximas(await exigirContexto(perfil)));
+}
+
+export async function atualizarPosVendaCotaAction(
+  perfil: Perfil,
+  cotaId: string,
+  dados: {
+    parcelasPagas: number;
+    etapaPosVenda: string;
+    bemAdquirido?: string | null;
+    novoLancePct?: number | null;
+  },
+) {
+  return executar(async () => {
+    await atualizarPosVendaCotaConsorcio(await exigirContexto(perfil), cotaId, dados);
     revalidatePath(PAINEIS[perfil].rota, "layout");
     return undefined;
   });

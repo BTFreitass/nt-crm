@@ -305,6 +305,12 @@ export async function obterSimulacaoPublicaERegistrarAbertura(token: string, reg
 
 // ───────────────────── Administradoras & Grupos ─────────────────────
 
+export type RegistroLanceGrupo = {
+  competencia: string;
+  lanceVencedorPct: number;
+  lanceMedioPct: number;
+};
+
 export async function listarGruposConsorcio(ctx: Contexto) {
   const grupos = await prisma.grupoConsorcio.findMany({
     where: { empresaId: ctx.empresaId, ativo: true },
@@ -325,6 +331,10 @@ export async function listarGruposConsorcio(ctx: Contexto) {
     embutidoMaxPct: Number(g.embutidoMaxPct),
     participantes: g.participantes,
     assembleiasRealizadas: g.assembleiasRealizadas,
+    diaAssembleia: g.diaAssembleia,
+    historicoLances: Array.isArray(g.historicoLances)
+      ? (g.historicoLances as unknown as RegistroLanceGrupo[])
+      : [],
   }));
 }
 
@@ -345,11 +355,17 @@ export async function salvarGrupoConsorcio(
     embutidoMaxPct: number;
     participantes?: number | null;
     assembleiasRealizadas?: number;
+    diaAssembleia?: number | null;
   },
 ) {
   if (!dados.administradora.trim()) throw new ErroNegocio("Informe a administradora.");
   if (!dados.codigoGrupo.trim()) throw new ErroNegocio("Informe o código do grupo.");
   if (!(dados.valorCredito > 0)) throw new ErroNegocio("Informe um valor de crédito válido.");
+
+  const diaValido =
+    dados.diaAssembleia && dados.diaAssembleia >= 1 && dados.diaAssembleia <= 31
+      ? Math.round(dados.diaAssembleia)
+      : null;
 
   const data = {
     administradora: dados.administradora.trim(),
@@ -365,6 +381,7 @@ export async function salvarGrupoConsorcio(
     embutidoMaxPct: Math.max(0, Math.min(50, dados.embutidoMaxPct)),
     participantes: dados.participantes ? Math.max(1, Math.round(dados.participantes)) : null,
     assembleiasRealizadas: Math.max(0, Math.round(dados.assembleiasRealizadas ?? 0)),
+    diaAssembleia: diaValido,
   };
 
   if (dados.id) {
@@ -373,6 +390,113 @@ export async function salvarGrupoConsorcio(
   }
   const criado = await prisma.grupoConsorcio.create({ data: { ...data, empresaId: ctx.empresaId }, select: { id: true } });
   return criado.id;
+}
+
+/** Item 16: Registra resultado de assembleia / média de lance em um grupo. */
+export async function registrarLanceGrupoConsorcio(
+  ctx: Contexto,
+  grupoId: string,
+  registro: RegistroLanceGrupo,
+) {
+  const g = await prisma.grupoConsorcio.findFirst({
+    where: { id: grupoId, empresaId: ctx.empresaId },
+    select: { id: true, historicoLances: true, assembleiasRealizadas: true },
+  });
+  if (!g) throw new ErroNegocio("Grupo não encontrado.");
+  const atual = Array.isArray(g.historicoLances) ? (g.historicoLances as unknown as RegistroLanceGrupo[]) : [];
+  const novo: RegistroLanceGrupo = {
+    competencia: registro.competencia.trim() || new Date().toISOString().slice(0, 7),
+    lanceVencedorPct: Math.max(0, Math.min(100, Number(registro.lanceVencedorPct) || 0)),
+    lanceMedioPct: Math.max(0, Math.min(100, Number(registro.lanceMedioPct) || 0)),
+  };
+  const lista = [novo, ...atual.filter((x) => x.competencia !== novo.competencia)].slice(0, 24);
+  await prisma.grupoConsorcio.update({
+    where: { id: g.id },
+    data: {
+      historicoLances: lista as unknown as Prisma.InputJsonValue,
+      assembleiasRealizadas: Math.max(g.assembleiasRealizadas, lista.length),
+    },
+  });
+  return lista;
+}
+
+/** Item 15: Dispara alerta no sino para a equipe de consórcio sobre assembleias nos próximos 5 dias. */
+export async function dispararAlertaAssembleiasProximas(ctx: Contexto) {
+  const grupos = await prisma.grupoConsorcio.findMany({
+    where: { empresaId: ctx.empresaId, ativo: true, diaAssembleia: { not: null } },
+    select: { administradora: true, codigoGrupo: true, diaAssembleia: true },
+  });
+  const hojeDia = new Date().getDate();
+  const proximos = grupos.filter((g) => {
+    const d = g.diaAssembleia!;
+    const diff = d >= hojeDia ? d - hojeDia : 30 - hojeDia + d;
+    return diff >= 0 && diff <= 5;
+  });
+  if (proximos.length === 0) {
+    return { enviados: 0, grupos: 0 };
+  }
+  const resumo = proximos.map((g) => `${g.administradora} G-${g.codigoGrupo} (dia ${g.diaAssembleia})`).join(", ");
+  const usuarios = await prisma.usuario.findMany({
+    where: {
+      empresaId: ctx.empresaId,
+      ativo: true,
+      perfis: { some: { perfil: { in: ["CONSORCIO", "GESTOR", "COORDENADOR"] } } },
+    },
+    select: { id: true },
+  });
+  if (usuarios.length > 0) {
+    await prisma.notificacao.createMany({
+      data: usuarios.map((u) => ({
+        empresaId: ctx.empresaId,
+        usuarioId: u.id,
+        titulo: `📅 Assembleias próximas (${proximos.length} grupo(s))`,
+        texto: `Hora de ofertar lances: ${resumo}.`,
+        link: "/consorcio/grupos",
+      })),
+    });
+  }
+  return { enviados: usuarios.length, grupos: proximos.length };
+}
+
+/** Item 17: Atualiza a Jornada Pós-Venda de uma Cota de Consórcio. */
+export async function atualizarPosVendaCotaConsorcio(
+  ctx: Contexto,
+  cotaId: string,
+  dados: {
+    parcelasPagas: number;
+    etapaPosVenda: string;
+    bemAdquirido?: string | null;
+    novoLancePct?: number | null;
+  },
+) {
+  const cota = await prisma.consorcioCota.findFirst({
+    where: { id: cotaId, empresaId: ctx.empresaId },
+    select: { id: true, lancesOfertados: true, contempladaEm: true, faturadaEm: true },
+  });
+  if (!cota) throw new ErroNegocio("Cota não encontrada.");
+  const lancesAtuais = Array.isArray(cota.lancesOfertados)
+    ? (cota.lancesOfertados as Array<{ data: string; pct: number }>)
+    : [];
+  const proxLances =
+    dados.novoLancePct && dados.novoLancePct > 0
+      ? [{ data: new Date().toISOString().slice(0, 10), pct: dados.novoLancePct }, ...lancesAtuais].slice(0, 24)
+      : lancesAtuais;
+
+  const agora = new Date();
+  await prisma.consorcioCota.update({
+    where: { id: cota.id },
+    data: {
+      parcelasPagas: Math.max(0, Math.round(dados.parcelasPagas)),
+      etapaPosVenda: dados.etapaPosVenda,
+      bemAdquirido: dados.bemAdquirido?.trim() || null,
+      lancesOfertados: proxLances as unknown as Prisma.InputJsonValue,
+      contempladaEm: dados.etapaPosVenda === "CONTEMPLADO" && !cota.contempladaEm ? agora : cota.contempladaEm,
+      faturadaEm:
+        (dados.etapaPosVenda === "FATURADO" || dados.etapaPosVenda === "ENTREGUE") && !cota.faturadaEm
+          ? agora
+          : cota.faturadaEm,
+    },
+  });
 }
 
 export async function excluirGrupoConsorcio(ctx: Contexto, id: string) {
