@@ -1,9 +1,16 @@
 import type { Perfil } from "@/generated/prisma/enums";
 import { exigirContexto } from "@/lib/auth";
+import { PAINEIS } from "@/lib/paineis";
 import { prisma } from "@/lib/prisma";
 import { escopoConsorcio, exigirPerfilConsorcio } from "@/modules/consorcios/consorcios.policy";
+import {
+  listarGruposConsorcio,
+  listarLeadsEConsultoresConsorcio,
+} from "@/modules/consorcios/consorcio-pro.service";
 import { PainelConsorcios } from "./PainelConsorcios";
 import { JornadaPosVendaCotas } from "./JornadaPosVendaCotas";
+import { SimuladorConsorcioPro } from "./SimuladorConsorcioPro";
+import { AbasConsorcioCompleto } from "./AbasConsorcioCompleto";
 
 export async function PaginaConsorcios({
   perfil,
@@ -15,14 +22,19 @@ export async function PaginaConsorcios({
   const ctx = await exigirContexto(perfil);
   exigirPerfilConsorcio(ctx.perfil);
   const where = escopoConsorcio(ctx);
+  const base = PAINEIS[perfil].rota;
 
-  const cotas = await prisma.consorcioCota.findMany({
-    where,
-    include: { corretor: { select: { nome: true } } },
-    orderBy: { criadoEm: "asc" },
-  });
+  const [cotas, { leads }, grupos] = await Promise.all([
+    prisma.consorcioCota.findMany({
+      where,
+      include: { corretor: { select: { nome: true } } },
+      orderBy: { criadoEm: "asc" },
+    }),
+    listarLeadsEConsultoresConsorcio(ctx).catch(() => ({ leads: [], consultores: [] })),
+    listarGruposConsorcio(ctx).catch(() => []),
+  ]);
 
-  return (
+  const blocoPlanilha = (
     <div className="grid gap-6">
       <PainelConsorcios
         perfil={perfil}
@@ -73,5 +85,14 @@ export async function PaginaConsorcios({
         }))}
       />
     </div>
+  );
+
+  return (
+    <AbasConsorcioCompleto
+      base={base}
+      perfilEhConsorcio={perfil === "CONSORCIO"}
+      simuladorPro={<SimuladorConsorcioPro perfil={perfil} base={base} leads={leads} grupos={grupos} />}
+      planilhaVirtus={blocoPlanilha}
+    />
   );
 }
