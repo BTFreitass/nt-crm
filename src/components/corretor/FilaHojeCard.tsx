@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { AlarmClock, Eye, FileWarning, Flame, MessageCircle } from "lucide-react";
+import { AlarmClock, CalendarCheck2, Eye, FileWarning, Flame, MessageCircle } from "lucide-react";
 import { formatarDataHora, linkWhatsApp } from "@/lib/format";
 import type { DadosFilaHoje } from "@/modules/corretor/fila-hoje.service";
 import { Badge } from "@/components/ui/badge";
@@ -21,7 +21,10 @@ export function FilaHojeCard({
   leadsParados: LeadParado[];
 }) {
   const totalPendencias =
-    fila.simulacoesAbertas.length + fila.pastasPendentes.length + leadsParados.length;
+    fila.simulacoesAbertas.length +
+    fila.pastasPendentes.length +
+    fila.cadenciaFollowup.length +
+    leadsParados.length;
 
   return (
     <Card className="border-primary/30 bg-gradient-to-br from-primary/[0.04] via-background to-background">
@@ -41,7 +44,7 @@ export function FilaHojeCard({
           </Badge>
         </div>
       </CardHeader>
-      <CardContent className="grid gap-4 lg:grid-cols-3">
+      <CardContent className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
         {/* 1. Simulações abertas recentemente */}
         <div className="space-y-2 rounded-lg border bg-card p-3">
           <p className="flex items-center justify-between text-xs font-semibold">
@@ -139,7 +142,59 @@ export function FilaHojeCard({
           )}
         </div>
 
-        {/* 3. Leads sem retorno +48h */}
+        {/* 3. Cadência ativa D+1 / D+3 / D+7 / D+15 */}
+        <div className="space-y-2 rounded-lg border bg-card p-3">
+          <p className="flex items-center justify-between text-xs font-semibold">
+            <span className="inline-flex items-center gap-1.5 text-sky-600 dark:text-sky-400">
+              <CalendarCheck2 className="size-3.5" /> Cadência (D+1 a D+15)
+            </span>
+            <Badge variant="outline" className="text-[10px]">{fila.cadenciaFollowup.length}</Badge>
+          </p>
+          {fila.cadenciaFollowup.length === 0 ? (
+            <p className="py-3 text-xs text-muted-foreground">
+              Nenhum lead nos marcos D+1, D+3, D+7 ou D+15 aguardando follow-up.
+            </p>
+          ) : (
+            <ul className="space-y-2">
+              {fila.cadenciaFollowup.map((c) => {
+                const primeiroNome = c.clienteNome.split(" ")[0];
+                const msg =
+                  c.marco === "D+1"
+                    ? `Olá ${primeiroNome}! Passando para confirmar se recebeu nossas opções e tirar qualquer dúvida inicial.`
+                    : c.marco === "D+3"
+                      ? `Olá ${primeiroNome}! Preparei uma simulação atualizada de entrada/parcela para você avaliar sem compromisso. Posso te enviar?`
+                      : c.marco === "D+7"
+                        ? `Olá ${primeiroNome}! Como está o planejamento do seu imóvel/consórcio? Temos condições especiais nesta semana.`
+                        : `Olá ${primeiroNome}! Faz um tempinho que nos falamos — ainda faz sentido buscarmos a melhor condição para você?`;
+                const wa = linkWhatsApp(c.telefone, msg);
+                return (
+                  <li key={c.leadId} className="flex items-start justify-between gap-2 rounded-md border bg-muted/20 p-2 text-xs">
+                    <div className="min-w-0">
+                      <Link href={`/corretor/leads/${c.leadId}`} className="block truncate font-semibold hover:text-primary hover:underline">
+                        {c.clienteNome}
+                      </Link>
+                      <p className="truncate text-[11px] text-muted-foreground">
+                        <span className="font-semibold text-sky-600 dark:text-sky-400">{c.marco}</span> · {c.situacaoNome}
+                      </p>
+                    </div>
+                    {wa && (
+                      <a
+                        href={wa}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex shrink-0 items-center gap-1 rounded-md bg-sky-600 px-2 py-1 text-[11px] font-medium text-white hover:bg-sky-700"
+                      >
+                        <MessageCircle className="size-3" /> {c.marco}
+                      </a>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </div>
+
+        {/* 4. Leads sem retorno +48h */}
         <div className="space-y-2 rounded-lg border bg-card p-3">
           <p className="flex items-center justify-between text-xs font-semibold">
             <span className="inline-flex items-center gap-1.5 text-destructive">

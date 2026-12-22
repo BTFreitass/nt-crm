@@ -16,6 +16,7 @@ import { CabecalhoLead } from "./CabecalhoLead";
 import { AbasLead } from "./AbasLead";
 import { WhatsAppTemplates } from "./WhatsAppTemplates";
 import { MatchImoveis } from "./MatchImoveis";
+import { BotaoComparadorProposta } from "@/components/comparador/BotaoComparadorProposta";
 
 const iso = (d: Date | null | undefined) => {
   if (!d) return null;
@@ -81,9 +82,17 @@ export async function FichaLead({ perfil, id, aba }: { perfil: Perfil; id: strin
 
   return (
     <div className="grid gap-4">
-      <Link href={`${base}/leads`} className="text-sm text-muted-foreground hover:underline">
-        ← Leads
-      </Link>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <Link href={`${base}/leads`} className="text-sm text-muted-foreground hover:underline">
+          ← Leads
+        </Link>
+        <BotaoComparadorProposta
+          perfil={perfil}
+          leadId={lead.id}
+          clienteNome={p.nome}
+          telefone={p.telefone}
+        />
+      </div>
       <CabecalhoLead
         perfil={perfil}
         agora={agora}

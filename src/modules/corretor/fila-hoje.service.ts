@@ -22,16 +22,27 @@ export type ItemPastaPendente = {
   observacao: string | null;
 };
 
+export type ItemCadenciaFollowup = {
+  leadId: string;
+  clienteNome: string;
+  telefone: string | null;
+  marco: "D+1" | "D+3" | "D+7" | "D+15";
+  diasDesdeCriacao: number;
+  situacaoNome: string;
+};
+
 export type DadosFilaHoje = {
   simulacoesAbertas: ItemSimulacaoAberta[];
   pastasPendentes: ItemPastaPendente[];
+  cadenciaFollowup: ItemCadenciaFollowup[];
 };
 
 /** Carrega prioridades imediatas do corretor para o card "Sua Fila de Hoje". */
 export async function obterFilaHojeCorretor(ctx: Contexto): Promise<DadosFilaHoje> {
   const ha48h = new Date(Date.now() - 48 * 3_600_000);
+  const ha18h = new Date(Date.now() - 18 * 3_600_000);
 
-  const [simsCaixa, simsConsorcio, pastas, docsRecusados] = await Promise.all([
+  const [simsCaixa, simsConsorcio, pastas, docsRecusados, leadsAtivos] = await Promise.all([
     prisma.simulacaoFinanciamento
       .findMany({
         where: {
@@ -78,6 +89,26 @@ export async function obterFilaHojeCorretor(ctx: Contexto): Promise<DadosFilaHoj
         excluidoEm: null,
       },
       _count: { _all: true },
+    }),
+    prisma.lead.findMany({
+      where: {
+        empresaId: ctx.empresaId,
+        corretorId: ctx.usuarioId,
+        situacao: { finaliza: false, cancela: false },
+      },
+      select: {
+        id: true,
+        criadoEm: true,
+        pessoa: { select: { nome: true, telefone: true } },
+        situacao: { select: { nome: true } },
+        interacoes: {
+          orderBy: { criadoEm: "desc" },
+          take: 1,
+          select: { criadoEm: true },
+        },
+      },
+      orderBy: { criadoEm: "desc" },
+      take: 40,
     }),
   ]);
 
@@ -129,5 +160,28 @@ export async function obterFilaHojeCorretor(ctx: Contexto): Promise<DadosFilaHoj
     .filter((x): x is ItemPastaPendente => x !== null)
     .slice(0, 6);
 
-  return { simulacoesAbertas, pastasPendentes };
+  const agora = Date.now();
+  const cadenciaFollowup: ItemCadenciaFollowup[] = [];
+  for (const l of leadsAtivos) {
+    const ultimaInteracao = l.interacoes[0]?.criadoEm;
+    if (ultimaInteracao && ultimaInteracao >= ha18h) continue;
+    const dias = Math.floor((agora - l.criadoEm.getTime()) / 86_400_000);
+    let marco: ItemCadenciaFollowup["marco"] | null = null;
+    if (dias >= 1 && dias <= 2) marco = "D+1";
+    else if (dias >= 3 && dias <= 5) marco = "D+3";
+    else if (dias >= 7 && dias <= 10) marco = "D+7";
+    else if (dias >= 15 && dias <= 21) marco = "D+15";
+    if (!marco) continue;
+    cadenciaFollowup.push({
+      leadId: l.id,
+      clienteNome: l.pessoa.nome,
+      telefone: l.pessoa.telefone,
+      marco,
+      diasDesdeCriacao: dias,
+      situacaoNome: l.situacao.nome,
+    });
+    if (cadenciaFollowup.length >= 6) break;
+  }
+
+  return { simulacoesAbertas, pastasPendentes, cadenciaFollowup };
 }

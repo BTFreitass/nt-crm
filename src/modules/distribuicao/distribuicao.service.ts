@@ -148,30 +148,33 @@ export async function sortearCorretorNaTransacao(
     include: {
       membros: {
         where: { ativo: true },
-        include: { corretor: { select: { id: true, nome: true, ativo: true, imobiliariaId: true } } },
+        include: { corretor: { select: { id: true, nome: true, ativo: true, onlineRoleta: true, imobiliariaId: true } } },
         orderBy: { ordem: "asc" },
       },
     },
     orderBy: [{ prioridade: "desc" }, { criadoEm: "asc" }],
   });
 
-  const escolha = escolherFila(
+  const mapearFilas = (somenteOnline: boolean) =>
     filas.map((f) => ({
       ...f,
-      membros: f.membros.map((m) => ({
-        id: m.id,
-        corretorId: m.corretorId,
-        corretorNome: m.corretor.nome,
-        imobiliariaId: m.corretor.imobiliariaId,
-        corretorAtivo: m.corretor.ativo,
-        ordem: m.ordem,
-        ativo: m.ativo,
-        recebidos: m.recebidos,
-        ultimoRecebidoEm: m.ultimoRecebidoEm,
-      })),
-    })),
-    alvo,
-  );
+      membros: f.membros
+        .filter((m) => (!somenteOnline ? true : m.corretor.onlineRoleta))
+        .map((m) => ({
+          id: m.id,
+          corretorId: m.corretorId,
+          corretorNome: m.corretor.nome,
+          imobiliariaId: m.corretor.imobiliariaId,
+          corretorAtivo: m.corretor.ativo,
+          ordem: m.ordem,
+          ativo: m.ativo,
+          recebidos: m.recebidos,
+          ultimoRecebidoEm: m.ultimoRecebidoEm,
+        })),
+    }));
+
+  // Prioriza corretores marcados como Online no plantão; se todos estiverem offline, faz fallback para a fila ativa.
+  const escolha = escolherFila(mapearFilas(true), alvo) ?? escolherFila(mapearFilas(false), alvo);
 
   if (!escolha) return null;
 

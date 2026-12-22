@@ -14,7 +14,9 @@ import { NovidadesSistema } from "@/components/shared/NovidadesSistema";
 import { ChatErrosSistema } from "@/components/shared/ChatErrosSistema";
 import { InstaladorPwa } from "@/components/shared/InstaladorPwa";
 import { ModalPromocaoFogos } from "@/components/shared/ModalPromocaoFogos";
+import { BotaoOnlineRoleta } from "@/components/shared/BotaoOnlineRoleta";
 import { MenuUsuario } from "@/components/shared/MenuUsuario";
+import { prisma } from "@/lib/prisma";
 import { SeletorPainel } from "@/components/shared/SeletorPainel";
 import { PAINEIS, menuDoPainel, perfisAcessiveis } from "@/lib/paineis";
 import { obterModulosDesativadosEfetivos } from "@/lib/modulos";
@@ -26,11 +28,14 @@ import { escolherPainelAction } from "@/app/actions/shell";
 /** Moldura comum dos 6 painéis: menu superior, busca, notificações e avatar. */
 export async function AppShell({ perfil, children }: { perfil: Perfil; children: React.ReactNode }) {
   const ctx = await exigirContexto(perfil);
-  const [session, naoLidas, empresa, alertaPromocao] = await Promise.all([
+  const [session, naoLidas, empresa, alertaPromocao, usuarioOnline] = await Promise.all([
     auth(),
     contarNotificacoesNaoLidas(ctx),
     obterMarcaEmpresaSessao(ctx.usuarioId),
     verificarPromocaoMesAnterior(ctx),
+    perfil === "CORRETOR"
+      ? prisma.usuario.findUnique({ where: { id: ctx.usuarioId }, select: { onlineRoleta: true } })
+      : Promise.resolve(null),
   ]);
   const perfisUsuario = session?.user.perfis ?? [perfil];
   const ehSuperAdmin = Boolean(session?.user.superAdmin);
@@ -66,6 +71,7 @@ export async function AppShell({ perfil, children }: { perfil: Perfil; children:
           <SeletorPainel perfilAtual={perfil} perfisDisponiveis={perfis} ehAdmin={ehSuperAdmin} />
           <TopMenu itens={menuDoPainel(perfil, modulosDesativados)} />
           <div className="ml-auto flex shrink-0 items-center gap-0.5 sm:gap-1">
+            {perfil === "CORRETOR" && <BotaoOnlineRoleta inicial={usuarioOnline?.onlineRoleta ?? true} />}
             <BuscaGlobal perfil={perfil} />
             {!off.has("mensagens") &&
               (perfil === "GESTOR" ||

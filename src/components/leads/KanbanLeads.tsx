@@ -86,11 +86,18 @@ export async function KanbanLeads({
                 ? ({ entidade: "Reserva", id: l.reservas[0].id } as const)
                 : undefined;
 
+            const temperatura =
+              l.score >= 70
+                ? `🔥 Quente · ${l.score}%`
+                : l.score >= 40
+                  ? `🌤️ Morno · ${l.score}%`
+                  : `❄️ Frio · ${l.score}%`;
+
             return {
               id: l.id,
               titulo: l.pessoa.nome,
               linhas: [formatarTelefone(l.pessoa.telefone), l.empreendimento?.nome ?? ""],
-              indicador: `${l.score}%`,
+              indicador: temperatura,
               responsavel: l.corretor?.nome ?? null,
               dias: diasDesde(l.criadoEm),
               vencido: !!l.vencimentoEm && l.vencimentoEm.getTime() < agora,
