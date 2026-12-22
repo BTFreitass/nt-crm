@@ -19,6 +19,7 @@ import { BotaoLinkDocumentos } from "./BotaoLinkDocumentos";
 import { BotaoCopiarFichaCliente } from "./BotaoCopiarFichaCliente";
 import { BotaoCobrarPendenciasWhatsApp } from "./BotaoCobrarPendenciasWhatsApp";
 import { BotaoTransferirCorretor } from "./BotaoTransferirCorretor";
+import { AcoesExtrasPasta } from "./AcoesExtrasPasta";
 import { ObservacoesDocumentacaoCard } from "./ObservacoesDocumentacaoCard";
 import { SimuladorMcmvCard } from "@/components/financiamento/SimuladorMcmvCard";
 import { FormDadosClientePreCadastro } from "./FormDadosClientePreCadastro";
@@ -179,6 +180,18 @@ export async function FichaPreCadastro({ perfil, id }: { perfil: Perfil; id: str
                   />
                 )}
               </div>
+              <AcoesExtrasPasta
+                perfil={perfil}
+                preCadastroId={pc.id}
+                clienteNome={pc.pessoa.nome}
+                telefone={pc.pessoa.telefone}
+                documentos={f.documentos.map((d) => ({
+                  id: d.id,
+                  tipo: d.tipo,
+                  nomeArquivo: d.nomeArquivo,
+                  mimeType: d.mimeType,
+                }))}
+              />
             </div>
           </div>
           <div className="grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
