@@ -314,28 +314,44 @@ export async function obterSimulacaoPublicaERegistrarAbertura(token: string, reg
   };
 }
 
-/** Registra o clique do cliente em "Tenho interesse" na proposta pública e notifica o consultor em tempo real. */
+/** Registra o clique do cliente em "Tenho interesse" na proposta pública, atualiza a cota escolhida e notifica o consultor. */
 export async function registrarInteresseSimulacaoPublica(
   token: string,
   dados: { nivel: string; valorCredito: number; parcelaInicial: number },
 ) {
   const s = await prisma.simulacaoConsorcio.findUnique({
     where: { tokenPublico: token },
-    select: { id: true, empresaId: true, corretorId: true, clienteNome: true, nome: true },
+    select: { id: true, empresaId: true, corretorId: true, clienteNome: true, nome: true, qtdCotas: true, parametros: true },
   });
   if (!s) throw new ErroNegocio("Simulação não encontrada.");
+
+  const atualParams = normalizarParametrosPro(s.parametros);
+  const qtdCotas = Math.max(1, atualParams.qtdCotas || s.qtdCotas || 1);
+  const novoValorUnitario = dados.valorCredito > 0 ? dados.valorCredito / qtdCotas : atualParams.valorCredito;
+  const proxParams = {
+    ...atualParams,
+    valorCredito: novoValorUnitario,
+  };
+  const calc = calcularSimulacaoPro(proxParams);
 
   await prisma.$transaction(async (tx) => {
     await tx.simulacaoConsorcio.update({
       where: { id: s.id },
-      data: { status: "APROVADA" },
+      data: {
+        status: "APROVADA",
+        valorCredito: calc.creditoTotal,
+        parcelaInicial: calc.parcelaInicial,
+        parcelaPosContemplacao: calc.parcelaPosContemplacao,
+        creditoLiquido: calc.creditoLiquido,
+        parametros: proxParams as unknown as Prisma.InputJsonValue,
+      },
     });
     await tx.notificacao.create({
       data: {
         empresaId: s.empresaId,
         usuarioId: s.corretorId,
-        titulo: `🎉 ${s.clienteNome} clicou em "Tenho interesse"!`,
-        texto: `Escolheu o plano ${dados.nivel} (crédito R$ ${dados.valorCredito.toLocaleString("pt-BR")} · 1ª parcela R$ ${dados.parcelaInicial.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}) na proposta "${s.nome}".`,
+        titulo: `🎉 ${s.clienteNome} escolheu o plano ${dados.nivel}!`,
+        texto: `Proposta "${s.nome}" atualizada automaticamente para ${calc.creditoTotal.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })} (1ª parcela ${calc.parcelaInicial.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}).`,
         link: "/consorcio/simulacoes",
       },
     });

@@ -146,5 +146,10 @@ export async function registrarInteresseSimulacaoAction(
   token: string,
   dados: { nivel: string; valorCredito: number; parcelaInicial: number },
 ) {
-  return executar(async () => registrarInteresseSimulacaoPublica(token, dados));
+  return executar(async () => {
+    const res = await registrarInteresseSimulacaoPublica(token, dados);
+    revalidatePath("/consorcio/simulacoes");
+    revalidatePath(`/simulacao/${token}`);
+    return res;
+  });
 }
