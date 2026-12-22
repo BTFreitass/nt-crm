@@ -35,6 +35,30 @@ import {
 } from "@/modules/consorcios/motor-pro";
 import { VisualComparativosPro } from "./VisualComparativosPro";
 
+const INDICE_VOCE = 110;
+
+// Permutação determinística (hidratação SSR segura) para espalhar organicamente os participantes no grid de 240 pontos
+const RANK_PONTO_GRUPO: number[] = (() => {
+  const outros: number[] = [];
+  for (let i = 0; i < 240; i++) {
+    if (i !== INDICE_VOCE) outros.push(i);
+  }
+  let seed = 9301;
+  for (let i = outros.length - 1; i > 0; i--) {
+    seed = (seed * 16807) % 2147483647;
+    const j = seed % (i + 1);
+    const tmp = outros[i];
+    outros[i] = outros[j];
+    outros[j] = tmp;
+  }
+  const rank = new Array<number>(240).fill(0);
+  rank[INDICE_VOCE] = 0;
+  for (let k = 0; k < outros.length; k++) {
+    rank[outros[k]] = k + 1;
+  }
+  return rank;
+})();
+
 const MODALIDADES_FUNIL = [
   {
     id: 0,
@@ -586,15 +610,16 @@ export function ApresentacaoPublicaSimulacao({
                   </div>
                   <div className="grid grid-cols-20 gap-1.5 py-2">
                     {Array.from({ length: 240 }).map((_, idx) => {
-                      const ehVoce = idx === 0;
-                      const disputa = idx < modFunil.ativos;
+                      const ehVoce = idx === INDICE_VOCE;
+                      const disputa = RANK_PONTO_GRUPO[idx] < modFunil.ativos;
                       return (
                         <span
                           key={idx}
                           className="aspect-square rounded-full transition-colors duration-300"
                           style={{
                             backgroundColor: ehVoce ? "#ef4444" : disputa ? "#334155" : "#e2e8f0",
-                            transform: ehVoce ? "scale(1.25)" : undefined,
+                            transform: ehVoce ? "scale(1.3)" : undefined,
+                            boxShadow: ehVoce ? "0 0 0 3px rgba(239,68,68,0.28)" : undefined,
                           }}
                         />
                       );
