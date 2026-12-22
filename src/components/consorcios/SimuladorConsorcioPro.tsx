@@ -24,11 +24,14 @@ import { Printer } from "lucide-react";
 import {
   ADMINISTRADORAS_CONSORCIO,
   calcularSimulacaoPro,
+  KPIS_CREDIBILIDADE_PADRAO,
   PARAMETROS_PRO_PADRAO,
   TIPOS_BEM_CONSORCIO,
   type EstrategiaPosLance,
+  type KpiCredibilidadeInput,
   type ModoSimulacao,
   type ParametrosSimulacaoPro,
+  type SlideExtraApresentacao,
   type TipoBemConsorcio,
   type TipoContemplacao,
 } from "@/modules/consorcios/motor-pro";
@@ -944,6 +947,236 @@ export function SimuladorConsorcioPro({
                   {p.ofertaFinal === "TRIPLA" ? "Oferta Tripla" : "Oferta Única"}
                 </Badge>
               </div>
+            </div>
+          </div>
+
+          {/* Personalização visual, textos, KPIs e Slides Extras */}
+          <div className="grid gap-4 border-t pt-4">
+            <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+              Personalizar Visual, Textos, KPIs e Slides Extras
+            </p>
+
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              <div className="grid gap-1">
+                <Label className="text-xs">Cor destaque da apresentação</Label>
+                <div className="flex items-center gap-1.5">
+                  <input
+                    type="color"
+                    value={p.corApresentacao || "#CFA456"}
+                    onChange={(e) => setCampo("corApresentacao", e.target.value)}
+                    className="h-9 w-11 cursor-pointer rounded border p-0.5"
+                  />
+                  <div className="flex flex-wrap gap-1">
+                    {["#CFA456", "#7C3AED", "#e3261c", "#059669", "#2563eb", "#18181b"].map((hex) => (
+                      <button
+                        key={hex}
+                        type="button"
+                        onClick={() => setCampo("corApresentacao", hex)}
+                        className="size-5 rounded-full border border-white shadow-xs"
+                        style={{ backgroundColor: hex }}
+                        title={hex}
+                      />
+                    ))}
+                  </div>
+                </div>
+              </div>
+              <div className="grid gap-1">
+                <Label className="text-xs">Tagline do consultor (Capa)</Label>
+                <Input
+                  value={p.taglineConsultor ?? ""}
+                  onChange={(e) => setCampo("taglineConsultor", e.target.value)}
+                  placeholder="Focado em planejamento patrimonial"
+                />
+              </div>
+              <div className="grid gap-1">
+                <Label className="text-xs">Chamada da Capa</Label>
+                <Input
+                  value={p.fraseCapa ?? ""}
+                  onChange={(e) => setCampo("fraseCapa", e.target.value)}
+                  placeholder="Vamos iniciar sua simulação personalizada..."
+                />
+              </div>
+              <div className="grid gap-1">
+                <Label className="text-xs">Frase do Slide Credibilidade</Label>
+                <Input
+                  value={p.fraseCredibilidade ?? ""}
+                  onChange={(e) => setCampo("fraseCredibilidade", e.target.value)}
+                  placeholder="Seu próximo grande passo começa aqui."
+                />
+              </div>
+            </div>
+
+            {/* Editor dos 6 KPIs de Credibilidade */}
+            <details className="rounded-lg border bg-muted/20 p-3">
+              <summary className="cursor-pointer text-xs font-semibold">
+                Editar os 6 números (KPIs) do Slide de Credibilidade
+              </summary>
+              <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                {(p.kpisCredibilidade && p.kpisCredibilidade.length > 0
+                  ? p.kpisCredibilidade
+                  : KPIS_CREDIBILIDADE_PADRAO
+                ).map((kpi, idx) => (
+                  <div key={idx} className="grid gap-1.5 rounded-md border bg-background p-2.5 text-xs">
+                    <div className="grid grid-cols-2 gap-1.5">
+                      <Input
+                        value={kpi.valor}
+                        onChange={(e) => {
+                          const baseList: KpiCredibilidadeInput[] = [
+                            ...(p.kpisCredibilidade && p.kpisCredibilidade.length > 0
+                              ? p.kpisCredibilidade
+                              : KPIS_CREDIBILIDADE_PADRAO),
+                          ];
+                          baseList[idx] = { ...kpi, valor: e.target.value };
+                          setCampo("kpisCredibilidade", baseList);
+                        }}
+                        placeholder="Valor"
+                        className="h-7 text-xs"
+                      />
+                      <Input
+                        value={kpi.unidade}
+                        onChange={(e) => {
+                          const baseList: KpiCredibilidadeInput[] = [
+                            ...(p.kpisCredibilidade && p.kpisCredibilidade.length > 0
+                              ? p.kpisCredibilidade
+                              : KPIS_CREDIBILIDADE_PADRAO),
+                          ];
+                          baseList[idx] = { ...kpi, unidade: e.target.value };
+                          setCampo("kpisCredibilidade", baseList);
+                        }}
+                        placeholder="Unidade (+, %, M)"
+                        className="h-7 text-xs"
+                      />
+                    </div>
+                    <Input
+                      value={kpi.label}
+                      onChange={(e) => {
+                        const baseList: KpiCredibilidadeInput[] = [
+                          ...(p.kpisCredibilidade && p.kpisCredibilidade.length > 0
+                            ? p.kpisCredibilidade
+                            : KPIS_CREDIBILIDADE_PADRAO),
+                        ];
+                        baseList[idx] = { ...kpi, label: e.target.value };
+                        setCampo("kpisCredibilidade", baseList);
+                      }}
+                      placeholder="Descrição"
+                      className="h-7 text-xs"
+                    />
+                  </div>
+                ))}
+              </div>
+            </details>
+
+            {/* Gerenciador de Slides Personalizados Extras */}
+            <div className="space-y-2 rounded-lg border bg-muted/20 p-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs font-semibold">
+                  Slides Personalizados Extras ({(p.slidesExtras ?? []).length})
+                </p>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="h-7 text-xs"
+                  onClick={() => {
+                    const novo: SlideExtraApresentacao = {
+                      id: `slide-${Date.now()}`,
+                      titulo: "Diferenciais exclusivos para você",
+                      subtitulo: "Atendimento consultivo completo",
+                      conteudo: "• Assessoria estratégica na oferta de lances\n• Acompanhamento até a contemplação e liberação do crédito\n• Transparência total nas taxas e prazos",
+                      destaque: "Condição especial válida para este mês.",
+                      imagemUrl: "",
+                      posicao: "ANTES_PROPOSTA",
+                    };
+                    setCampo("slidesExtras", [...(p.slidesExtras ?? []), novo]);
+                  }}
+                >
+                  <Plus className="mr-1 size-3" /> Adicionar slide personalizado
+                </Button>
+              </div>
+              {(p.slidesExtras ?? []).map((sl, idx) => (
+                <div key={sl.id} className="grid gap-2 rounded-md border bg-background p-3 text-xs sm:grid-cols-2">
+                  <Input
+                    value={sl.titulo}
+                    onChange={(e) => {
+                      const next = [...(p.slidesExtras ?? [])];
+                      next[idx] = { ...sl, titulo: e.target.value };
+                      setCampo("slidesExtras", next);
+                    }}
+                    placeholder="Título do slide"
+                    className="h-8 text-xs font-semibold"
+                  />
+                  <div className="flex gap-1.5">
+                    <select
+                      value={sl.posicao}
+                      onChange={(e) => {
+                        const next = [...(p.slidesExtras ?? [])];
+                        next[idx] = { ...sl, posicao: e.target.value as SlideExtraApresentacao["posicao"] };
+                        setCampo("slidesExtras", next);
+                      }}
+                      className="h-8 flex-1 rounded-md border bg-background px-2 text-xs"
+                    >
+                      <option value="APOS_CREDIBILIDADE">Posição: Após Credibilidade</option>
+                      <option value="APOS_OPERACAO">Posição: Após Linha do Tempo</option>
+                      <option value="ANTES_PROPOSTA">Posição: Antes da Proposta Final</option>
+                    </select>
+                    <Button
+                      type="button"
+                      size="icon"
+                      variant="ghost"
+                      className="size-8 text-destructive"
+                      onClick={() =>
+                        setCampo(
+                          "slidesExtras",
+                          (p.slidesExtras ?? []).filter((x) => x.id !== sl.id),
+                        )
+                      }
+                    >
+                      <Trash2 className="size-3.5" />
+                    </Button>
+                  </div>
+                  <Input
+                    value={sl.subtitulo ?? ""}
+                    onChange={(e) => {
+                      const next = [...(p.slidesExtras ?? [])];
+                      next[idx] = { ...sl, subtitulo: e.target.value };
+                      setCampo("slidesExtras", next);
+                    }}
+                    placeholder="Subtítulo (opcional)"
+                    className="h-8 text-xs"
+                  />
+                  <Input
+                    value={sl.imagemUrl ?? ""}
+                    onChange={(e) => {
+                      const next = [...(p.slidesExtras ?? [])];
+                      next[idx] = { ...sl, imagemUrl: e.target.value };
+                      setCampo("slidesExtras", next);
+                    }}
+                    placeholder="URL de imagem (opcional)"
+                    className="h-8 text-xs"
+                  />
+                  <textarea
+                    rows={3}
+                    value={sl.conteudo}
+                    onChange={(e) => {
+                      const next = [...(p.slidesExtras ?? [])];
+                      next[idx] = { ...sl, conteudo: e.target.value };
+                      setCampo("slidesExtras", next);
+                    }}
+                    placeholder="Texto ou tópicos do slide..."
+                    className="w-full rounded-md border bg-background p-2 text-xs sm:col-span-2"
+                  />
+                  <Input
+                    value={sl.destaque ?? ""}
+                    onChange={(e) => {
+                      const next = [...(p.slidesExtras ?? [])];
+                      next[idx] = { ...sl, destaque: e.target.value };
+                      setCampo("slidesExtras", next);
+                    }}
+                    placeholder="Faixa de destaque verde no rodapé do slide (opcional)"
+                    className="h-8 text-xs sm:col-span-2"
+                  />
+                </div>
+              ))}
             </div>
           </div>
         </CardContent>

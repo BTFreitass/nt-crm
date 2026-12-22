@@ -64,6 +64,31 @@ export interface GrupoEstruturadoInput {
   embutidoPct: number;
 }
 
+export interface KpiCredibilidadeInput {
+  valor: string;
+  unidade: string;
+  label: string;
+}
+
+export interface SlideExtraApresentacao {
+  id: string;
+  titulo: string;
+  subtitulo?: string;
+  conteudo: string;
+  destaque?: string;
+  imagemUrl?: string;
+  posicao: "APOS_CREDIBILIDADE" | "APOS_OPERACAO" | "ANTES_PROPOSTA";
+}
+
+export const KPIS_CREDIBILIDADE_PADRAO: KpiCredibilidadeInput[] = [
+  { valor: "4+", unidade: "anos", label: "de experiência no mercado" },
+  { valor: "1.950", unidade: "+", label: "clientes atendidos" },
+  { valor: "R$ 45", unidade: "M+", label: "em créditos contemplados" },
+  { valor: "98", unidade: "%", label: "de satisfação dos clientes" },
+  { valor: "Embracon", unidade: "& VW", label: "parceiras oficiais autorizadas" },
+  { valor: "850", unidade: "+", label: "contemplações realizadas" },
+];
+
 export interface ParametrosSimulacaoPro {
   modo: ModoSimulacao;
   tipoBem: TipoBemConsorcio;
@@ -93,7 +118,12 @@ export interface ParametrosSimulacaoPro {
   mostrarCredibilidade?: boolean;
   mostrarLinhaDoTempo?: boolean;
   mostrarTabelaGrafico?: boolean;
+  corApresentacao?: string;
   taglineConsultor?: string;
+  fraseCapa?: string;
+  fraseCredibilidade?: string;
+  kpisCredibilidade?: KpiCredibilidadeInput[];
+  slidesExtras?: SlideExtraApresentacao[];
   comparativos: {
     financiamento: boolean;
     compraAVista: boolean;
@@ -177,7 +207,12 @@ export const PARAMETROS_PRO_PADRAO: ParametrosSimulacaoPro = {
   mostrarCredibilidade: true,
   mostrarLinhaDoTempo: true,
   mostrarTabelaGrafico: true,
+  corApresentacao: "#CFA456",
   taglineConsultor: "Focado em planejamento patrimonial",
+  fraseCapa: "Vamos iniciar sua simulação personalizada de consórcio.",
+  fraseCredibilidade: "Seu próximo grande passo começa aqui.",
+  kpisCredibilidade: KPIS_CREDIBILIDADE_PADRAO,
+  slidesExtras: [],
   comparativos: {
     financiamento: true,
     compraAVista: true,

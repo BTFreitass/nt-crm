@@ -27,8 +27,10 @@ import {
 import { formatarMoeda, linkWhatsApp } from "@/lib/format";
 import {
   calcularSimulacaoPro,
+  KPIS_CREDIBILIDADE_PADRAO,
   TIPOS_BEM_CONSORCIO,
   type ParametrosSimulacaoPro,
+  type SlideExtraApresentacao,
   type TipoBemConsorcio,
 } from "@/modules/consorcios/motor-pro";
 import { VisualComparativosPro } from "./VisualComparativosPro";
@@ -76,16 +78,11 @@ const MODALIDADES_FUNIL = [
   },
 ] as const;
 
-const KPIS_CREDIBILIDADE = [
-  { valor: "4+", unidade: "anos", label: "de experiência no mercado", icone: Award },
-  { valor: "1.950", unidade: "+", label: "clientes atendidos", icone: Users },
-  { valor: "R$ 45", unidade: "M+", label: "em créditos contemplados", icone: TrendingUp },
-  { valor: "98", unidade: "%", label: "de satisfação dos clientes", icone: CheckCircle2 },
-  { valor: "Embracon", unidade: "& VW", label: "parceiras oficiais autorizadas", icone: Building2 },
-  { valor: "850", unidade: "+", label: "contemplações realizadas", icone: Sparkles },
-] as const;
+const ICONES_CREDIBILIDADE = [Award, Users, TrendingUp, CheckCircle2, Building2, Sparkles] as const;
 
-type SlideId = "capa" | "credibilidade" | "funil" | "operacao" | "formas" | "propostas";
+type SlideItem =
+  | { id: "capa" | "credibilidade" | "funil" | "operacao" | "formas" | "propostas"; nome: string }
+  | { id: `extra:${string}`; nome: string; extra: SlideExtraApresentacao };
 
 export function ApresentacaoPublicaSimulacao({
   simulacao,
@@ -104,11 +101,22 @@ export function ApresentacaoPublicaSimulacao({
   const p = simulacao.parametros;
   const resultado = calcularSimulacaoPro(p);
   const cor =
-    simulacao.empresa.corPrimaria && /^#[0-9a-fA-F]{6}$/.test(simulacao.empresa.corPrimaria)
-      ? simulacao.empresa.corPrimaria
-      : "#7C3AED";
+    p.corApresentacao && /^#[0-9a-fA-F]{6}$/.test(p.corApresentacao)
+      ? p.corApresentacao
+      : simulacao.empresa.corPrimaria && /^#[0-9a-fA-F]{6}$/.test(simulacao.empresa.corPrimaria)
+        ? simulacao.empresa.corPrimaria
+        : "#CFA456";
   const ehVirtus = simulacao.empresa.nome.toLowerCase().includes("virtus");
   const logoExibicao = ehVirtus ? "/brand/emblema-virtus.svg" : simulacao.empresa.logoUrl;
+  const kpisEfetivos =
+    p.kpisCredibilidade && p.kpisCredibilidade.length > 0
+      ? p.kpisCredibilidade
+      : KPIS_CREDIBILIDADE_PADRAO;
+  const extras = p.slidesExtras ?? [];
+  const extrasPos = (pos: SlideExtraApresentacao["posicao"]): SlideItem[] =>
+    extras
+      .filter((e) => e.posicao === pos && e.titulo.trim())
+      .map((e) => ({ id: `extra:${e.id}` as const, nome: e.titulo, extra: e }));
 
   const [modoVisao, setModoVisao] = useState<"PASSO_A_PASSO" | "PAGINA_UNICA">(p.modoApresentacao);
 
@@ -117,13 +125,16 @@ export function ApresentacaoPublicaSimulacao({
   const [aceiteLgpd, setAceiteLgpd] = useState(false);
   const [aceiteEstimativa, setAceiteEstimativa] = useState(false);
 
-  // Slides ativos conforme módulos ligados pelo consultor
-  const slides: Array<{ id: SlideId; nome: string }> = [
+  // Slides ativos conforme módulos ligados + slides personalizados extras
+  const slides: SlideItem[] = [
     { id: "capa", nome: "Introdução" },
     ...(p.mostrarCredibilidade !== false ? [{ id: "credibilidade" as const, nome: "Credibilidade" }] : []),
+    ...extrasPos("APOS_CREDIBILIDADE"),
     ...(p.mostrarEducativo ? [{ id: "funil" as const, nome: "Como você chega ao seu crédito" }] : []),
     ...(p.mostrarLinhaDoTempo !== false ? [{ id: "operacao" as const, nome: "Resumo da operação" }] : []),
+    ...extrasPos("APOS_OPERACAO"),
     { id: "formas", nome: "Por que adquirir um consórcio?" },
+    ...extrasPos("ANTES_PROPOSTA"),
     ...(p.ofertaFinal === "TRIPLA" ? [{ id: "propostas" as const, nome: "Escolha sua proposta" }] : []),
   ];
 
@@ -465,7 +476,9 @@ export function ApresentacaoPublicaSimulacao({
                 </div>
 
                 <div className="rounded-xl border border-slate-200/80 bg-white p-4 text-sm text-slate-600">
-                  <p className="font-semibold text-slate-800">Vamos iniciar sua simulação personalizada de consórcio.</p>
+                  <p className="font-semibold text-slate-800">
+                    {p.fraseCapa || "Vamos iniciar sua simulação personalizada de consórcio."}
+                  </p>
                   <p className="mt-1 text-xs text-slate-500">
                     Em poucos passos você verá como funciona a contemplação, a linha do tempo do seu crédito e o comparativo real com financiamento.
                   </p>
@@ -496,7 +509,7 @@ export function ApresentacaoPublicaSimulacao({
                   )}
                 </div>
                 <p className="mt-4 font-serif text-lg italic text-slate-600">
-                  “Seu próximo grande passo começa aqui.”
+                  “{p.fraseCredibilidade || "Seu próximo grande passo começa aqui."}”
                 </p>
               </div>
 
@@ -509,10 +522,10 @@ export function ApresentacaoPublicaSimulacao({
                 </div>
 
                 <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                  {KPIS_CREDIBILIDADE.map((k) => {
-                    const Icon = k.icone;
+                  {kpisEfetivos.map((k, idx) => {
+                    const Icon = ICONES_CREDIBILIDADE[idx % ICONES_CREDIBILIDADE.length];
                     return (
-                      <div key={k.label} className="rounded-xl border border-slate-200 bg-slate-50/70 p-4">
+                      <div key={idx} className="rounded-xl border border-slate-200 bg-slate-50/70 p-4">
                         <div
                           className="mb-2 inline-flex size-8 items-center justify-center rounded-lg text-white"
                           style={{ backgroundColor: cor }}
@@ -1143,6 +1156,51 @@ export function ApresentacaoPublicaSimulacao({
                   )
                 }
               />
+            </div>
+          )}
+
+          {/* ─────────── SLIDE PERSONALIZADO EXTRA ─────────── */}
+          {"extra" in slideAtual && (
+            <div className="space-y-6">
+              <div>
+                {slideAtual.extra.subtitulo && (
+                  <p className="text-xs font-bold uppercase tracking-[0.2em]" style={{ color: cor }}>
+                    {slideAtual.extra.subtitulo}
+                  </p>
+                )}
+                <h2 className="mt-1 text-2xl font-extrabold text-slate-900 sm:text-3xl">
+                  {slideAtual.extra.titulo}
+                </h2>
+              </div>
+
+              <div className={slideAtual.extra.imagemUrl ? "grid items-center gap-6 lg:grid-cols-2" : ""}>
+                <div className="whitespace-pre-wrap rounded-2xl border border-slate-200 bg-slate-50/70 p-5 text-sm leading-relaxed text-slate-700">
+                  {slideAtual.extra.conteudo}
+                </div>
+                {slideAtual.extra.imagemUrl && (
+                  /* eslint-disable-next-line @next/next/no-img-element */
+                  <img
+                    src={slideAtual.extra.imagemUrl}
+                    alt={slideAtual.extra.titulo}
+                    className="max-h-72 w-full rounded-2xl border border-slate-200 object-cover shadow-md"
+                  />
+                )}
+              </div>
+
+              {slideAtual.extra.destaque && (
+                <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm font-semibold text-emerald-800">
+                  ✓ {slideAtual.extra.destaque}
+                </div>
+              )}
+
+              <button
+                type="button"
+                onClick={slideIdx < slides.length - 1 ? avancar : () => abrirWhatsApp()}
+                className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl text-sm font-bold text-white shadow-md transition-opacity hover:opacity-95"
+                style={{ backgroundColor: cor }}
+              >
+                Continuar <ArrowRight className="size-4" />
+              </button>
             </div>
           )}
 
