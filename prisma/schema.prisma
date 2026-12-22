@@ -176,8 +176,9 @@ model Empresa {
   asaasCustomerId       String?
   aceiteTermosEm        DateTime?
   versaoTermos          String?
-  logoUrl               String?
-  corPrimaria           String?
+  logoUrl                     String?
+  corPrimaria                 String?
+  portalConfig                Json?
   modulosDesativados          String[]         @default([])
   modulosDesativadosPorPerfil Json?
   ativa                       Boolean          @default(true)
@@ -241,6 +242,7 @@ model Usuario {
   telefone         String?
   creci            String?
   ativo            Boolean  @default(true)
+  onlineRoleta     Boolean  @default(true)
   superAdmin       Boolean  @default(false)
   totpSecret       String?
   totpAtivo        Boolean  @default(false)
@@ -764,6 +766,7 @@ model PreCadastro {
   parecer                 String?
   observacoes             String?
   observacoesDocumentacao String?
+  tokenAcompanhamento     String?  @unique
   criadoEm                DateTime @default(now())
   atualizadoEm       DateTime @updatedAt
 
@@ -1475,6 +1478,7 @@ model LancamentoFinanceiro {
 model AssinaturaDocumento {
   id                  String    @id @default(cuid())
   empresaId           String
+  preCadastroId       String?
   token               String    @unique
   titulo              String
   conteudoTexto       String
@@ -1612,6 +1616,12 @@ model ConsorcioCota {
   valorParcela             Decimal   @db.Decimal(14, 2)
   dataAssembleia           DateTime?
   status                   String    @default("SIMULACAO")
+  parcelasPagas            Int       @default(0)
+  etapaPosVenda            String    @default("ATIVO")
+  contempladaEm            DateTime?
+  faturadaEm               DateTime?
+  bemAdquirido             String?
+  lancesOfertados          Json?
   observacoes              String?
   criadoEm                 DateTime  @default(now())
   atualizadoEm             DateTime  @updatedAt
@@ -1675,6 +1685,8 @@ model GrupoConsorcio {
   embutidoMaxPct        Decimal  @default(25) @db.Decimal(6, 2)
   participantes         Int?
   assembleiasRealizadas Int      @default(0)
+  diaAssembleia         Int?
+  historicoLances       Json?
   ativo                 Boolean  @default(true)
   criadoEm              DateTime @default(now())
 
@@ -1812,6 +1824,39 @@ model CartaoBio {
   atualizadoEm          DateTime @updatedAt
 
   @@index([empresaId])
+}
+
+/// Comparador público de propostas/imóveis ou Financiamento x Consórcio com rastreio de abertura.
+model ComparadorProposta {
+  id                   String    @id @default(cuid())
+  empresaId            String
+  corretorId           String
+  leadId               String?
+  tokenPublico         String    @unique
+  titulo               String
+  clienteNome          String
+  tipo                 String    @default("IMOVEIS") // IMOVEIS | FINANCIAMENTO_X_CONSORCIO
+  itens                Json
+  visualizacoes        Int       @default(0)
+  ultimaVisualizacaoEm DateTime?
+  criadoEm             DateTime  @default(now())
+
+  @@index([empresaId, corretorId])
+  @@index([empresaId, leadId])
+}
+
+/// Assinatura de Web Push PWA por dispositivo/navegador do usuário.
+model PushSubscription {
+  id        String   @id @default(cuid())
+  empresaId String
+  usuarioId String
+  endpoint  String   @unique
+  p256dh    String
+  auth      String
+  userAgent String?
+  criadoEm  DateTime @default(now())
+
+  @@index([empresaId, usuarioId])
 }
 
 /// Central de Logs & Auditoria (exclusivo Super-Admin): ações, segurança, erros de servidor e erros de tela.

@@ -3,6 +3,7 @@ import { notFound, redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
 import { PAINEIS } from "@/lib/paineis";
 import { prisma } from "@/lib/prisma";
+import { normalizarPortalConfig } from "@/modules/portal/portal-config";
 import { PortalLoginEmpresa } from "@/components/portal/PortalLoginEmpresa";
 
 async function buscarEmpresaPortal(slugRaw: string) {
@@ -15,6 +16,7 @@ async function buscarEmpresaPortal(slugRaw: string) {
       nome: true,
       logoUrl: true,
       corPrimaria: true,
+      portalConfig: true,
       empreendimentos: {
         where: { ativo: true },
         select: { id: true, nome: true, cidade: true, uf: true },
@@ -39,6 +41,7 @@ async function buscarEmpresaPortal(slugRaw: string) {
         nome: true,
         logoUrl: true,
         corPrimaria: true,
+        portalConfig: true,
         empreendimentos: {
           where: { ativo: true },
           select: { id: true, nome: true, cidade: true, uf: true },
@@ -101,6 +104,7 @@ export default async function PortalEmpresaLoginPage({
         logoUrl: empresa.logoUrl,
         corDestaque,
         ehVirtus,
+        portalConfig: normalizarPortalConfig(empresa.portalConfig),
         empreendimentos: empresa.empreendimentos.map((e) => ({
           id: e.id,
           nome: e.nome,

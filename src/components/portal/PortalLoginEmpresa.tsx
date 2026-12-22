@@ -7,7 +7,9 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
   ArrowRight,
+  AtSign,
   Building2,
+  Calculator,
   Car,
   CheckCircle2,
   CreditCard,
@@ -16,11 +18,14 @@ import {
   KeyRound,
   Loader2,
   Lock,
+  MapPin,
+  MessageCircle,
   MessageSquare,
   Scale,
   Send,
   ShieldCheck,
   Sparkles,
+  Star,
   Users,
   X,
 } from "lucide-react";
@@ -28,6 +33,7 @@ import type { z } from "zod";
 import { loginSchema } from "@/modules/auth/auth.schema";
 import { loginAction } from "@/app/(auth)/actions";
 import { capturarLeadPortalAction } from "@/app/actions/portal";
+import { DEPOIMENTOS_PADRAO, type PortalConfig } from "@/modules/portal/portal-config";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 
 export type DadosPortalEmpresa = {
@@ -36,6 +42,7 @@ export type DadosPortalEmpresa = {
   logoUrl: string | null;
   corDestaque: string;
   ehVirtus: boolean;
+  portalConfig: PortalConfig;
   empreendimentos: Array<{
     id: string;
     nome: string;
@@ -154,6 +161,28 @@ export function PortalLoginEmpresa({ empresa }: { empresa: DadosPortalEmpresa })
     });
   }
 
+  // Estado da Calculadora Rápida de Poder de Compra
+  const [calcRenda, setCalcRenda] = useState(4500);
+  const [calcEntrada, setCalcEntrada] = useState(20000);
+  const parcelaMax = Math.round(calcRenda * 0.3);
+  const poderFinanciamento = Math.round(parcelaMax * 145 + calcEntrada);
+  const cartaConsorcioSugerida = Math.round((parcelaMax * 180) / 1.185 / 5000) * 5000;
+  const parcelaConsorcioReduzida = Math.round((cartaConsorcioSugerida * 1.185) / 180 * 0.5);
+
+  const cfg = empresa.portalConfig;
+  const depoimentosExibir = cfg.depoimentos.length > 0 ? cfg.depoimentos : DEPOIMENTOS_PADRAO;
+  const whatsDigitos = cfg.whatsapp.replace(/\D/g, "");
+  const whatsHref = whatsDigitos
+    ? `https://wa.me/${whatsDigitos.startsWith("55") ? whatsDigitos : `55${whatsDigitos}`}?text=${encodeURIComponent(
+        `Olá! Vim pelo site da ${empresa.nome} e gostaria de falar com um especialista.`,
+      )}`
+    : null;
+  const instaHref = cfg.instagram
+    ? cfg.instagram.startsWith("http")
+      ? cfg.instagram
+      : `https://instagram.com/${cfg.instagram.replace(/^@/, "")}`
+    : null;
+
   const cor = empresa.corDestaque || "#CFA456";
   const form = useForm<z.infer<typeof loginSchema>>({
     resolver: zodResolver(loginSchema),
@@ -208,12 +237,21 @@ export function PortalLoginEmpresa({ empresa }: { empresa: DadosPortalEmpresa })
           </div>
 
           <nav className="flex items-center gap-4 text-xs font-medium text-[#C9C3B8] sm:gap-6">
-            <a href="#servicos" className="hidden transition-colors hover:text-white md:inline">
-              Serviços
-            </a>
-            <a href="#consorcio" className="hidden transition-colors hover:text-white md:inline">
-              Consórcio
-            </a>
+            {cfg.mostrarServicos && (
+              <a href="#servicos" className="hidden transition-colors hover:text-white md:inline">
+                Serviços
+              </a>
+            )}
+            {cfg.mostrarCalculadora && (
+              <a href="#simulador" className="hidden transition-colors hover:text-white md:inline">
+                Simulador
+              </a>
+            )}
+            {cfg.mostrarConsorcio && (
+              <a href="#consorcio" className="hidden transition-colors hover:text-white md:inline">
+                Consórcio
+              </a>
+            )}
             {empresa.empreendimentos.length > 0 && (
               <a href="#imoveis" className="hidden transition-colors hover:text-white md:inline">
                 Imóveis
@@ -264,13 +302,25 @@ export function PortalLoginEmpresa({ empresa }: { empresa: DadosPortalEmpresa })
             </span>
 
             <h1 className="font-serif text-4xl font-semibold leading-[1.1] tracking-tight text-[#F2EFE8] sm:text-5xl lg:text-6xl">
-              Realizando o sonho da sua{" "}
-              <span style={{ color: cor }}>casa própria</span>
+              {cfg.tituloHero ? (
+                cfg.tituloHero
+              ) : (
+                <>
+                  Realizando o sonho da sua{" "}
+                  <span style={{ color: cor }}>casa própria</span>
+                </>
+              )}
             </h1>
 
             <p className="max-w-xl text-sm leading-relaxed text-[#B7B1A6] sm:text-base">
-              Compra, venda, locação, ágio, financiamento e consórcio. Soluções imobiliárias completas, com segurança e
-              atendimento sob medida na <strong className="text-[#F2EFE8]">{empresa.nome}</strong>.
+              {cfg.subtituloHero ? (
+                cfg.subtituloHero
+              ) : (
+                <>
+                  Compra, venda, locação, ágio, financiamento e consórcio. Soluções imobiliárias completas, com segurança e
+                  atendimento sob medida na <strong className="text-[#F2EFE8]">{empresa.nome}</strong>.
+                </>
+              )}
             </p>
 
             <div className="flex flex-wrap items-center gap-3 pt-1">
@@ -451,6 +501,7 @@ export function PortalLoginEmpresa({ empresa }: { empresa: DadosPortalEmpresa })
       </div>
 
       {/* Serviços */}
+      {cfg.mostrarServicos && (
       <section id="servicos" className="mx-auto max-w-6xl px-5 py-16">
         <div className="mb-10 flex flex-wrap items-end justify-between gap-4">
           <div>
@@ -482,8 +533,150 @@ export function PortalLoginEmpresa({ empresa }: { empresa: DadosPortalEmpresa })
           })}
         </div>
       </section>
+      )}
+
+      {/* Calculadora Rápida de Poder de Compra */}
+      {cfg.mostrarCalculadora && (
+        <section id="simulador" className="border-t border-[#222222] bg-[#131313] py-16">
+          <div className="mx-auto max-w-6xl px-5">
+            <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
+              <div>
+                <span className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-[0.22em]" style={{ color: cor }}>
+                  <Calculator className="size-3.5" /> Simulador instantâneo
+                </span>
+                <h2 className="mt-2 font-serif text-3xl font-semibold text-[#F2EFE8]">
+                  Descubra seu poder de compra em segundos
+                </h2>
+              </div>
+              <p className="max-w-md text-xs leading-relaxed text-[#B7B1A6]">
+                Ajuste sua renda familiar e entrada/FGTS para estimar o valor de imóvel no Financiamento Caixa ou carta de Consórcio.
+              </p>
+            </div>
+
+            <div className="grid gap-6 lg:grid-cols-[1fr_1.15fr]">
+              <div className="space-y-6 rounded-2xl border border-[#2B2823] bg-[#181818] p-6">
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-medium text-[#C9C3B8]">Renda familiar mensal</span>
+                    <span className="font-mono text-base font-bold" style={{ color: cor }}>
+                      {calcRenda.toLocaleString("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 0 })}
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={1800}
+                    max={25000}
+                    step={200}
+                    value={calcRenda}
+                    onChange={(e) => setCalcRenda(Number(e.target.value))}
+                    className="w-full cursor-pointer accent-[#CFA456]"
+                  />
+                  <div className="flex justify-between text-[10px] text-[#7E7970]">
+                    <span>R$ 1.800</span>
+                    <span>R$ 25.000</span>
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-medium text-[#C9C3B8]">Entrada + FGTS disponível</span>
+                    <span className="font-mono text-base font-bold text-[#F2EFE8]">
+                      {calcEntrada.toLocaleString("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 0 })}
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={200000}
+                    step={2500}
+                    value={calcEntrada}
+                    onChange={(e) => setCalcEntrada(Number(e.target.value))}
+                    className="w-full cursor-pointer accent-[#CFA456]"
+                  />
+                  <div className="flex justify-between text-[10px] text-[#7E7970]">
+                    <span>R$ 0</span>
+                    <span>R$ 200.000</span>
+                  </div>
+                </div>
+
+                <p className="text-[11px] leading-relaxed text-[#8E887E]">
+                  * Valores estimados considerando comprometimento de até 30% da renda ({parcelaMax.toLocaleString("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 0 })}/mês). A aprovação exata depende da análise bancária ou grupo escolhido.
+                </p>
+              </div>
+
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="flex flex-col justify-between rounded-2xl border border-[#2C2822] bg-[#161616] p-6">
+                  <div>
+                    <span className="rounded-full border border-[#3A352C] px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider" style={{ color: cor }}>
+                      Financiamento Caixa / MCMV
+                    </span>
+                    <p className="mt-4 text-xs text-[#A9A39A]">Imóvel estimado até</p>
+                    <p className="mt-1 font-serif text-3xl font-bold text-[#F2EFE8]">
+                      {poderFinanciamento.toLocaleString("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 0 })}
+                    </p>
+                    <p className="mt-2 text-xs text-[#B7B1A6]">
+                      Parcela inicial estimada até{" "}
+                      <strong className="text-[#F2EFE8]">
+                        {parcelaMax.toLocaleString("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 0 })}
+                      </strong>
+                      /mês (até 420x).
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setLeadRenda(calcRenda.toLocaleString("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 0 }));
+                      setLeadMensagem(
+                        `Simulei no site: renda ${calcRenda.toLocaleString("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 0 })} e entrada/FGTS ${calcEntrada.toLocaleString("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 0 })}. Quero estudo de Financiamento Caixa.`,
+                      );
+                      irParaContatoComInteresse("Compra de imóvel / Financiamento Caixa");
+                    }}
+                    className="mt-5 inline-flex w-full items-center justify-center gap-1.5 rounded-full py-2.5 text-xs font-bold text-[#121212] transition-opacity hover:opacity-90"
+                    style={{ backgroundColor: cor }}
+                  >
+                    Receber estudo Caixa <ArrowRight className="size-3.5" />
+                  </button>
+                </div>
+
+                <div className="flex flex-col justify-between rounded-2xl border border-[#2C2822] bg-[#161616] p-6">
+                  <div>
+                    <span className="rounded-full border border-[#3A352C] px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider" style={{ color: cor }}>
+                      Consórcio (Sem Juros)
+                    </span>
+                    <p className="mt-4 text-xs text-[#A9A39A]">Carta de crédito sugerida</p>
+                    <p className="mt-1 font-serif text-3xl font-bold text-[#F2EFE8]">
+                      {Math.max(80000, cartaConsorcioSugerida).toLocaleString("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 0 })}
+                    </p>
+                    <p className="mt-2 text-xs text-[#B7B1A6]">
+                      Parcela reduzida a partir de{" "}
+                      <strong className="text-[#F2EFE8]">
+                        {Math.max(450, parcelaConsorcioReduzida).toLocaleString("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 0 })}
+                      </strong>
+                      /mês (Embracon ou Volkswagen).
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setLeadRenda(calcRenda.toLocaleString("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 0 }));
+                      setLeadMensagem(
+                        `Simulei no site: interesse em carta de consórcio próxima a ${Math.max(80000, cartaConsorcioSugerida).toLocaleString("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 0 })}.`,
+                      );
+                      irParaContatoComInteresse("Consórcio Embracon (Imóveis)");
+                    }}
+                    className="mt-5 inline-flex w-full items-center justify-center gap-1.5 rounded-full border border-[#4A4640] py-2.5 text-xs font-semibold text-[#F2EFE8] transition-colors hover:bg-white/5"
+                  >
+                    Receber estudo Consórcio <ArrowRight className="size-3.5" />
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+      )}
 
       {/* Parceiros Oficiais de Consórcio (Embracon & Volkswagen) */}
+      {cfg.mostrarConsorcio && (
       <section id="consorcio" className="border-t border-[#222222] bg-[#111111] py-16">
         <div className="mx-auto max-w-6xl px-5">
           <div className="mb-10 flex flex-wrap items-end justify-between gap-4">
@@ -593,6 +786,43 @@ export function PortalLoginEmpresa({ empresa }: { empresa: DadosPortalEmpresa })
           </div>
         </div>
       </section>
+      )}
+
+      {/* Depoimentos / Clientes Atendidos */}
+      {cfg.mostrarDepoimentos && depoimentosExibir.length > 0 && (
+        <section id="depoimentos" className="border-t border-[#222222] bg-[#0F0F0F] py-16">
+          <div className="mx-auto max-w-6xl px-5">
+            <div className="mb-10 flex flex-wrap items-end justify-between gap-4">
+              <div>
+                <span className="text-xs font-semibold uppercase tracking-[0.22em]" style={{ color: cor }}>
+                  Clientes atendidos
+                </span>
+                <h2 className="mt-2 font-serif text-3xl font-semibold text-[#F2EFE8]">
+                  Histórias reais de quem realizou com a {empresa.ehVirtus ? "Virtus" : empresa.nome}
+                </h2>
+              </div>
+            </div>
+            <div className="grid gap-4 md:grid-cols-3">
+              {depoimentosExibir.map((d) => (
+                <div key={d.id} className="flex flex-col justify-between rounded-2xl border border-[#262626] bg-[#151515] p-6">
+                  <div>
+                    <div className="mb-3 flex gap-1">
+                      {Array.from({ length: d.nota }).map((_, i) => (
+                        <Star key={i} className="size-3.5 fill-amber-400 text-amber-400" />
+                      ))}
+                    </div>
+                    <p className="text-xs leading-relaxed text-[#D6D0C4]">“{d.texto}”</p>
+                  </div>
+                  <div className="mt-5 border-t border-[#262626] pt-3">
+                    <p className="text-sm font-semibold text-[#F2EFE8]">{d.autor}</p>
+                    <p className="text-[11px] text-[#A9A39A]">{d.perfil}</p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </section>
+      )}
 
       {/* Imóveis em destaque (puxados automaticamente do CRM da empresa) */}
       {empresa.empreendimentos.length > 0 && (
@@ -859,7 +1089,32 @@ export function PortalLoginEmpresa({ empresa }: { empresa: DadosPortalEmpresa })
 
       {/* Rodapé */}
       <footer className="border-t border-[#222222] py-8 text-center text-xs text-[#A9A39A]">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-5">
+        <div className="mx-auto flex max-w-6xl flex-col gap-4 px-5">
+          {(cfg.creci || cfg.endereco || instaHref || whatsHref) && (
+            <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2 border-b border-[#1E1E1E] pb-4 text-xs text-[#C9C3B8] sm:justify-between">
+              <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1">
+                {cfg.creci && <span className="font-semibold text-[#F2EFE8]">{cfg.creci}</span>}
+                {cfg.endereco && (
+                  <span className="inline-flex items-center gap-1">
+                    <MapPin className="size-3.5" style={{ color: cor }} /> {cfg.endereco}
+                  </span>
+                )}
+              </div>
+              <div className="flex items-center gap-4">
+                {instaHref && (
+                  <a href={instaHref} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 hover:text-white">
+                    <AtSign className="size-3.5" style={{ color: cor }} /> Instagram
+                  </a>
+                )}
+                {whatsHref && (
+                  <a href={whatsHref} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 hover:text-white">
+                    <MessageCircle className="size-3.5 text-emerald-400" /> WhatsApp
+                  </a>
+                )}
+              </div>
+            </div>
+          )}
+          <div className="flex flex-wrap items-center justify-between gap-3">
           <span>
             © {new Date().getFullYear()} <strong className="text-[#F2EFE8]">{empresa.nome}</strong>. Todos os direitos reservados.
           </span>
@@ -907,8 +1162,23 @@ export function PortalLoginEmpresa({ empresa }: { empresa: DadosPortalEmpresa })
               </a>
             </span>
           </div>
+          </div>
         </div>
       </footer>
+
+      {/* Botão flutuante de WhatsApp */}
+      {whatsHref && (
+        <a
+          href={whatsHref}
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label="Falar no WhatsApp"
+          className="fixed bottom-5 right-5 z-40 inline-flex items-center gap-2 rounded-full bg-emerald-500 px-4 py-3 text-xs font-bold text-white shadow-xl shadow-emerald-950/50 transition-transform hover:scale-105 hover:bg-emerald-400"
+        >
+          <MessageCircle className="size-5" />
+          <span className="hidden sm:inline">Falar no WhatsApp</span>
+        </a>
+      )}
     </div>
   );
 }

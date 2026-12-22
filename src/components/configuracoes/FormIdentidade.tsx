@@ -2,13 +2,15 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Copy, ExternalLink, Globe, Palette, RotateCcw, Save } from "lucide-react";
+import { Copy, ExternalLink, Globe, Palette, Plus, RotateCcw, Save, Star, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { salvarIdentidadeAction } from "@/app/actions/identidade";
+import type { DepoimentoPortal, PortalConfig } from "@/modules/portal/portal-config";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 
 const CORES_PRESET = [
   { nome: "NT Vermelho (Padrão)", hex: "#e3261c" },
@@ -22,13 +24,41 @@ const CORES_PRESET = [
 export function FormIdentidade({
   inicial,
 }: {
-  inicial: { nome: string; slug: string; logoUrl: string; corPrimaria: string };
+  inicial: {
+    nome: string;
+    slug: string;
+    logoUrl: string;
+    corPrimaria: string;
+    portalConfig: PortalConfig;
+  };
 }) {
   const router = useRouter();
   const [pendente, startTransition] = useTransition();
   const [nome, setNome] = useState(inicial.nome);
   const [logoUrl, setLogoUrl] = useState(inicial.logoUrl);
   const [corPrimaria, setCorPrimaria] = useState(inicial.corPrimaria || "#e3261c");
+  const [portal, setPortal] = useState<PortalConfig>(inicial.portalConfig);
+  const [novoAutor, setNovoAutor] = useState("");
+  const [novoPerfil, setNovoPerfil] = useState("");
+  const [novoTexto, setNovoTexto] = useState("");
+
+  function adicionarDepoimento() {
+    if (!novoAutor.trim() || !novoTexto.trim()) {
+      toast.error("Informe o nome do cliente e o texto do depoimento.");
+      return;
+    }
+    const item: DepoimentoPortal = {
+      id: `dep-${Date.now()}`,
+      autor: novoAutor.trim(),
+      perfil: novoPerfil.trim() || "Cliente atendido",
+      texto: novoTexto.trim(),
+      nota: 5,
+    };
+    setPortal((p) => ({ ...p, depoimentos: [...p.depoimentos, item] }));
+    setNovoAutor("");
+    setNovoPerfil("");
+    setNovoTexto("");
+  }
 
   function salvar() {
     startTransition(async () => {
@@ -36,9 +66,10 @@ export function FormIdentidade({
         nome,
         logoUrl: logoUrl.trim(),
         corPrimaria: corPrimaria.trim(),
+        portalConfig: portal,
       });
       if (!r.ok) return void toast.error(r.erro);
-      toast.success("Identidade visual (White-Label) atualizada!");
+      toast.success("Identidade visual e configurações do site atualizadas!");
       router.refresh();
     });
   }
@@ -188,6 +219,163 @@ export function FormIdentidade({
           </CardContent>
         </Card>
       </div>
+
+      {/* Editor Completo do Site / Portal White-Label */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2 text-base">
+            <Globe className="size-4 text-primary" /> Editor do Site da Imobiliária (/entrar/{inicial.slug})
+          </CardTitle>
+          <CardDescription>
+            Personalize os textos, WhatsApp flutuante, CRECI, seções visíveis e depoimentos de clientes do seu site público.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="grid gap-5">
+          <div className="grid gap-4 md:grid-cols-2">
+            <div className="grid gap-1.5">
+              <Label htmlFor="p-titulo">Título principal (Hero)</Label>
+              <Input
+                id="p-titulo"
+                placeholder="Realizando o sonho da sua casa própria"
+                value={portal.tituloHero}
+                onChange={(e) => setPortal((p) => ({ ...p, tituloHero: e.target.value }))}
+              />
+            </div>
+            <div className="grid gap-1.5">
+              <Label htmlFor="p-whats">WhatsApp flutuante (com DDD)</Label>
+              <Input
+                id="p-whats"
+                placeholder="(61) 99999-9999"
+                value={portal.whatsapp}
+                onChange={(e) => setPortal((p) => ({ ...p, whatsapp: e.target.value }))}
+              />
+            </div>
+            <div className="grid gap-1.5 md:col-span-2">
+              <Label htmlFor="p-sub">Subtítulo / Descrição do Hero</Label>
+              <Textarea
+                id="p-sub"
+                rows={2}
+                placeholder="Compra, venda, locação, ágio, financiamento e consórcio com atendimento sob medida."
+                value={portal.subtituloHero}
+                onChange={(e) => setPortal((p) => ({ ...p, subtituloHero: e.target.value }))}
+              />
+            </div>
+            <div className="grid gap-1.5">
+              <Label htmlFor="p-insta">Instagram (@usuario ou URL)</Label>
+              <Input
+                id="p-insta"
+                placeholder="@virtusimobiliaria"
+                value={portal.instagram}
+                onChange={(e) => setPortal((p) => ({ ...p, instagram: e.target.value }))}
+              />
+            </div>
+            <div className="grid gap-1.5">
+              <Label htmlFor="p-creci">CRECI da Imobiliária</Label>
+              <Input
+                id="p-creci"
+                placeholder="CRECI-DF 12345-J"
+                value={portal.creci}
+                onChange={(e) => setPortal((p) => ({ ...p, creci: e.target.value }))}
+              />
+            </div>
+            <div className="grid gap-1.5 md:col-span-2">
+              <Label htmlFor="p-end">Endereço comercial (exibido no rodapé)</Label>
+              <Input
+                id="p-end"
+                placeholder="Brasília - DF"
+                value={portal.endereco}
+                onChange={(e) => setPortal((p) => ({ ...p, endereco: e.target.value }))}
+              />
+            </div>
+          </div>
+
+          <div className="grid gap-2 border-t pt-4">
+            <Label className="text-xs uppercase tracking-wider text-muted-foreground">Seções visíveis no site</Label>
+            <div className="flex flex-wrap gap-4 text-sm">
+              {[
+                { key: "mostrarServicos" as const, label: "Serviços" },
+                { key: "mostrarConsorcio" as const, label: "Consórcio (Embracon & VW)" },
+                { key: "mostrarCalculadora" as const, label: "Calculadora de Poder de Compra" },
+                { key: "mostrarDepoimentos" as const, label: "Depoimentos de Clientes" },
+              ].map((s) => (
+                <label key={s.key} className="inline-flex cursor-pointer items-center gap-2">
+                  <input
+                    type="checkbox"
+                    checked={portal[s.key]}
+                    onChange={(e) => setPortal((p) => ({ ...p, [s.key]: e.target.checked }))}
+                    className="size-4 accent-primary"
+                  />
+                  <span>{s.label}</span>
+                </label>
+              ))}
+            </div>
+          </div>
+
+          <div className="grid gap-3 border-t pt-4">
+            <div>
+              <Label className="text-sm font-semibold">Depoimentos de clientes (Prova Social)</Label>
+              <p className="text-xs text-muted-foreground">
+                Se deixar vazio, o site exibe depoimentos institucionais de demonstração.
+              </p>
+            </div>
+            {portal.depoimentos.length > 0 && (
+              <div className="grid gap-2 sm:grid-cols-2">
+                {portal.depoimentos.map((d) => (
+                  <div key={d.id} className="flex items-start justify-between gap-2 rounded-lg border bg-muted/30 p-3 text-xs">
+                    <div>
+                      <div className="flex items-center gap-1 font-semibold">
+                        <Star className="size-3 fill-amber-400 text-amber-400" /> {d.autor}
+                        <span className="font-normal text-muted-foreground">· {d.perfil}</span>
+                      </div>
+                      <p className="mt-1 text-muted-foreground">{d.texto}</p>
+                    </div>
+                    <Button
+                      type="button"
+                      size="icon"
+                      variant="ghost"
+                      className="size-7 shrink-0 text-destructive"
+                      onClick={() =>
+                        setPortal((p) => ({
+                          ...p,
+                          depoimentos: p.depoimentos.filter((x) => x.id !== d.id),
+                        }))
+                      }
+                    >
+                      <Trash2 className="size-3.5" />
+                    </Button>
+                  </div>
+                ))}
+              </div>
+            )}
+            <div className="grid gap-2 rounded-lg border border-dashed p-3 sm:grid-cols-3">
+              <Input
+                placeholder="Nome do cliente"
+                value={novoAutor}
+                onChange={(e) => setNovoAutor(e.target.value)}
+              />
+              <Input
+                placeholder="Ex.: Financiamento Caixa / Consórcio"
+                value={novoPerfil}
+                onChange={(e) => setNovoPerfil(e.target.value)}
+              />
+              <Button type="button" variant="outline" size="sm" onClick={adicionarDepoimento}>
+                <Plus className="mr-1.5 size-3.5" /> Adicionar depoimento
+              </Button>
+              <Textarea
+                rows={2}
+                placeholder="Texto do depoimento do cliente..."
+                value={novoTexto}
+                onChange={(e) => setNovoTexto(e.target.value)}
+                className="sm:col-span-3"
+              />
+            </div>
+          </div>
+
+          <Button disabled={pendente} onClick={salvar} className="w-fit">
+            <Save className="size-4" /> Salvar tudo (Identidade + Site)
+          </Button>
+        </CardContent>
+      </Card>
     </div>
   );
 }
