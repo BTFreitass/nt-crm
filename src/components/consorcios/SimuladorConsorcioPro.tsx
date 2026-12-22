@@ -821,38 +821,80 @@ export function SimuladorConsorcioPro({
         </Card>
       )}
 
-      {/* Bloco 3: Configuração dos Comparativos e Apresentação */}
+      {/* Bloco 3: Configuração dos Comparativos e Módulos da Apresentação */}
       <Card>
         <CardHeader className="pb-3">
           <CardTitle className="flex items-center gap-2 text-base">
-            <Sparkles className="size-4 text-primary" /> Comparativos & Formato da Apresentação
+            <Sparkles className="size-4 text-primary" /> Módulos da Apresentação &amp; Comparativos Ativáveis
           </CardTitle>
+          <CardDescription>
+            Ative ou desative livremente cada slide, modal e comparativo que aparecerá no link de apresentação do cliente.
+          </CardDescription>
         </CardHeader>
         <CardContent className="grid gap-4">
-          <div className="flex flex-wrap gap-2">
-            {(
-              [
-                ["financiamento", "Financiamento (PRICE/SAC)"],
-                ["compraAVista", "Compra à Vista × Renda Fixa"],
-                ["vendaCarta", "Venda da Carta (Ágio)"],
-                ["patrimonial", "Análise Patrimonial (Aluguel)"],
-              ] as const
-            ).map(([k, rotulo]) => {
-              const ativo = p.comparativos[k];
-              return (
-                <button
-                  key={k}
-                  type="button"
-                  onClick={() => setCampo("comparativos", { ...p.comparativos, [k]: !ativo })}
-                  className={`rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
-                    ativo ? "border-primary bg-primary text-primary-foreground" : "bg-muted/40 text-muted-foreground"
-                  }`}
-                >
-                  {ativo ? "✓ " : ""}
-                  {rotulo}
-                </button>
-              );
-            })}
+          <div className="space-y-1.5">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+              Slides &amp; Módulos Estruturais
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {(
+                [
+                  ["mostrarModalBoasVindas", "Modal Boas-Vindas & LGPD"],
+                  ["mostrarCredibilidade", "Slide Credibilidade (6 KPIs)"],
+                  ["mostrarEducativo", "Funil de Contemplação (Pontos)"],
+                  ["mostrarLinhaDoTempo", "Linha do Tempo (Operação)"],
+                  ["mostrarTabelaGrafico", "Botão Flutuante Tabela & Gráfico"],
+                ] as const
+              ).map(([k, rotulo]) => {
+                const ativo = p[k] !== false;
+                return (
+                  <button
+                    key={k}
+                    type="button"
+                    onClick={() => setCampo(k, !ativo)}
+                    className={`rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
+                      ativo ? "border-primary bg-primary text-primary-foreground" : "bg-muted/40 text-muted-foreground"
+                    }`}
+                  >
+                    {ativo ? "✓ " : ""}
+                    {rotulo}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+              Comparativos Financeiros
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {(
+                [
+                  ["financiamento", "Financiamento (PRICE/SAC + Gráfico + Oportunidade)"],
+                  ["compraAVista", "Compra à Vista × Renda Fixa"],
+                  ["vendaCarta", "Venda da Carta (Ágio)"],
+                  ["patrimonial", "Análise Patrimonial (Aluguel)"],
+                  ["quitacaoFinanciamento", "Quitação de Financiamento"],
+                  ["alugarMaisConsorcio", "Alugar + Consórcio vs Financiar"],
+                ] as const
+              ).map(([k, rotulo]) => {
+                const ativo = Boolean(p.comparativos[k]);
+                return (
+                  <button
+                    key={k}
+                    type="button"
+                    onClick={() => setCampo("comparativos", { ...p.comparativos, [k]: !ativo })}
+                    className={`rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
+                      ativo ? "border-primary bg-primary text-primary-foreground" : "bg-muted/40 text-muted-foreground"
+                    }`}
+                  >
+                    {ativo ? "✓ " : ""}
+                    {rotulo}
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">

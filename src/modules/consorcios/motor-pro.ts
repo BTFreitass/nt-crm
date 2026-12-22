@@ -89,11 +89,18 @@ export interface ParametrosSimulacaoPro {
   modoApresentacao: ModoApresentacao;
   ofertaFinal: TipoOfertaFinal;
   mostrarEducativo: boolean;
+  mostrarModalBoasVindas?: boolean;
+  mostrarCredibilidade?: boolean;
+  mostrarLinhaDoTempo?: boolean;
+  mostrarTabelaGrafico?: boolean;
+  taglineConsultor?: string;
   comparativos: {
     financiamento: boolean;
     compraAVista: boolean;
     vendaCarta: boolean;
     patrimonial: boolean;
+    quitacaoFinanciamento?: boolean;
+    alugarMaisConsorcio?: boolean;
   };
   financiamentoJurosAa: number;
   financiamentoEntradaPct: number;
@@ -166,11 +173,18 @@ export const PARAMETROS_PRO_PADRAO: ParametrosSimulacaoPro = {
   modoApresentacao: "PASSO_A_PASSO",
   ofertaFinal: "TRIPLA",
   mostrarEducativo: true,
+  mostrarModalBoasVindas: true,
+  mostrarCredibilidade: true,
+  mostrarLinhaDoTempo: true,
+  mostrarTabelaGrafico: true,
+  taglineConsultor: "Focado em planejamento patrimonial",
   comparativos: {
     financiamento: true,
     compraAVista: true,
     vendaCarta: true,
     patrimonial: true,
+    quitacaoFinanciamento: false,
+    alugarMaisConsorcio: false,
   },
   financiamentoJurosAa: 10.99,
   financiamentoEntradaPct: 20,
