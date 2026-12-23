@@ -64,7 +64,14 @@ export function extrairLeadDoPayload(bruto: unknown): { ok: true; data: LeadWebh
   const cpfBruto = texto(obj.cpf) ?? null;
   const cpfDigitos = cpfBruto ? cpfBruto.replace(/\D/g, "") : null;
   const cpf = cpfDigitos && cpfDigitos.length === 11 ? cpfDigitos : null;
-  const midia = texto(obj.midia) ?? texto(obj.utm_source) ?? texto(obj.utm_campaign) ?? texto(obj.campanha) ?? null;
+  const campanhaMeta = [texto(obj.campaign_name), texto(obj.ad_name)].filter(Boolean).join(" · ");
+  const midia =
+    campanhaMeta ||
+    texto(obj.midia) ||
+    texto(obj.utm_campaign) ||
+    texto(obj.utm_source) ||
+    texto(obj.campanha) ||
+    null;
   const mensagem = texto(obj.mensagem) ?? texto(obj.message) ?? texto(obj.observacoes) ?? texto(obj.notes) ?? null;
 
   return {

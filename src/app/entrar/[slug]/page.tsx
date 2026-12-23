@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Script from "next/script";
 import { notFound, redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
 import { PAINEIS } from "@/lib/paineis";
@@ -16,6 +17,8 @@ async function buscarEmpresaPortal(slugRaw: string) {
       nome: true,
       logoUrl: true,
       corPrimaria: true,
+      pixelMetaId: true,
+      googleTagId: true,
       portalConfig: true,
       empreendimentos: {
         where: { ativo: true },
@@ -41,6 +44,8 @@ async function buscarEmpresaPortal(slugRaw: string) {
         nome: true,
         logoUrl: true,
         corPrimaria: true,
+        pixelMetaId: true,
+        googleTagId: true,
         portalConfig: true,
         empreendimentos: {
           where: { ativo: true },
@@ -96,23 +101,41 @@ export default async function PortalEmpresaLoginPage({
       ? empresa.corPrimaria
       : "#CFA456";
 
+  const pixelId = empresa.pixelMetaId?.replace(/[^\d]/g, "") || null;
+  const gtagId = empresa.googleTagId?.replace(/[^a-zA-Z0-9-]/g, "") || null;
+
   return (
-    <PortalLoginEmpresa
-      empresa={{
-        slug: empresa.slug,
-        nome: empresa.nome,
-        logoUrl: empresa.logoUrl,
-        corDestaque,
-        ehVirtus,
-        portalConfig: normalizarPortalConfig(empresa.portalConfig),
-        empreendimentos: empresa.empreendimentos.map((e) => ({
-          id: e.id,
-          nome: e.nome,
-          cidade: e.cidade,
-          uf: e.uf,
-          tipo: null,
-        })),
-      }}
-    />
+    <>
+      {pixelId && (
+        <Script id="meta-pixel-portal" strategy="afterInteractive">
+          {`!function(f,b,e,v,n,t,s){if(f.fbq)return;n=f.fbq=function(){n.callMethod?n.callMethod.apply(n,arguments):n.queue.push(arguments)};if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';n.queue=[];t=b.createElement(e);t.async=!0;t.src=v;s=b.getElementsByTagName(e)[0];s.parentNode.insertBefore(t,s)}(window,document,'script','https://connect.facebook.net/en_US/fbevents.js');fbq('init','${pixelId}');fbq('track','PageView');`}
+        </Script>
+      )}
+      {gtagId && gtagId.startsWith("G-") && (
+        <>
+          <Script src={`https://www.googletagmanager.com/gtag/js?id=${gtagId}`} strategy="afterInteractive" />
+          <Script id="ga4-portal" strategy="afterInteractive">
+            {`window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('js',new Date());gtag('config','${gtagId}');`}
+          </Script>
+        </>
+      )}
+      <PortalLoginEmpresa
+        empresa={{
+          slug: empresa.slug,
+          nome: empresa.nome,
+          logoUrl: empresa.logoUrl,
+          corDestaque,
+          ehVirtus,
+          portalConfig: normalizarPortalConfig(empresa.portalConfig),
+          empreendimentos: empresa.empreendimentos.map((e) => ({
+            id: e.id,
+            nome: e.nome,
+            cidade: e.cidade,
+            uf: e.uf,
+            tipo: null,
+          })),
+        }}
+      />
+    </>
   );
 }

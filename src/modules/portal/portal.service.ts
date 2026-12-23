@@ -125,29 +125,56 @@ export async function capturarLeadPortalEmpresa(slugRaw: string, dados: unknown)
       });
     }
 
+    // Item 13: Duplicidade inteligente — se já existir lead perdido/cancelado desta pessoa, reativa!
+    const leadPerdido = await tx.lead.findFirst({
+      where: {
+        empresaId: empresa.id,
+        pessoaId: pessoa.id,
+        situacao: { cancela: true },
+      },
+      orderBy: { atualizadoEm: "desc" },
+      select: { id: true, corretorId: true },
+    });
+
     const sorteio = await sortearCorretorNaTransacao(tx, empresa.id, {
       empreendimentoId: empreendimentoIdValido,
       origem,
     });
 
-    const lead = await tx.lead.create({
-      data: {
-        empresaId: empresa.id,
-        pessoaId: pessoa.id,
-        empreendimentoId: empreendimentoIdValido,
-        corretorId: sorteio?.corretorId ?? null,
-        imobiliariaId: sorteio?.imobiliariaId ?? null,
-        situacaoId: primeiraSituacao.id,
-        origem,
-        midia: interesse,
-        vencimentoEm: primeiraSituacao.prazoHoras
-          ? new Date(Date.now() + primeiraSituacao.prazoHoras * 3_600_000)
-          : null,
-      },
-    });
+    const reativado = Boolean(leadPerdido);
+    const lead = leadPerdido
+      ? await tx.lead.update({
+          where: { id: leadPerdido.id },
+          data: {
+            situacaoId: primeiraSituacao.id,
+            motivoPerda: null,
+            corretorId: leadPerdido.corretorId ?? sorteio?.corretorId ?? null,
+            empreendimentoId: empreendimentoIdValido ?? undefined,
+            midia: interesse,
+            vencimentoEm: primeiraSituacao.prazoHoras
+              ? new Date(Date.now() + primeiraSituacao.prazoHoras * 3_600_000)
+              : null,
+          },
+        })
+      : await tx.lead.create({
+          data: {
+            empresaId: empresa.id,
+            pessoaId: pessoa.id,
+            empreendimentoId: empreendimentoIdValido,
+            corretorId: sorteio?.corretorId ?? null,
+            imobiliariaId: sorteio?.imobiliariaId ?? null,
+            situacaoId: primeiraSituacao.id,
+            origem,
+            midia: interesse,
+            vencimentoEm: primeiraSituacao.prazoHoras
+              ? new Date(Date.now() + primeiraSituacao.prazoHoras * 3_600_000)
+              : null,
+          },
+        });
 
+    const corretorNotificarId = lead.corretorId;
     const autorInteracaoId =
-      sorteio?.corretorId ??
+      corretorNotificarId ??
       (
         await tx.usuario.findFirst({
           where: { empresaId: empresa.id, ativo: true },
@@ -163,7 +190,7 @@ export async function capturarLeadPortalEmpresa(slugRaw: string, dados: unknown)
           empresaId: empresa.id,
           leadId: lead.id,
           tipo: "ANOTACAO",
-          texto: `[${origem}] ${resumoObs}`,
+          texto: `${reativado ? "[🔥 LEAD REATIVADO] " : ""}[${origem}] ${resumoObs}`,
           usuarioId: autorInteracaoId,
         },
       });
@@ -171,20 +198,20 @@ export async function capturarLeadPortalEmpresa(slugRaw: string, dados: unknown)
 
     await recalcularScore(tx, lead.id);
 
-    if (sorteio) {
+    if (corretorNotificarId) {
       await notificar(tx, {
         empresaId: empresa.id,
-        usuarioId: sorteio.corretorId,
-        titulo: `Novo lead do ${origem}`,
-        texto: `${pessoa.nome} (${d.telefone.trim()}) pediu atendimento sobre: ${interesse}.`,
+        usuarioId: corretorNotificarId,
+        titulo: reativado ? `🔥 Lead REATIVADO via ${origem}!` : `Novo lead do ${origem}`,
+        texto: `${pessoa.nome} (${d.telefone.trim()}) ${reativado ? "voltou a demonstrar interesse" : "pediu atendimento"} sobre: ${interesse}.`,
         link: `${PAINEIS.CORRETOR.rota}/leads/${lead.id}`,
       });
     }
 
     await notificarLideranca(tx, {
       empresaId: empresa.id,
-      excluirIds: sorteio ? [sorteio.corretorId] : [],
-      titulo: `Novo lead captado no ${origem}`,
+      excluirIds: corretorNotificarId ? [corretorNotificarId] : [],
+      titulo: reativado ? `🔥 Lead REATIVADO no ${origem}` : `Novo lead captado no ${origem}`,
       texto: sorteio
         ? `${pessoa.nome} (${interesse}) foi direcionado para ${sorteio.corretorNome}.`
         : `${pessoa.nome} (${interesse}) entrou pelo site e aguarda atribuição.`,

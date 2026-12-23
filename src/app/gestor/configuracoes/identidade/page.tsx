@@ -10,7 +10,7 @@ export default async function GestorIdentidadePage() {
   const ctx = await exigirContexto("GESTOR");
   const emp = await prisma.empresa.findUnique({
     where: { id: ctx.empresaId },
-    select: { nome: true, slug: true, logoUrl: true, corPrimaria: true, portalConfig: true },
+    select: { nome: true, slug: true, logoUrl: true, corPrimaria: true, pixelMetaId: true, googleTagId: true, portalConfig: true },
   });
 
   return (
@@ -20,6 +20,8 @@ export default async function GestorIdentidadePage() {
         slug: emp?.slug ?? "",
         logoUrl: emp?.logoUrl ?? "",
         corPrimaria: emp?.corPrimaria ?? "#e3261c",
+        pixelMetaId: emp?.pixelMetaId ?? "",
+        googleTagId: emp?.googleTagId ?? "",
         portalConfig: normalizarPortalConfig(emp?.portalConfig),
       }}
     />

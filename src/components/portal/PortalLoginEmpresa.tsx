@@ -34,6 +34,7 @@ import { loginSchema } from "@/modules/auth/auth.schema";
 import { loginAction } from "@/app/(auth)/actions";
 import { capturarLeadPortalAction } from "@/app/actions/portal";
 import { DEPOIMENTOS_PADRAO, type PortalConfig } from "@/modules/portal/portal-config";
+import { AssistenteSiteWidget } from "@/components/portal/AssistenteSiteWidget";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 
 export type DadosPortalEmpresa = {
@@ -260,6 +261,12 @@ export function PortalLoginEmpresa({ empresa }: { empresa: DadosPortalEmpresa })
             <a href="#contato" className="hidden transition-colors hover:text-white md:inline">
               Fale conosco
             </a>
+            <Link
+              href={`/anuncie/${empresa.slug}`}
+              className="hidden transition-colors hover:text-white lg:inline"
+            >
+              Anuncie seu imóvel
+            </Link>
             <Link
               href={`/vitrine/${empresa.slug}`}
               className="hidden rounded-full border px-4 py-2 text-xs font-semibold transition-colors hover:bg-white/5 sm:inline-flex"
@@ -1165,6 +1172,14 @@ export function PortalLoginEmpresa({ empresa }: { empresa: DadosPortalEmpresa })
           </div>
         </div>
       </footer>
+
+      {/* Assistente Virtual 3 passos */}
+      <AssistenteSiteWidget
+        slug={empresa.slug}
+        empresaNome={empresa.nome}
+        cor={cor}
+        whatsHref={whatsHref}
+      />
 
       {/* Botão flutuante de WhatsApp */}
       {whatsHref && (

@@ -13,6 +13,8 @@ export async function salvarIdentidadeAction(dados: {
   nome: string;
   logoUrl?: string;
   corPrimaria?: string;
+  pixelMetaId?: string;
+  googleTagId?: string;
   portalConfig?: Partial<PortalConfig>;
 }): Promise<Resultado<undefined>> {
   return executar(async () => {
@@ -30,6 +32,9 @@ export async function salvarIdentidadeAction(dados: {
       throw new Error("Informe uma cor válida em formato hexadecimal (ex.: #e3261c).");
     }
 
+    const pixelLimpo = dados.pixelMetaId?.replace(/[^\d]/g, "").slice(0, 30) || null;
+    const gtmLimpo = dados.googleTagId?.trim().replace(/[^a-zA-Z0-9-]/g, "").slice(0, 30) || null;
+
     const portalConfigLimpo = dados.portalConfig
       ? (normalizarPortalConfig(dados.portalConfig) as unknown as Prisma.InputJsonValue)
       : undefined;
@@ -40,6 +45,8 @@ export async function salvarIdentidadeAction(dados: {
         nome,
         logoUrl: logoLimpa,
         corPrimaria: corLimpa,
+        ...(dados.pixelMetaId !== undefined ? { pixelMetaId: pixelLimpo } : {}),
+        ...(dados.googleTagId !== undefined ? { googleTagId: gtmLimpo } : {}),
         ...(portalConfigLimpo !== undefined ? { portalConfig: portalConfigLimpo } : {}),
       },
       select: { slug: true },

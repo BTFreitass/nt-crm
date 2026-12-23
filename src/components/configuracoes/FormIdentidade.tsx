@@ -29,6 +29,8 @@ export function FormIdentidade({
     slug: string;
     logoUrl: string;
     corPrimaria: string;
+    pixelMetaId?: string;
+    googleTagId?: string;
     portalConfig: PortalConfig;
   };
 }) {
@@ -37,6 +39,8 @@ export function FormIdentidade({
   const [nome, setNome] = useState(inicial.nome);
   const [logoUrl, setLogoUrl] = useState(inicial.logoUrl);
   const [corPrimaria, setCorPrimaria] = useState(inicial.corPrimaria || "#e3261c");
+  const [pixelMetaId, setPixelMetaId] = useState(inicial.pixelMetaId ?? "");
+  const [googleTagId, setGoogleTagId] = useState(inicial.googleTagId ?? "");
   const [portal, setPortal] = useState<PortalConfig>(inicial.portalConfig);
   const [novoAutor, setNovoAutor] = useState("");
   const [novoPerfil, setNovoPerfil] = useState("");
@@ -66,6 +70,8 @@ export function FormIdentidade({
         nome,
         logoUrl: logoUrl.trim(),
         corPrimaria: corPrimaria.trim(),
+        pixelMetaId: pixelMetaId.trim(),
+        googleTagId: googleTagId.trim(),
         portalConfig: portal,
       });
       if (!r.ok) return void toast.error(r.erro);
@@ -285,6 +291,24 @@ export function FormIdentidade({
                 placeholder="Brasília - DF"
                 value={portal.endereco}
                 onChange={(e) => setPortal((p) => ({ ...p, endereco: e.target.value }))}
+              />
+            </div>
+            <div className="grid gap-1.5">
+              <Label htmlFor="p-pixel">Pixel do Meta Ads (Facebook/Instagram)</Label>
+              <Input
+                id="p-pixel"
+                placeholder="Ex.: 123456789012345"
+                value={pixelMetaId}
+                onChange={(e) => setPixelMetaId(e.target.value)}
+              />
+            </div>
+            <div className="grid gap-1.5">
+              <Label htmlFor="p-gtm">Google Analytics / GTM (G-... ou GTM-...)</Label>
+              <Input
+                id="p-gtm"
+                placeholder="Ex.: G-XXXXXXXXXX ou GTM-XXXXXXX"
+                value={googleTagId}
+                onChange={(e) => setGoogleTagId(e.target.value)}
               />
             </div>
           </div>
