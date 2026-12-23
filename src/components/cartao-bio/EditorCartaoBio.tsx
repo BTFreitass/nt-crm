@@ -27,6 +27,18 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 
+function sanitizarSlugDigitado(valor: string): string {
+  const semProtocolo = valor.replace(/^https?:\/\/[^/]*\/?/i, "");
+  return semProtocolo
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9-]+/g, "-")
+    .replace(/-{2,}/g, "-")
+    .replace(/^-/, "")
+    .slice(0, 36);
+}
+
 export function EditorCartaoBio({
   perfil,
   inicial,
@@ -35,6 +47,7 @@ export function EditorCartaoBio({
   inicial: CartaoBioDados;
 }) {
   const [slug, setSlug] = useState(inicial.slug);
+  const [slugSalvo, setSlugSalvo] = useState(inicial.slug);
   const [nome, setNome] = useState(inicial.nome);
   const [subtitulo, setSubtitulo] = useState(inicial.subtitulo ?? "");
   const [creci, setCreci] = useState(inicial.creci ?? "");
@@ -52,9 +65,11 @@ export function EditorCartaoBio({
   const [ativo, setAtivo] = useState(inicial.ativo);
   const [pendente, startTransition] = useTransition();
 
-  const urlPublica =
-    typeof window !== "undefined" ? `${window.location.origin}/c/${slug}` : `/c/${slug}`;
+  const origemAtual =
+    typeof window !== "undefined" ? window.location.origin : "https://nt-crm-eight.vercel.app";
+  const urlPublica = `${origemAtual}/c/${slugSalvo}`;
   const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=260x260&data=${encodeURIComponent(urlPublica)}`;
+  const slugAlteradoNaoSalvo = slug.replace(/-$/, "") !== slugSalvo;
 
   function carregarAvatar(file: File | null) {
     if (!file) return;
@@ -105,6 +120,7 @@ export function EditorCartaoBio({
         return;
       }
       setSlug(r.data.slug);
+      setSlugSalvo(r.data.slug);
       toast.success("Cartão Digital / Link na Bio salvo e publicado!");
     });
   }
@@ -160,7 +176,7 @@ export function EditorCartaoBio({
             <Copy className="mr-1.5 size-3.5" /> Copiar link
           </Button>
           <Button asChild size="sm" variant="outline">
-            <a href={`/c/${slug}`} target="_blank" rel="noreferrer">
+            <a href={`/c/${slugSalvo}`} target="_blank" rel="noreferrer">
               <ExternalLink className="mr-1.5 size-3.5" /> Abrir página
             </a>
           </Button>
@@ -177,12 +193,21 @@ export function EditorCartaoBio({
           <Card>
             <CardHeader className="pb-3">
               <CardTitle className="text-base">Identidade &amp; Contato</CardTitle>
-              <CardDescription>Seu endereço público: <code>/c/{slug}</code></CardDescription>
+              <CardDescription>Seu endereço publicado: <code>/c/{slugSalvo}</code></CardDescription>
             </CardHeader>
             <CardContent className="grid gap-3 sm:grid-cols-2">
               <div className="space-y-1">
-                <Label className="text-xs">Endereço (slug na URL)</Label>
-                <Input value={slug} onChange={(e) => setSlug(e.target.value)} placeholder="ex.: joao-silva" />
+                <Label className="text-xs">Apelido na URL (slug)</Label>
+                <Input
+                  value={slug}
+                  onChange={(e) => setSlug(sanitizarSlugDigitado(e.target.value))}
+                  placeholder="ex.: bruno-freitas"
+                />
+                <p className="text-[11px] text-muted-foreground">
+                  {slugAlteradoNaoSalvo
+                    ? `Clique em "Salvar cartão" para publicar /c/${slug.replace(/-$/, "")}.`
+                    : "Use apenas letras, números e hífen (não cole link do WhatsApp aqui)."}
+                </p>
               </div>
               <div className="space-y-1">
                 <Label className="text-xs">Nome exibido</Label>

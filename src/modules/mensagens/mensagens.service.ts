@@ -46,10 +46,16 @@ export async function listarMensagens(ctx: Contexto, entidade: EntidadeChat, ent
   if (entidade === "ErroSistema") {
     const alvoEmpresaId = ctx.superAdmin && entidadeId ? entidadeId : ctx.empresaId;
     return prisma.mensagem.findMany({
-      where: { empresaId: alvoEmpresaId, entidade: "ErroSistema", entidadeId: alvoEmpresaId },
+      where: {
+        empresaId: alvoEmpresaId,
+        entidade: "ErroSistema",
+        entidadeId: alvoEmpresaId,
+        // Privacidade: usuários comuns só visualizam os próprios chamados; apenas Super-Admin vê todos
+        ...(ctx.superAdmin ? {} : { autorId: ctx.usuarioId }),
+      },
       include: { autor: { select: { id: true, nome: true, superAdmin: true, perfis: { select: { perfil: true } } } } },
-      orderBy: { criadoEm: "asc" },
-      take: 300,
+      orderBy: { criadoEm: "desc" },
+      take: 100,
     });
   }
   await exigirAcessoEntidade(ctx, entidade, entidadeId);

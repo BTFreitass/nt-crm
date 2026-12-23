@@ -178,7 +178,10 @@ export async function salvarMeuCartaoBio(
 }
 
 export async function obterCartaoBioPublico(slug: string): Promise<CartaoBioDados | null> {
-  const cartao = await prisma.cartaoBio.findUnique({ where: { slug: slug.toLowerCase() } });
+  const limpo = decodeURIComponent(slug).trim().toLowerCase();
+  const cartao = await prisma.cartaoBio.findFirst({
+    where: { slug: { equals: limpo, mode: "insensitive" } },
+  });
   if (!cartao || !cartao.ativo) return null;
 
   const [empresa] = await Promise.all([
