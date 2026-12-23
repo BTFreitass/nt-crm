@@ -1,0 +1,97 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import type { Perfil } from "@/generated/prisma/enums";
+import { exigirContexto } from "@/lib/auth";
+import { PAINEIS } from "@/lib/paineis";
+import { prisma } from "@/lib/prisma";
+import { ErroNegocio, executar, type Resultado } from "@/lib/result";
+
+/** Item 8: Atualiza etiquetas (tags) de um Lead ou Pré-cadastro. */
+export async function atualizarEtiquetasAction(
+  perfil: Perfil,
+  entidade: "Lead" | "PreCadastro",
+  id: string,
+  etiquetas: string[],
+): Promise<Resultado<string[]>> {
+  return executar(async () => {
+    const ctx = await exigirContexto(perfil);
+    const limpas = Array.from(
+      new Set(etiquetas.map((t) => t.trim()).filter((t) => t.length > 0 && t.length <= 32)),
+    ).slice(0, 10);
+
+    if (entidade === "Lead") {
+      await prisma.lead.updateMany({
+        where: { id, empresaId: ctx.empresaId },
+        data: { tags: limpas },
+      });
+    } else {
+      await prisma.preCadastro.updateMany({
+        where: { id, empresaId: ctx.empresaId },
+        data: { etiquetas: limpas },
+      });
+    }
+    revalidatePath(PAINEIS[perfil].rota, "layout");
+    return limpas;
+  });
+}
+
+/** Item 16: Ações em massa nos Leads (aplicar etiqueta, mover situação ou transferir corretor). */
+export async function acaoEmMassaLeadsAction(
+  perfil: Perfil,
+  dados: {
+    leadIds: string[];
+    acao: "ETIQUETA" | "SITUACAO" | "CORRETOR";
+    valor: string;
+  },
+): Promise<Resultado<{ atualizados: number }>> {
+  return executar(async () => {
+    const ctx = await exigirContexto(perfil);
+    const ids = Array.from(new Set(dados.leadIds.filter(Boolean))).slice(0, 100);
+    if (ids.length === 0) throw new ErroNegocio("Selecione pelo menos um lead.");
+
+    if (dados.acao === "SITUACAO") {
+      const sit = await prisma.workflowSituacao.findFirst({
+        where: { id: dados.valor, empresaId: ctx.empresaId, processo: "LEAD", ativa: true },
+        select: { id: true },
+      });
+      if (!sit) throw new ErroNegocio("Situação inválida.");
+      const res = await prisma.lead.updateMany({
+        where: { id: { in: ids }, empresaId: ctx.empresaId },
+        data: { situacaoId: sit.id },
+      });
+      revalidatePath(PAINEIS[perfil].rota, "layout");
+      return { atualizados: res.count };
+    }
+
+    if (dados.acao === "CORRETOR") {
+      if (perfil === "CORRETOR" && !ctx.superAdmin) {
+        throw new ErroNegocio("Somente Gestor ou Coordenador pode transferir leads em massa.");
+      }
+      const res = await prisma.lead.updateMany({
+        where: { id: { in: ids }, empresaId: ctx.empresaId },
+        data: { corretorId: dados.valor },
+      });
+      revalidatePath(PAINEIS[perfil].rota, "layout");
+      return { atualizados: res.count };
+    }
+
+    // ETIQUETA
+    const tag = dados.valor.trim().slice(0, 32);
+    if (!tag) throw new ErroNegocio("Informe a etiqueta.");
+    const leads = await prisma.lead.findMany({
+      where: { id: { in: ids }, empresaId: ctx.empresaId },
+      select: { id: true, tags: true },
+    });
+    await prisma.$transaction(
+      leads.map((l) =>
+        prisma.lead.update({
+          where: { id: l.id },
+          data: { tags: Array.from(new Set([...l.tags, tag])).slice(0, 10) },
+        }),
+      ),
+    );
+    revalidatePath(PAINEIS[perfil].rota, "layout");
+    return { atualizados: leads.length };
+  });
+}

@@ -20,6 +20,7 @@ import { BotaoCopiarFichaCliente } from "./BotaoCopiarFichaCliente";
 import { BotaoCobrarPendenciasWhatsApp } from "./BotaoCobrarPendenciasWhatsApp";
 import { BotaoTransferirCorretor } from "./BotaoTransferirCorretor";
 import { AcoesExtrasPasta } from "./AcoesExtrasPasta";
+import { SeletorEtiquetas } from "@/components/shared/SeletorEtiquetas";
 import { ObservacoesDocumentacaoCard } from "./ObservacoesDocumentacaoCard";
 import { SimuladorMcmvCard } from "@/components/financiamento/SimuladorMcmvCard";
 import { FormDadosClientePreCadastro } from "./FormDadosClientePreCadastro";
@@ -108,6 +109,9 @@ export async function FichaPreCadastro({ perfil, id }: { perfil: Perfil; id: str
               <div className="mt-1 flex flex-wrap items-center gap-2 text-sm">
                 <StatusBadge nome={pc.situacao.nome} cor={pc.situacao.cor} />
                 <span className="text-muted-foreground">desde {formatarData(pc.criadoEm)}</span>
+              </div>
+              <div className="mt-2">
+                <SeletorEtiquetas perfil={perfil} entidade="PreCadastro" id={pc.id} iniciais={pc.etiquetas ?? []} />
               </div>
             </div>
             <div className="flex flex-col items-end gap-2">

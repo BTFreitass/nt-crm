@@ -17,6 +17,8 @@ import { AbasLead } from "./AbasLead";
 import { WhatsAppTemplates } from "./WhatsAppTemplates";
 import { MatchImoveis } from "./MatchImoveis";
 import { BotaoComparadorProposta } from "@/components/comparador/BotaoComparadorProposta";
+import { BotaoPedirAvaliacao } from "@/components/leads/BotaoPedirAvaliacao";
+import { SeletorEtiquetas } from "@/components/shared/SeletorEtiquetas";
 
 const iso = (d: Date | null | undefined) => {
   if (!d) return null;
@@ -86,13 +88,22 @@ export async function FichaLead({ perfil, id, aba }: { perfil: Perfil; id: strin
         <Link href={`${base}/leads`} className="text-sm text-muted-foreground hover:underline">
           ← Leads
         </Link>
-        <BotaoComparadorProposta
-          perfil={perfil}
-          leadId={lead.id}
-          clienteNome={p.nome}
-          telefone={p.telefone}
-        />
+        <div className="flex flex-wrap items-center gap-2">
+          <BotaoPedirAvaliacao
+            perfil={perfil}
+            leadId={lead.id}
+            clienteNome={p.nome}
+            telefone={p.telefone}
+          />
+          <BotaoComparadorProposta
+            perfil={perfil}
+            leadId={lead.id}
+            clienteNome={p.nome}
+            telefone={p.telefone}
+          />
+        </div>
       </div>
+      <SeletorEtiquetas perfil={perfil} entidade="Lead" id={lead.id} iniciais={lead.tags ?? []} />
       <CabecalhoLead
         perfil={perfil}
         agora={agora}

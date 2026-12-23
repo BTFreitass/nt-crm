@@ -11,6 +11,7 @@ import { calcularParcelaEstimada, calcularValorMaximoPorRenda } from "@/modules/
 import { Button } from "@/components/ui/button";
 import { FiltrosLeads } from "./FiltrosLeads";
 import { planificar } from "./ListaLeads";
+import { PowerDialerEMassa } from "./PowerDialerModal";
 import { QuadroKanban } from "@/components/shared/QuadroKanban";
 
 const MESES_CURTOS = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"];
@@ -44,7 +45,21 @@ export async function KanbanLeads({
     <div className="grid gap-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h1 className="text-2xl font-semibold">Andamento dos leads</h1>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <PowerDialerEMassa
+            perfil={perfil}
+            base={base}
+            leads={colunas.flatMap((c) =>
+              c.leads.map((l) => ({
+                id: l.id,
+                nome: l.pessoa.nome,
+                telefone: l.pessoa.telefone,
+                situacao: c.situacao.nome,
+                empreendimento: l.empreendimento?.nome ?? null,
+              })),
+            )}
+            situacoes={colunas.map((c) => ({ id: c.situacao.id, nome: c.situacao.nome }))}
+          />
           <Button variant="outline" asChild>
             <Link href={`${base}/leads${qs ? `?${qs}` : ""}`}>
               <List /> Lista

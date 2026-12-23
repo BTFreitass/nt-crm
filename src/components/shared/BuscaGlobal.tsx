@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Building2, Clock, Compass, Loader2, Search, User, Users } from "lucide-react";
+import { Building2, Clock, Compass, FileCheck2, Landmark, Loader2, Search, User, Users } from "lucide-react";
 import type { Perfil } from "@/generated/prisma/enums";
 import { menuDoPainel, type ItemMenu } from "@/lib/paineis";
 import { obterAjudaDaRota } from "@/lib/ajuda-telas";
@@ -20,9 +20,21 @@ import {
   CommandList,
 } from "@/components/ui/command";
 
-const ICONES = { Lead: Users, Pessoa: User, Empreendimento: Building2 };
-const GRUPOS: ResultadoBusca["tipo"][] = ["Lead", "Pessoa", "Empreendimento"];
-const TITULOS = { Lead: "Leads", Pessoa: "Pessoas", Empreendimento: "Empreendimentos" };
+const ICONES = {
+  Lead: Users,
+  Pessoa: User,
+  "Pré-cadastro": FileCheck2,
+  Consórcio: Landmark,
+  Empreendimento: Building2,
+};
+const GRUPOS: ResultadoBusca["tipo"][] = ["Lead", "Pré-cadastro", "Consórcio", "Pessoa", "Empreendimento"];
+const TITULOS = {
+  Lead: "Leads",
+  "Pré-cadastro": "Pré-cadastros (Pastas)",
+  Consórcio: "Cotas de Consórcio",
+  Pessoa: "Pessoas",
+  Empreendimento: "Empreendimentos",
+};
 
 function achatarMenu(itens: ItemMenu[]): Array<{ titulo: string; href: string; resumo: string }> {
   const lista: Array<{ titulo: string; href: string; resumo: string }> = [];

@@ -10,7 +10,8 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { ItemTarefa } from "./ItemTarefa";
 
-type Visao = "dia" | "semana" | "mes";
+type Visao = "dia" | "semana" | "horarios" | "mes";
+const HORAS_GRADE = [8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19];
 const DIAS = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
 const MESES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
 
@@ -25,10 +26,12 @@ function rotulo(visao: Visao, dia: string, dias: string[]) {
 export async function Agenda({ perfil, searchParams }: { perfil: Perfil; searchParams: Record<string, string | string[] | undefined> }) {
   const ctx = await exigirContexto(perfil);
   const base = PAINEIS[perfil].rota;
-  const visao: Visao = ["dia", "semana", "mes"].includes(String(searchParams.visao)) ? (searchParams.visao as Visao) : "semana";
+  const visao: Visao = ["dia", "semana", "horarios", "mes"].includes(String(searchParams.visao))
+    ? (searchParams.visao as Visao)
+    : "semana";
   const hoje = diaSP();
   const dia = typeof searchParams.data === "string" && /^\d{4}-\d{2}-\d{2}$/.test(searchParams.data) ? searchParams.data : hoje;
-  const { inicio, fim, dias } = intervalo(visao, dia);
+  const { inicio, fim, dias } = intervalo(visao === "horarios" ? "semana" : visao, dia);
   const tarefas = await listarTarefasPeriodo(ctx, inicio, fim);
   const agora = agoraMs();
   const porDia = new Map<string, typeof tarefas>();
@@ -36,7 +39,7 @@ export async function Agenda({ perfil, searchParams }: { perfil: Perfil; searchP
     const k = diaSP(t.dataHora);
     porDia.set(k, [...(porDia.get(k) ?? []), t]);
   }
-  const passo = visao === "dia" ? 1 : visao === "semana" ? 7 : 0;
+  const passo = visao === "dia" ? 1 : visao === "semana" || visao === "horarios" ? 7 : 0;
   const anterior = visao === "mes" ? intervalo("mes", somarDias(dias[0], -1)).dias[0] : somarDias(dia, -passo);
   const proximo = visao === "mes" ? somarDias(dias.at(-1)!, 1) : somarDias(dia, passo);
   const href = (v: Visao, d: string) => `${base}/agenda?visao=${v}&data=${d}`;
@@ -54,9 +57,9 @@ export async function Agenda({ perfil, searchParams }: { perfil: Perfil; searchP
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <div className="flex rounded-md border p-0.5">
-            {(["dia", "semana", "mes"] as Visao[]).map((v) => (
+            {(["dia", "semana", "horarios", "mes"] as Visao[]).map((v) => (
               <Link key={v} href={href(v, dia)} className={cn("rounded px-3 py-1 text-sm", visao === v ? "bg-primary text-primary-foreground" : "hover:bg-accent")}>
-                {v === "mes" ? "Mês" : v[0].toUpperCase() + v.slice(1)}
+                {v === "mes" ? "Mês" : v === "horarios" ? "Grade" : v[0].toUpperCase() + v.slice(1)}
               </Link>
             ))}
           </div>
@@ -104,6 +107,47 @@ export async function Agenda({ perfil, searchParams }: { perfil: Perfil; searchP
                   <ItemTarefa key={t.id} t={t} perfil={perfil} base={base} mostrarResponsavel={verResponsavel} agora={agora} />
                 ))}
               </ul>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {visao === "horarios" && (
+        <div className="overflow-x-auto rounded-lg border bg-card">
+          <div className="grid min-w-[780px] grid-cols-[64px_repeat(7,1fr)] border-b bg-muted/40 text-xs font-semibold">
+            <div className="p-2 text-muted-foreground">Hora</div>
+            {dias.map((d, i) => (
+              <Link
+                key={d}
+                href={href("dia", d)}
+                className={cn("border-l p-2 text-center hover:bg-accent", d === hoje && "bg-primary/10 text-primary")}
+              >
+                {DIAS[i]} {d.slice(8)}/{d.slice(5, 7)}
+              </Link>
+            ))}
+          </div>
+          {HORAS_GRADE.map((h) => (
+            <div key={h} className="grid min-w-[780px] grid-cols-[64px_repeat(7,1fr)] border-b text-xs last:border-b-0">
+              <div className="p-2 font-mono text-[11px] text-muted-foreground">{String(h).padStart(2, "0")}:00</div>
+              {dias.map((d) => {
+                const daHora = (porDia.get(d) ?? []).filter((t) => {
+                  const horaBr = (t.dataHora.getUTCHours() + 21) % 24;
+                  return horaBr === h;
+                });
+                return (
+                  <div key={d} className="min-h-12 border-l p-1">
+                    {daHora.map((t) => (
+                      <div
+                        key={t.id}
+                        className="mb-1 truncate rounded bg-primary/15 px-1.5 py-0.5 text-[11px] font-medium text-primary"
+                        title={t.titulo}
+                      >
+                        {t.titulo}
+                      </div>
+                    ))}
+                  </div>
+                );
+              })}
             </div>
           ))}
         </div>
