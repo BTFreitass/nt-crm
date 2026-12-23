@@ -94,6 +94,7 @@ export async function PaginaConsorcios({
         cotas={cotas.map((c) => ({
           id: c.id,
           clienteNome: c.clienteNome,
+          clienteTelefone: c.clienteTelefone,
           administradora: c.administradora,
           grupo: c.grupo,
           cota: c.cota,

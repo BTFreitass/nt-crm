@@ -18,6 +18,7 @@ import {
 import { toast } from "sonner";
 import type { Perfil } from "@/generated/prisma/enums";
 import { salvarSimulacaoConsorcioAction } from "@/app/actions/consorcio-pro";
+import { salvarTemplateApresentacaoAction } from "@/app/actions/consorcio-extras";
 import { formatarMoeda, linkWhatsApp } from "@/lib/format";
 import { imprimirPropostaConsorcioPdf } from "@/lib/pdf-proposta";
 import { Printer } from "lucide-react";
@@ -952,9 +953,34 @@ export function SimuladorConsorcioPro({
 
           {/* Personalização visual, textos, KPIs e Slides Extras */}
           <div className="grid gap-4 border-t pt-4">
-            <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-              Personalizar Visual, Textos, KPIs e Slides Extras
-            </p>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                Personalizar Visual, Textos, KPIs e Slides Extras
+              </p>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className="h-7 text-xs"
+                disabled={pendente}
+                onClick={() =>
+                  startTransition(async () => {
+                    const r = await salvarTemplateApresentacaoAction(perfil, {
+                      corApresentacao: p.corApresentacao,
+                      taglineConsultor: p.taglineConsultor,
+                      fraseCapa: p.fraseCapa,
+                      fraseCredibilidade: p.fraseCredibilidade,
+                      kpisCredibilidade: p.kpisCredibilidade,
+                      slidesExtras: p.slidesExtras,
+                    });
+                    if (!r.ok) return void toast.error(r.erro);
+                    toast.success("Modelo salvo como padrão da empresa para próximas apresentações!");
+                  })
+                }
+              >
+                <Save className="mr-1 size-3" /> Salvar como modelo padrão
+              </Button>
+            </div>
 
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
               <div className="grid gap-1">

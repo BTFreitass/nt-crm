@@ -2,11 +2,11 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Award, CheckCircle2, Gavel, Loader2, Save } from "lucide-react";
+import { Award, CheckCircle2, Gavel, Loader2, MessageCircle, Save } from "lucide-react";
 import { toast } from "sonner";
 import type { Perfil } from "@/generated/prisma/enums";
 import { atualizarPosVendaCotaAction } from "@/app/actions/consorcio-pro";
-import { formatarMoeda } from "@/lib/format";
+import { formatarMoeda, linkWhatsApp } from "@/lib/format";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -15,6 +15,7 @@ import { Input } from "@/components/ui/input";
 export type CotaPosVenda = {
   id: string;
   clienteNome: string;
+  clienteTelefone?: string | null;
   administradora: string;
   grupo: string | null;
   cota: string | null;
@@ -164,9 +165,30 @@ export function JornadaPosVendaCotas({
                   </div>
                 </div>
               ) : (
-                <Button type="button" size="sm" variant="outline" className="h-7 text-xs" onClick={() => abrirEdicao(c)}>
-                  Atualizar pós-venda / lance
-                </Button>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <Button type="button" size="sm" variant="outline" className="h-7 text-xs" onClick={() => abrirEdicao(c)}>
+                    Atualizar pós-venda / lance
+                  </Button>
+                  {linkWhatsApp(
+                    c.clienteTelefone ?? null,
+                    `Olá ${c.clienteNome.split(" ")[0]}! A assembleia do seu consórcio ${c.administradora}${c.grupo ? ` (Grupo ${c.grupo})` : ""} está chegando. Vamos alinhar a estratégia de lance deste mês?`,
+                  ) && (
+                    <Button asChild size="sm" className="h-7 bg-emerald-600 text-xs text-white hover:bg-emerald-700">
+                      <a
+                        href={
+                          linkWhatsApp(
+                            c.clienteTelefone ?? null,
+                            `Olá ${c.clienteNome.split(" ")[0]}! A assembleia do seu consórcio ${c.administradora}${c.grupo ? ` (Grupo ${c.grupo})` : ""} está chegando. Vamos alinhar a estratégia de lance deste mês?`,
+                          )!
+                        }
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        <MessageCircle className="mr-1 size-3" /> Lembrar assembleia
+                      </a>
+                    </Button>
+                  )}
+                </div>
               )}
             </div>
           );

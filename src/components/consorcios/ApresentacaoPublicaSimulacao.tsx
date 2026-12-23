@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import {
   ArrowLeft,
   ArrowRight,
@@ -15,6 +15,7 @@ import {
   Landmark,
   Layers,
   Loader2,
+  Maximize2,
   MessageCircle,
   Printer,
   ShieldCheck,
@@ -188,6 +189,40 @@ export function ApresentacaoPublicaSimulacao({
 
   const slideAtual = slides[Math.min(slideIdx, slides.length - 1)] ?? slides[0];
   const slideAnterior = slideIdx > 0 ? slides[slideIdx - 1] : null;
+  const inicioSlideRef = useRef<number>(0);
+
+  // Item 30: Rastreio de tempo por slide + Item 31: Atalhos de teclado (← / → / F tela cheia)
+  useEffect(() => {
+    inicioSlideRef.current = Date.now();
+    const nomeSlide = slideAtual.nome;
+    const token = simulacao.tokenPublico;
+    return () => {
+      if (!token || !inicioSlideRef.current) return;
+      const segs = Math.round((Date.now() - inicioSlideRef.current) / 1000);
+      if (segs >= 2) {
+        void fetch(`/api/simulacao/${encodeURIComponent(token)}/slide`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ slide: nomeSlide, segundos: segs }),
+          keepalive: true,
+        }).catch(() => {});
+      }
+    };
+  }, [slideAtual.nome, simulacao.tokenPublico]);
+
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      if (modalConsentAberto || modalTabelaAberto) return;
+      if (e.key === "ArrowRight") setSlideIdx((i) => Math.min(slides.length - 1, i + 1));
+      else if (e.key === "ArrowLeft") setSlideIdx((i) => Math.max(0, i - 1));
+      else if (e.key.toLowerCase() === "f" && !e.ctrlKey && !e.metaKey) {
+        if (!document.fullscreenElement) void document.documentElement.requestFullscreen?.().catch(() => {});
+        else void document.exitFullscreen?.().catch(() => {});
+      }
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [modalConsentAberto, modalTabelaAberto, slides.length]);
   const mesContemp = Math.min(p.mesContemplacao, resultado.tabelaMensal.length);
   const linhaContemp = resultado.tabelaMensal[Math.max(0, mesContemp - 1)];
   const creditoAtualizadoContemp = linhaContemp?.creditoAtualizado ?? resultado.creditoTotal;
@@ -459,6 +494,17 @@ export function ApresentacaoPublicaSimulacao({
 
           {/* Consultor + botões rápidos */}
           <div className="flex items-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => {
+                if (!document.fullscreenElement) void document.documentElement.requestFullscreen?.().catch(() => {});
+                else void document.exitFullscreen?.().catch(() => {});
+              }}
+              title="Modo Apresentação ao Vivo (Tela Cheia — tecla F)"
+              className="hidden items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 text-[11px] font-medium text-slate-600 hover:bg-slate-100 md:inline-flex"
+            >
+              <Maximize2 className="size-3" /> Ao vivo
+            </button>
             <button
               type="button"
               onClick={() => setModoVisao("PAGINA_UNICA")}

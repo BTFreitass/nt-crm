@@ -54,6 +54,64 @@ export function VisualComparativosPro({
     <div className="grid gap-5">
       {/* Comparativos Financeiros */}
       <div className="grid gap-4 lg:grid-cols-2">
+        {parametros.comparativos.quitacaoFinanciamento && (
+          <Card className="border-emerald-500/30">
+            <CardHeader className="pb-2">
+              <CardTitle className="flex items-center gap-2 text-base">
+                <Landmark className="size-4 text-emerald-600" /> Quitação de Financiamento com Consórcio
+              </CardTitle>
+              <CardDescription>
+                Troque juros bancários ({parametros.financiamentoJurosAa}% a.a.) pela taxa administrativa diluída do consórcio.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="grid gap-2 text-xs">
+              <div className="grid grid-cols-2 gap-2">
+                <div className="rounded-lg border p-3">
+                  <p className="text-muted-foreground">Saldo devedor estimado</p>
+                  <p className="text-base font-bold">{formatarMoeda(resultado.creditoLiquido)}</p>
+                </div>
+                <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/5 p-3">
+                  <p className="text-muted-foreground">Economia potencial de juros</p>
+                  <p className="text-base font-bold text-emerald-600">{formatarMoeda(fin.economiaPrice)}</p>
+                </div>
+              </div>
+              <p className="text-[11px] text-muted-foreground">
+                Ao contemplar a carta de {formatarMoeda(resultado.creditoLiquido)}, você quita o saldo bancário à vista e elimina o restante dos juros compostos.
+              </p>
+            </CardContent>
+          </Card>
+        )}
+
+        {parametros.comparativos.alugarMaisConsorcio && (
+          <Card className="border-sky-500/30">
+            <CardHeader className="pb-2">
+              <CardTitle className="flex items-center gap-2 text-base">
+                <Building2 className="size-4 text-sky-600" /> Alugar + Consórcio × Financiar Agora
+              </CardTitle>
+              <CardDescription>
+                Aluguel estimado ({parametros.aluguelMensalPct}% a.m.) + Consórcio até contemplação vs. Financiamento imediato.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="grid gap-2 text-xs">
+              <div className="grid grid-cols-2 gap-2">
+                <div className="rounded-lg border p-3">
+                  <p className="text-muted-foreground">Aluguel + Consórcio (mês)</p>
+                  <p className="text-base font-bold">
+                    {formatarMoeda(resultado.creditoLiquido * (parametros.aluguelMensalPct / 100) + resultado.parcelaInicial)}
+                  </p>
+                </div>
+                <div className="rounded-lg border p-3">
+                  <p className="text-muted-foreground">Parcela Financiamento (PRICE)</p>
+                  <p className="text-base font-bold text-destructive">{formatarMoeda(fin.priceParcela)}</p>
+                </div>
+              </div>
+              <p className="text-[11px] text-muted-foreground">
+                Mesmo pagando aluguel durante os {parametros.mesContemplacao} meses até contemplar, o custo total acumulado costuma ser muito menor que financiar por {parametros.financiamentoPrazoMeses} meses.
+              </p>
+            </CardContent>
+          </Card>
+        )}
+
         {parametros.comparativos.financiamento && (
           <Card>
             <CardHeader className="pb-2">
