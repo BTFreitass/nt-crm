@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { Calculator, ExternalLink, FileSpreadsheet, Sparkles } from "lucide-react";
+import { Calculator, FileSpreadsheet, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
 export function AbasConsorcioCompleto({
@@ -43,16 +43,10 @@ export function AbasConsorcioCompleto({
         </div>
 
         <div className="flex items-center gap-2">
-          {perfilEhConsorcio ? (
+          {perfilEhConsorcio && (
             <Button asChild size="sm" variant="ghost" className="text-xs">
               <Link href={`${base}/simulacoes`}>
                 <Calculator className="mr-1.5 size-3.5" /> Minhas Propostas Salvas
-              </Link>
-            </Button>
-          ) : (
-            <Button asChild size="sm" variant="ghost" className="text-xs">
-              <Link href="/consorcio/simulacoes">
-                <ExternalLink className="mr-1.5 size-3.5" /> Painel Consórcio Completo
               </Link>
             </Button>
           )}

@@ -42,11 +42,17 @@ export async function AppShell({ perfil, children }: { perfil: Perfil; children:
   const ehSuperAdmin = Boolean(session?.user.superAdmin);
   const perfis = perfisAcessiveis(perfisUsuario, ehSuperAdmin);
   const painel = PAINEIS[perfil];
-  const modulosDesativados = obterModulosDesativadosEfetivos(
+  const modulosDesativadosBase = obterModulosDesativadosEfetivos(
     empresa?.modulosDesativados,
     empresa?.modulosDesativadosPorPerfil,
     perfil,
   );
+  // Corretor só enxerga Consórcios se o perfil CONSORCIO estiver explicitamente habilitado para ele (ou se for Super-Admin)
+  const corretorSemConsorcio =
+    perfil === "CORRETOR" && !ehSuperAdmin && !perfisUsuario.includes("CONSORCIO");
+  const modulosDesativados = corretorSemConsorcio
+    ? Array.from(new Set([...modulosDesativadosBase, "consorcios"]))
+    : modulosDesativadosBase;
   const off = new Set(modulosDesativados);
 
   const estiloMarca =
