@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { exigirContexto } from "@/lib/auth";
 import { listarAnalisesIA, obterConsumoIAMes } from "@/modules/ia/ia.service";
+import { CopilotoNtCard } from "@/components/ia/CopilotoNtCard";
 import { PainelIA } from "./PainelIA";
 
 export const metadata: Metadata = { title: "Assistente de IA" };
@@ -17,6 +18,7 @@ export default async function IaGestorPage() {
           Qualificação inicial de leads e leitura automática de documentos para acelerar o pré-cadastro.
         </p>
       </div>
+      <CopilotoNtCard />
       <PainelIA
         geminiConfigurado={Boolean(process.env.GEMINI_API_KEY)}
         consumo={consumo}

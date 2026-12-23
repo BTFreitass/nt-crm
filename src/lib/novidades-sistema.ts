@@ -20,6 +20,30 @@ export type AtualizacaoSistema = {
  */
 export const ATUALIZACOES_SISTEMA: AtualizacaoSistema[] = [
   {
+    id: "2026-12-23-suite-30-melhorias-completas",
+    data: "23/12/2026",
+    titulo: "Pacote Completo de 30 Melhorias (Site, Leads, Consórcio Pro, DRE/ROI, Squads e Copiloto IA)",
+    resumo: "30 novas ferramentas em 5 ondas: Pixel Meta/GA4, Assistente Virtual 3 passos, Etiquetas, Power Dialer, Vitrine de Cartas Contempladas, DRE, Fluxo de Caixa, ROI, Squads, Copiloto IA, /status e Indicações.",
+    itens: [
+      {
+        tipo: "acrescentado",
+        texto: "Site & Captação: Pixel Meta Ads & GA4 configuráveis em Identidade Visual, atalho Anuncie seu Imóvel, Assistente Virtual 3 passos flutuante no site, mapeamento Meta Lead Ads e reativação automática de leads perdidos com alerta no sininho.",
+      },
+      {
+        tipo: "acrescentado",
+        texto: "Leads & Produtividade: Etiquetas coloridas em Leads/Pré-cadastros, Modo Campanha (Power Dialer), Ações em Massa, Pesquisa de Satisfação 1 clique (/avaliar/[token]), Busca global Ctrl+K em Pastas e Consórcios e Grade Semanal de Horários na Agenda.",
+      },
+      {
+        tipo: "acrescentado",
+        texto: "Consórcio Pro: Salvar Template padrão da empresa, Rastreio de tempo por slide, Modo Apresentação ao Vivo (Tela Cheia / tecla F), Simuladores Quitação de Financiamento e Alugar + Consórcio, Lembrete de Assembleia WhatsApp e Vitrine Pública de Cartas Contempladas (/cartas/[slug]).",
+      },
+      {
+        tipo: "acrescentado",
+        texto: "Gestão, Financeiro & SaaS: Produtividade CCA nos Dashboards, DRE Gerencial, Previsão de Fluxo de Caixa 30/60/90d, ROI por Canal de Marketing, Medalhas Gamificadas, Equipes/Squads com metas coletivas, Copiloto NT (IA) em /gestor/ia, Página de Status (/status) e Programa Indique uma Imobiliária (/gestor/indicacoes).",
+      },
+    ],
+  },
+  {
     id: "2026-12-22-mega-pacote-22-melhorias",
     data: "22/12/2026",
     titulo: "Mega Pacote de 22 Melhorias (Site White-Label, IA OCR, Consórcio Pro, SLA, Push e SaaS)",
