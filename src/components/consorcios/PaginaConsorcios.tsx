@@ -1,7 +1,6 @@
 import { redirect } from "next/navigation";
 import type { Perfil } from "@/generated/prisma/enums";
 import { auth, exigirContexto } from "@/lib/auth";
-import { obterModulosDesativadosEfetivos } from "@/lib/modulos";
 import { PAINEIS } from "@/lib/paineis";
 import { prisma } from "@/lib/prisma";
 import { escopoConsorcio, exigirPerfilConsorcio } from "@/modules/consorcios/consorcios.policy";
@@ -24,24 +23,11 @@ export async function PaginaConsorcios({
   const ctx = await exigirContexto(perfil);
   exigirPerfilConsorcio(ctx.perfil);
 
-  // Bloqueia acesso de Corretores que não tenham o perfil CONSORCIO habilitado (ou quando o módulo estiver desativado)
-  if (!ctx.superAdmin) {
-    const [session, empModulos] = await Promise.all([
-      auth(),
-      prisma.empresa.findUnique({
-        where: { id: ctx.empresaId },
-        select: { modulosDesativados: true, modulosDesativadosPorPerfil: true },
-      }),
-    ]);
-    const desativados = obterModulosDesativadosEfetivos(
-      empModulos?.modulosDesativados,
-      empModulos?.modulosDesativadosPorPerfil,
-      perfil,
-    );
-    const temPerfilConsorcio = Boolean(session?.user.perfis?.includes("CONSORCIO"));
-    if (desativados.includes("consorcios") || (perfil === "CORRETOR" && !temPerfilConsorcio)) {
-      redirect(PAINEIS[perfil].rota);
-    }
+  // Tudo relacionado a Consórcio fica exclusivamente no painel /consorcio
+  if (perfil !== "CONSORCIO") {
+    const session = await auth();
+    const temAcessoConsorcio = Boolean(ctx.superAdmin) || Boolean(session?.user.perfis?.includes("CONSORCIO"));
+    redirect(temAcessoConsorcio ? "/consorcio" : PAINEIS[perfil].rota);
   }
 
   const where = escopoConsorcio(ctx);

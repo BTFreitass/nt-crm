@@ -126,7 +126,6 @@ export function menuDoPainel(perfil: Perfil, modulosDesativados: readonly string
             { titulo: "Minhas comissões", href: `${base}/comissoes`, modulo: "comissoes" },
             { titulo: "Repasses", href: `${base}/repasses`, modulo: "repasses" },
             { titulo: "Locações", href: `${base}/locacoes`, modulo: "locacoes" },
-            { titulo: "Consórcios", href: `${base}/consorcios`, modulo: "consorcios" },
             { titulo: "Simulador de financiamento", href: `${base}/simulador`, modulo: "simulador" },
           ],
         },
@@ -148,7 +147,6 @@ export function menuDoPainel(perfil: Perfil, modulosDesativados: readonly string
           itens: [
             { titulo: "Comissões", href: `${base}/comissoes`, modulo: "comissoes" },
             { titulo: "Repasses", href: `${base}/repasses`, modulo: "repasses" },
-            { titulo: "Consórcios", href: `${base}/consorcios`, modulo: "consorcios" },
           ],
         },
         agenda,
@@ -170,7 +168,6 @@ export function menuDoPainel(perfil: Perfil, modulosDesativados: readonly string
             { titulo: "Comissões", href: `${base}/comissoes`, modulo: "comissoes" },
             { titulo: "Repasses", href: `${base}/repasses`, modulo: "repasses" },
             { titulo: "Locações", href: `${base}/locacoes`, modulo: "locacoes" },
-            { titulo: "Consórcios", href: `${base}/consorcios`, modulo: "consorcios" },
           ],
         },
         agenda,
@@ -221,7 +218,6 @@ export function menuDoPainel(perfil: Perfil, modulosDesativados: readonly string
             { titulo: "Lotes de pagamento", href: `${base}/comissoes/lotes`, modulo: "comissoes" },
             { titulo: "Financeiro interno", href: `${base}/financeiro`, modulo: "financeiro" },
             { titulo: "Locações", href: `${base}/locacoes`, modulo: "locacoes" },
-            { titulo: "Consórcios", href: `${base}/consorcios`, modulo: "consorcios" },
             { titulo: "Índices (INCC/IPCA/IGP-M)", href: `${base}/indices`, modulo: "indices" },
             { titulo: "Seguros imobiliários", href: `${base}/seguros`, modulo: "seguros" },
             { titulo: "Assistência técnica", href: `${base}/pos-venda/assistencia`, modulo: "pos_venda" },
@@ -261,7 +257,6 @@ export function menuDoPainel(perfil: Perfil, modulosDesativados: readonly string
         disponibilidade,
         { titulo: "Equipe", href: `${base}/equipe` },
         { titulo: "Grupos e permissões", href: `${base}/grupos` },
-        { titulo: "Consórcios", href: `${base}/consorcios`, modulo: "consorcios" },
         { titulo: "Simulador", href: `${base}/simulador`, modulo: "simulador" },
       ];
       break;

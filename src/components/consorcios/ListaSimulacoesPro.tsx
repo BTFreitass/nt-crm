@@ -5,6 +5,7 @@ import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import {
   CheckCircle2,
+  Clock,
   Copy,
   CopyPlus,
   ExternalLink,
@@ -52,6 +53,7 @@ export interface SimulacaoItem {
   visualizacoes: number;
   ultimaVisualizacaoEm: string | null;
   historicoVisualizacoes: Array<{ em: string }>;
+  tempoPorSlide?: Record<string, number>;
   corretorId: string;
   corretorNome: string;
   criadoEm: string;
@@ -71,6 +73,13 @@ const MODO_LABEL: Record<string, string> = {
   CONTEMPLADO: "Contemplado",
   ESTRUTURADA: "Estruturada",
 };
+
+function formatarSegundosSlide(seg: number) {
+  if (seg < 60) return `${seg}s`;
+  const m = Math.floor(seg / 60);
+  const s = seg % 60;
+  return s > 0 ? `${m}m ${s}s` : `${m}m`;
+}
 
 export function ListaSimulacoesPro({
   perfil,
@@ -291,6 +300,21 @@ export function ListaSimulacoesPro({
                         ? `Visualizada ${s.visualizacoes}x · última em ${formatarDataHora(s.ultimaVisualizacaoEm)}`
                         : "Ainda não aberta pelo cliente"}
                     </button>
+
+                    {s.tempoPorSlide && Object.keys(s.tempoPorSlide).length > 0 && (
+                      <div className="flex w-full flex-wrap items-center gap-1.5 pt-1 text-[11px] text-muted-foreground">
+                        <span className="inline-flex items-center gap-1 font-medium text-foreground">
+                          <Clock className="size-3 text-primary" /> Tempo por slide:
+                        </span>
+                        {Object.entries(s.tempoPorSlide)
+                          .sort((a, b) => Number(b[1]) - Number(a[1]))
+                          .map(([slideNome, segs]) => (
+                            <span key={slideNome} className="rounded-full border bg-muted/40 px-2 py-0.5 tabular-nums">
+                              {slideNome}: <strong className="text-foreground">{formatarSegundosSlide(Number(segs) || 0)}</strong>
+                            </span>
+                          ))}
+                      </div>
+                    )}
 
                     <div className="flex flex-wrap items-center gap-1.5">
                       <Button asChild size="sm" variant="outline" className="h-7 gap-1 px-2 text-xs">

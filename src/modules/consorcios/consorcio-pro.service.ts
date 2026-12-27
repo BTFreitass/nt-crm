@@ -53,6 +53,10 @@ export async function listarSimulacoesConsorcio(ctx: Contexto) {
     historicoVisualizacoes: Array.isArray(s.historicoVisualizacoes)
       ? (s.historicoVisualizacoes as Array<{ em: string }>)
       : [],
+    tempoPorSlide:
+      s.tempoPorSlide && typeof s.tempoPorSlide === "object" && !Array.isArray(s.tempoPorSlide)
+        ? (s.tempoPorSlide as Record<string, number>)
+        : {},
     corretorId: s.corretorId,
     corretorNome: s.corretor.nome,
     criadoEm: s.criadoEm.toISOString(),

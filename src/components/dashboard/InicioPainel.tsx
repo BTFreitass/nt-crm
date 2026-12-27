@@ -19,6 +19,7 @@ import { obterFilaHojeCorretor } from "@/modules/corretor/fila-hoje.service";
 import { listarAniversariantesProximos } from "@/modules/dashboard/aniversariantes.service";
 import { FilaHojeCard } from "@/components/corretor/FilaHojeCard";
 import { AniversariantesCard } from "@/components/dashboard/AniversariantesCard";
+import { BannerAlertaLimitePlano, calcularAlertasLimitePlano } from "@/components/saas/BannerAlertaLimitePlano";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 
 const SIMULADORES = [
@@ -45,9 +46,21 @@ export async function InicioPainel({ perfil }: { perfil: Perfil }) {
     leadsEsfriando(ctx, 48, 6),
     perfil === "GESTOR"
       ? Promise.all([
-          prisma.empresa.findUnique({ where: { id: ctx.empresaId }, select: { slug: true, logoUrl: true, corPrimaria: true } }),
+          prisma.empresa.findUnique({
+            where: { id: ctx.empresaId },
+            select: {
+              slug: true,
+              logoUrl: true,
+              corPrimaria: true,
+              limiteUsuarios: true,
+              limiteLeads: true,
+              limiteEmpreendimentos: true,
+            },
+          }),
           prisma.usuario.count({ where: { empresaId: ctx.empresaId, ativo: true } }),
           prisma.imovelAvulso.count({ where: { empresaId: ctx.empresaId } }),
+          prisma.lead.count({ where: { empresaId: ctx.empresaId } }),
+          prisma.empreendimento.count({ where: { empresaId: ctx.empresaId, ativo: true } }),
         ])
       : Promise.resolve(null),
     perfil === "CORRETOR" ? obterFilaHojeCorretor(ctx) : Promise.resolve(null),
@@ -55,9 +68,25 @@ export async function InicioPainel({ perfil }: { perfil: Perfil }) {
   ]);
   const agora = agoraMs();
   const qs = (f: Record<string, string>) => new URLSearchParams(f).toString();
+  const alertasLimite =
+    onboardingInfo && onboardingInfo[0]
+      ? calcularAlertasLimitePlano(
+          {
+            usuarios: onboardingInfo[1],
+            leads: onboardingInfo[3],
+            empreendimentos: onboardingInfo[4],
+          },
+          {
+            usuarios: onboardingInfo[0].limiteUsuarios,
+            leads: onboardingInfo[0].limiteLeads,
+            empreendimentos: onboardingInfo[0].limiteEmpreendimentos,
+          },
+        )
+      : [];
 
   return (
     <div className="grid gap-6">
+      {alertasLimite.length > 0 && <BannerAlertaLimitePlano alertas={alertasLimite} />}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold">Olá, {ctx.nome.split(" ")[0]}</h1>
