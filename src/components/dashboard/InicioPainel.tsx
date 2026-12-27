@@ -5,6 +5,8 @@ import { exigirContexto } from "@/lib/auth";
 import { agoraMs } from "@/lib/datas";
 import { diasDesde, formatarTelefone } from "@/lib/format";
 import { PAINEIS } from "@/lib/paineis";
+import { escopoPreCadastro } from "@/lib/scope";
+import { ResumoMatinalCard } from "@/components/shared/ResumoMatinalCard";
 import { cardsEmpreendimentos, contadoresLeads, leadsEsfriando, rankingCorretores, tarefasDoPainel, ultimosLeads } from "@/modules/dashboard/dashboard.service";
 import { StatusBadge } from "@/components/shared/StatusBadge";
 import { CardUltimosAcessos } from "@/components/shared/UltimosAcessos";
@@ -36,7 +38,7 @@ export async function InicioPainel({ perfil }: { perfil: Perfil }) {
   const ctx = await exigirContexto(perfil);
   const base = PAINEIS[perfil].rota;
   const equipe = perfil !== "CORRETOR";
-  const [contadores, leads, tarefas, emps, ranking, reservas, esfriando, onboardingInfo, filaHoje, aniversariantes] = await Promise.all([
+  const [contadores, leads, tarefas, emps, ranking, reservas, esfriando, onboardingInfo, filaHoje, aniversariantes, pastasPendentesEquipe] = await Promise.all([
     contadoresLeads(ctx),
     ultimosLeads(ctx, 10),
     tarefasDoPainel(ctx),
@@ -65,7 +67,25 @@ export async function InicioPainel({ perfil }: { perfil: Perfil }) {
       : Promise.resolve(null),
     perfil === "CORRETOR" ? obterFilaHojeCorretor(ctx) : Promise.resolve(null),
     listarAniversariantesProximos(ctx),
+    perfil !== "CORRETOR"
+      ? prisma.preCadastro.count({
+          where: {
+            AND: [
+              escopoPreCadastro(ctx),
+              { situacao: { finaliza: false, cancela: false } },
+              {
+                OR: [
+                  { observacoesDocumentacao: { not: null } },
+                  { situacao: { nome: { contains: "faltando", mode: "insensitive" } } },
+                  { situacao: { nome: { contains: "penden", mode: "insensitive" } } },
+                ],
+              },
+            ],
+          },
+        })
+      : Promise.resolve(0),
   ]);
+  const pastasPendentes = filaHoje ? filaHoje.pastasPendentes.length : pastasPendentesEquipe;
   const agora = agoraMs();
   const qs = (f: Record<string, string>) => new URLSearchParams(f).toString();
   const alertasLimite =
@@ -115,6 +135,14 @@ export async function InicioPainel({ perfil }: { perfil: Perfil }) {
           </Button>
         </div>
       </div>
+
+      <ResumoMatinalCard
+        nomeUsuario={ctx.nome}
+        visitasHoje={tarefas.deHoje.length}
+        leadsParados={esfriando.length}
+        pastasPendentes={pastasPendentes}
+        base={base}
+      />
 
       {filaHoje && (
         <FilaHojeCard

@@ -45,6 +45,7 @@ import { listarMensagensAction, type MensagemChat } from "@/app/actions/mensagen
 import type { EntidadeWorkflow } from "@/modules/workflow/workflow.service";
 import { Chat } from "@/components/shared/Chat";
 import { formatarMoeda } from "@/lib/format";
+import { classeEtiqueta } from "@/lib/etiquetas";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -68,6 +69,8 @@ export type CardKanban = {
   chatTarget?: { entidade: "PreCadastro" | "Reserva" | "Repasse"; id: string };
   valorImovel?: number | null;
   parcelaEstimada?: number | null;
+  /** Etiquetas coloridas do card (Lead.tags / PreCadastro.etiquetas). */
+  tags?: string[];
   /** Formato YYYY-MM para filtro e agrupamento mensal no Kanban. */
   mesChave?: string;
   /** Rótulo legível do mês, ex.: "Dez/2026". */
@@ -167,6 +170,26 @@ function Cartao({
               {card.parcelaEstimada ? (
                 <span className="text-primary">~{formatarMoeda(card.parcelaEstimada)}/mês</span>
               ) : null}
+            </div>
+          )}
+          {card.tags && card.tags.length > 0 && (
+            <div className="mt-1.5 flex flex-wrap gap-1">
+              {card.tags.slice(0, 4).map((tag) => (
+                <span
+                  key={tag}
+                  className={cn(
+                    "inline-flex items-center rounded-full border px-1.5 py-0.5 text-[10px] font-medium leading-none",
+                    classeEtiqueta(tag),
+                  )}
+                >
+                  {tag}
+                </span>
+              ))}
+              {card.tags.length > 4 && (
+                <span className="rounded-full border bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">
+                  +{card.tags.length - 4}
+                </span>
+              )}
             </div>
           )}
           <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-muted-foreground">
@@ -622,6 +645,7 @@ export function QuadroKanban({
   const [soParados, setSoParados] = useState(false);
   const [corretorFiltro, setCorretorFiltro] = useState("TODOS");
   const [empFiltro, setEmpFiltro] = useState("TODOS");
+  const [tagFiltro, setTagFiltro] = useState("TODOS");
   const [aoVivo, setAoVivo] = useState(true);
   const [atualizouAgora, setAtualizouAgora] = useState(false);
   const versaoRef = useRef<string | null>(null);
@@ -763,9 +787,21 @@ export function QuadroKanban({
     return Array.from(set).sort((a, b) => a.localeCompare(b, "pt-BR"));
   }, [colunas]);
 
-  const temFiltroAtivo = mesFiltro !== "TODOS" || corretorFiltro !== "TODOS" || empFiltro !== "TODOS" || soParados;
+  const tagsDisponiveis = useMemo(() => {
+    const set = new Set<string>();
+    for (const col of colunas) {
+      for (const it of col.itens) {
+        for (const t of it.tags ?? []) if (t.trim()) set.add(t.trim());
+      }
+    }
+    return Array.from(set).sort((a, b) => a.localeCompare(b, "pt-BR"));
+  }, [colunas]);
+
+  const temFiltroAtivo =
+    mesFiltro !== "TODOS" || corretorFiltro !== "TODOS" || empFiltro !== "TODOS" || tagFiltro !== "TODOS" || soParados;
 
   const passaFiltrosBase = (it: CardKanban) => {
+    if (tagFiltro !== "TODOS" && !(it.tags ?? []).includes(tagFiltro)) return false;
     if (mesFiltro !== "TODOS" && it.mesChave !== mesFiltro) return false;
     if (corretorFiltro !== "TODOS" && (it.responsavel?.trim() ?? "") !== corretorFiltro) return false;
     if (empFiltro !== "TODOS" && (it.linhas[0]?.trim() ?? "") !== empFiltro) return false;
@@ -825,13 +861,15 @@ export function QuadroKanban({
     let vencidos = 0;
     let parados24h = 0;
     let parados48h = 0;
-    const semFiltroCard = mesFiltro === "TODOS" && corretorFiltro === "TODOS" && empFiltro === "TODOS";
+    const semFiltroCard =
+      mesFiltro === "TODOS" && corretorFiltro === "TODOS" && empFiltro === "TODOS" && tagFiltro === "TODOS";
     for (const c of colunas) {
       const final = ehColunaFinal(c);
       const lista = c.itens.filter((it) => {
         if (mesFiltro !== "TODOS" && it.mesChave !== mesFiltro) return false;
         if (corretorFiltro !== "TODOS" && (it.responsavel?.trim() ?? "") !== corretorFiltro) return false;
         if (empFiltro !== "TODOS" && (it.linhas[0]?.trim() ?? "") !== empFiltro) return false;
+        if (tagFiltro !== "TODOS" && !(it.tags ?? []).includes(tagFiltro)) return false;
         return true;
       });
       qtd += semFiltroCard ? c.total : lista.length;
@@ -847,7 +885,7 @@ export function QuadroKanban({
       }
     }
     return { qtd, valor, vencidos, parados24h, parados48h };
-  }, [colunas, mesFiltro, corretorFiltro, empFiltro]);
+  }, [colunas, mesFiltro, corretorFiltro, empFiltro, tagFiltro]);
 
   return (
     <>
@@ -964,7 +1002,10 @@ export function QuadroKanban({
         </div>
       </div>
 
-      {(mesesDisponiveis.length > 0 || corretoresDisponiveis.length > 1 || empreendimentosDisponiveis.length > 1) && (
+      {(mesesDisponiveis.length > 0 ||
+        corretoresDisponiveis.length > 1 ||
+        empreendimentosDisponiveis.length > 1 ||
+        tagsDisponiveis.length > 0) && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-card px-3 py-2 text-xs">
           <div className="flex flex-wrap items-center gap-2">
             {mesesDisponiveis.length > 0 && (
@@ -1030,6 +1071,22 @@ export function QuadroKanban({
               </select>
             )}
 
+            {tagsDisponiveis.length > 0 && (
+              <select
+                aria-label="Filtrar por etiqueta"
+                value={tagFiltro}
+                onChange={(e) => setTagFiltro(e.target.value)}
+                className="h-7 rounded-md border bg-background px-2 text-xs"
+              >
+                <option value="TODOS">Etiqueta: Todas</option>
+                {tagsDisponiveis.map((tag) => (
+                  <option key={tag} value={tag}>
+                    {tag}
+                  </option>
+                ))}
+              </select>
+            )}
+
             {temFiltroAtivo && (
               <button
                 type="button"
@@ -1037,6 +1094,7 @@ export function QuadroKanban({
                   setMesFiltro("TODOS");
                   setCorretorFiltro("TODOS");
                   setEmpFiltro("TODOS");
+                  setTagFiltro("TODOS");
                   setSoParados(false);
                 }}
                 className="rounded-md border border-destructive/40 bg-destructive/10 px-2 py-0.5 text-[11px] font-medium text-destructive hover:bg-destructive/20"

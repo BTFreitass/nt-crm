@@ -119,6 +119,7 @@ export async function KanbanLeads({
               chatTarget,
               valorImovel,
               parcelaEstimada,
+              tags: l.tags ?? [],
               mesChave: mes.chave,
               mesRotulo: mes.rotulo,
             };

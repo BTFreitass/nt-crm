@@ -7,7 +7,7 @@ import { ErroNegocio } from "@/lib/result";
 import type { Contexto } from "@/lib/scope";
 import { PAINEIS } from "@/lib/paineis";
 import { registrarHistorico } from "@/modules/historico/historico.service";
-import { notificar } from "@/modules/notificacoes/notificacoes.service";
+import { notificar, notificarLideranca } from "@/modules/notificacoes/notificacoes.service";
 import { recalcularScore } from "@/modules/leads/leads.service";
 import { sortearCorretorNaTransacao } from "@/modules/distribuicao/distribuicao.service";
 import { extrairLeadDoPayload } from "./webhooks.parser";
@@ -135,33 +135,89 @@ export async function processarWebhookLead(token: string, payload: unknown) {
       });
     }
 
-    const sorteio = await sortearCorretorNaTransacao(tx, webhook.empresaId, {
-      empreendimentoId: webhook.empreendimentoId,
-      origem: webhook.origem,
+    // Duplicidade inteligente: se a pessoa já tem lead perdido/cancelado, reativa em vez de criar outro.
+    const leadPerdido = await tx.lead.findFirst({
+      where: { empresaId: webhook.empresaId, pessoaId: pessoa.id, situacao: { cancela: true } },
+      orderBy: { atualizadoEm: "desc" },
+      select: { id: true, corretorId: true, imobiliariaId: true },
     });
 
-    const lead = await tx.lead.create({
-      data: {
-        empresaId: webhook.empresaId,
-        pessoaId: pessoa.id,
+    let corretorFinalId: string | null = null;
+    let corretorFinalNome: string | null = null;
+    let imobiliariaFinalId: string | null = null;
+    let filaNome: string | null = null;
+
+    if (leadPerdido?.corretorId) {
+      const anterior = await tx.usuario.findFirst({
+        where: { id: leadPerdido.corretorId, empresaId: webhook.empresaId, ativo: true },
+        select: { id: true, nome: true, imobiliariaId: true },
+      });
+      if (anterior) {
+        corretorFinalId = anterior.id;
+        corretorFinalNome = anterior.nome;
+        imobiliariaFinalId = anterior.imobiliariaId;
+      }
+    }
+    if (!corretorFinalId) {
+      const sorteio = await sortearCorretorNaTransacao(tx, webhook.empresaId, {
         empreendimentoId: webhook.empreendimentoId,
-        corretorId: sorteio?.corretorId ?? null,
-        imobiliariaId: sorteio?.imobiliariaId ?? null,
-        situacaoId: primeiraSituacao.id,
         origem: webhook.origem,
-        midia: d.midia,
-        vencimentoEm: primeiraSituacao.prazoHoras ? new Date(Date.now() + primeiraSituacao.prazoHoras * 3_600_000) : null,
-      },
-    });
+      });
+      if (sorteio) {
+        corretorFinalId = sorteio.corretorId;
+        corretorFinalNome = sorteio.corretorNome;
+        imobiliariaFinalId = sorteio.imobiliariaId;
+        filaNome = sorteio.filaNome;
+      }
+    }
 
-    if (d.mensagem && sorteio) {
+    const reativado = Boolean(leadPerdido);
+    const vencimentoEm = primeiraSituacao.prazoHoras ? new Date(Date.now() + primeiraSituacao.prazoHoras * 3_600_000) : null;
+    const lead = leadPerdido
+      ? await tx.lead.update({
+          where: { id: leadPerdido.id },
+          data: {
+            situacaoId: primeiraSituacao.id,
+            motivoPerda: null,
+            corretorId: corretorFinalId,
+            imobiliariaId: imobiliariaFinalId,
+            empreendimentoId: webhook.empreendimentoId ?? undefined,
+            midia: d.midia ?? undefined,
+            vencimentoEm,
+          },
+        })
+      : await tx.lead.create({
+          data: {
+            empresaId: webhook.empresaId,
+            pessoaId: pessoa.id,
+            empreendimentoId: webhook.empreendimentoId,
+            corretorId: corretorFinalId,
+            imobiliariaId: imobiliariaFinalId,
+            situacaoId: primeiraSituacao.id,
+            origem: webhook.origem,
+            midia: d.midia,
+            vencimentoEm,
+          },
+        });
+
+    const autorInteracaoId =
+      corretorFinalId ??
+      (
+        await tx.usuario.findFirst({
+          where: { empresaId: webhook.empresaId, ativo: true },
+          select: { id: true },
+          orderBy: { criadoEm: "asc" },
+        })
+      )?.id ??
+      null;
+    if (autorInteracaoId && (d.mensagem || reativado)) {
       await tx.interacao.create({
         data: {
           empresaId: webhook.empresaId,
           leadId: lead.id,
           tipo: "ANOTACAO",
-          texto: `[Webhook ${webhook.nome}] ${d.mensagem}`,
-          usuarioId: sorteio.corretorId,
+          texto: `${reativado ? "[🔥 LEAD REATIVADO] " : ""}[Webhook ${webhook.nome}] ${d.mensagem || `Lead voltou a entrar via ${webhook.origem}.`}`,
+          usuarioId: autorInteracaoId,
         },
       });
     }
@@ -179,22 +235,38 @@ export async function processarWebhookLead(token: string, payload: unknown) {
         webhookId: webhook.id,
         status: "SUCESSO",
         leadId: lead.id,
-        mensagem: sorteio ? `Atribuído a ${sorteio.corretorNome} (${sorteio.filaNome})` : "Criado sem fila ativa",
+        mensagem: `${reativado ? "Lead REATIVADO · " : ""}${
+          corretorFinalNome ? `Atribuído a ${corretorFinalNome}${filaNome ? ` (${filaNome})` : ""}` : "Criado sem fila ativa"
+        }`,
         payload: jsonPayload,
       },
     });
 
-    if (sorteio) {
+    if (corretorFinalId) {
       await notificar(tx, {
         empresaId: webhook.empresaId,
-        usuarioId: sorteio.corretorId,
-        titulo: `Novo lead via ${webhook.origem}`,
-        texto: `${pessoa.nome} chegou pelo webhook "${webhook.nome}".`,
+        usuarioId: corretorFinalId,
+        titulo: reativado ? `🔥 Lead REATIVADO via ${webhook.origem}!` : `Novo lead via ${webhook.origem}`,
+        texto: reativado
+          ? `${pessoa.nome} voltou a demonstrar interesse pelo webhook "${webhook.nome}".`
+          : `${pessoa.nome} chegou pelo webhook "${webhook.nome}".`,
         link: `${PAINEIS.CORRETOR.rota}/leads/${lead.id}`,
       });
     }
+    if (reativado || !corretorFinalId) {
+      await notificarLideranca(tx, {
+        empresaId: webhook.empresaId,
+        excluirIds: corretorFinalId ? [corretorFinalId] : [],
+        titulo: reativado ? `🔥 Lead REATIVADO via ${webhook.origem}` : `Novo lead via ${webhook.origem} (sem corretor)`,
+        texto: corretorFinalNome
+          ? `${pessoa.nome} retornou pelo webhook "${webhook.nome}" e foi direcionado para ${corretorFinalNome}.`
+          : `${pessoa.nome} chegou pelo webhook "${webhook.nome}" e aguarda atribuição.`,
+        linkGestor: `${PAINEIS.GESTOR.rota}/leads/${lead.id}`,
+        linkCoordenador: `${PAINEIS.COORDENADOR.rota}/leads/${lead.id}`,
+      });
+    }
 
-    return { leadId: lead.id, corretor: sorteio?.corretorNome ?? null };
+    return { leadId: lead.id, corretor: corretorFinalNome, reativado };
   });
 
   return { ok: true as const, status: 201, ...resultado };

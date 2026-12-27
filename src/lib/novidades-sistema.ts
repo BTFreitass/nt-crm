@@ -20,6 +20,42 @@ export type AtualizacaoSistema = {
  */
 export const ATUALIZACOES_SISTEMA: AtualizacaoSistema[] = [
   {
+    id: "2026-12-27-fase1-fechamento-fluxos",
+    data: "27/12/2026",
+    titulo: "Fase 1: Indicação Automática, Etiquetas no Kanban, Web Push e Resumo do Dia",
+    resumo: "Fechamos 7 fluxos ponta a ponta: indicação com crédito automático, template de consórcio, atalhos do Gestor, reativação por webhook, etiquetas no Kanban, Resumo do Dia e Web Push real.",
+    itens: [
+      {
+        tipo: "acrescentado",
+        texto: "Programa de Indicação: o link /cadastro?ref=CODIGO vincula a nova imobiliária a quem indicou e credita R$ 100,00 automaticamente quando a 1ª fatura for paga, com aviso no sininho.",
+      },
+      {
+        tipo: "modificado",
+        texto: "Consórcio: novas simulações já abrem com o modelo padrão da empresa (cor, tagline, capa, KPIs e slides extras).",
+      },
+      {
+        tipo: "acrescentado",
+        texto: "Menu Configurações do Gestor: atalhos para Onboarding expresso, Indique uma imobiliária e Status do sistema.",
+      },
+      {
+        tipo: "modificado",
+        texto: "Webhooks de leads: se o contato já tinha um lead perdido, ele é reativado (mantendo o corretor anterior se ativo) e a liderança é avisada.",
+      },
+      {
+        tipo: "acrescentado",
+        texto: "Kanban de Leads e Pastas: etiquetas coloridas nos cards e filtro por etiqueta na barra de filtros.",
+      },
+      {
+        tipo: "acrescentado",
+        texto: "Início dos painéis: card Resumo do Dia com compromissos, pastas com pendência e leads aguardando retorno.",
+      },
+      {
+        tipo: "acrescentado",
+        texto: "Notificações Push nativas (PWA): novas notificações agora chegam no celular/computador mesmo com o sistema fechado (requer ativar o sino de push).",
+      },
+    ],
+  },
+  {
     id: "2026-12-23-suite-30-melhorias-completas",
     data: "23/12/2026",
     titulo: "Pacote Completo de 30 Melhorias (Site, Leads, Consórcio Pro, DRE/ROI, Squads e Copiloto IA)",

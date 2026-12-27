@@ -598,3 +598,46 @@ export function calcularSimulacaoPro(input: ParametrosSimulacaoPro): ResultadoSi
     ofertaTripla,
   };
 }
+
+
+/** Mescla o template padrão de apresentação salvo pela empresa sobre os parâmetros base de uma nova simulação. */
+export function mesclarTemplateApresentacao(
+  base: ParametrosSimulacaoPro,
+  templateBruto: unknown,
+): ParametrosSimulacaoPro {
+  if (!templateBruto || typeof templateBruto !== "object" || Array.isArray(templateBruto)) return base;
+  const t = templateBruto as Record<string, unknown>;
+  const parcial: Partial<ParametrosSimulacaoPro> = {};
+
+  if (typeof t.corApresentacao === "string" && t.corApresentacao.trim()) parcial.corApresentacao = t.corApresentacao;
+  if (typeof t.taglineConsultor === "string") parcial.taglineConsultor = t.taglineConsultor;
+  if (typeof t.fraseCapa === "string") parcial.fraseCapa = t.fraseCapa;
+  if (typeof t.fraseCredibilidade === "string") parcial.fraseCredibilidade = t.fraseCredibilidade;
+
+  if (Array.isArray(t.kpisCredibilidade)) {
+    const kpis = t.kpisCredibilidade.filter(
+      (k): k is KpiCredibilidadeInput =>
+        !!k &&
+        typeof k === "object" &&
+        typeof (k as KpiCredibilidadeInput).valor === "string" &&
+        typeof (k as KpiCredibilidadeInput).unidade === "string" &&
+        typeof (k as KpiCredibilidadeInput).label === "string",
+    );
+    if (kpis.length > 0) parcial.kpisCredibilidade = kpis;
+  }
+
+  if (Array.isArray(t.slidesExtras)) {
+    const slides = t.slidesExtras.filter(
+      (s): s is SlideExtraApresentacao =>
+        !!s &&
+        typeof s === "object" &&
+        typeof (s as SlideExtraApresentacao).id === "string" &&
+        typeof (s as SlideExtraApresentacao).titulo === "string" &&
+        typeof (s as SlideExtraApresentacao).conteudo === "string" &&
+        typeof (s as SlideExtraApresentacao).posicao === "string",
+    );
+    parcial.slidesExtras = slides;
+  }
+
+  return { ...base, ...parcial };
+}

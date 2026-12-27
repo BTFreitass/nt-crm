@@ -1,11 +1,12 @@
 import type { Metadata } from "next";
 import { exigirContexto } from "@/lib/auth";
+import { prisma } from "@/lib/prisma";
 import {
   listarGruposConsorcio,
   listarLeadsEConsultoresConsorcio,
   obterSimulacaoConsorcio,
 } from "@/modules/consorcios/consorcio-pro.service";
-import { PARAMETROS_PRO_PADRAO, type TipoBemConsorcio } from "@/modules/consorcios/motor-pro";
+import { mesclarTemplateApresentacao, PARAMETROS_PRO_PADRAO, type TipoBemConsorcio } from "@/modules/consorcios/motor-pro";
 import { SimuladorConsorcioPro } from "@/components/consorcios/SimuladorConsorcioPro";
 
 export const metadata: Metadata = { title: "Simulador Pro · Consórcio" };
@@ -18,11 +19,13 @@ export default async function ConsorcioSimuladorPage({
   const ctx = await exigirContexto("CONSORCIO");
   const { editar, grupo } = await searchParams;
 
-  const [{ leads }, grupos, simExistente] = await Promise.all([
+  const [{ leads }, grupos, simExistente, empresa] = await Promise.all([
     listarLeadsEConsultoresConsorcio(ctx),
     listarGruposConsorcio(ctx),
     editar ? obterSimulacaoConsorcio(ctx, editar) : Promise.resolve(null),
+    prisma.empresa.findUnique({ where: { id: ctx.empresaId }, select: { templateApresentacaoConsorcio: true } }),
   ]);
+  const parametrosBase = mesclarTemplateApresentacao(PARAMETROS_PRO_PADRAO, empresa?.templateApresentacaoConsorcio);
 
   let inicial: Parameters<typeof SimuladorConsorcioPro>[0]["inicial"];
   if (simExistente) {
@@ -43,7 +46,7 @@ export default async function ConsorcioSimuladorPage({
       inicial = {
         nome: `Proposta ${g.administradora} · Grupo ${g.codigoGrupo}`,
         parametros: {
-          ...PARAMETROS_PRO_PADRAO,
+          ...parametrosBase,
           administradora: g.administradora,
           tipoBem: (g.tipoBem as TipoBemConsorcio) || "IMOVEL",
           valorCredito: g.valorCredito,
@@ -58,6 +61,9 @@ export default async function ConsorcioSimuladorPage({
         },
       };
     }
+  }
+  if (!inicial && empresa?.templateApresentacaoConsorcio) {
+    inicial = { parametros: parametrosBase };
   }
 
   return <SimuladorConsorcioPro perfil="CONSORCIO" base="/consorcio" leads={leads} grupos={grupos} inicial={inicial} />;

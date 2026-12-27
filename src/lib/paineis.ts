@@ -238,6 +238,9 @@ export function menuDoPainel(perfil: Perfil, modulosDesativados: readonly string
             { titulo: "Webhooks e vencimentos", href: `${base}/configuracoes/webhooks` },
             { titulo: "Integrações", href: `${base}/configuracoes/integracoes` },
             { titulo: "Plano e cobrança", href: `${base}/configuracoes/plano` },
+            { titulo: "Onboarding expresso (2 min)", href: `${base}/onboarding-expresso` },
+            { titulo: "Indique uma imobiliária", href: `${base}/indicacoes` },
+            { titulo: "Status do sistema", href: "/status" },
           ],
         },
       ];

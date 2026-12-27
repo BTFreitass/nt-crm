@@ -12,7 +12,13 @@ import { Label } from "@/components/ui/label";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { cadastrarEmpresaAction } from "./actions";
 
-export function FormCadastroEmpresa() {
+export function FormCadastroEmpresa({
+  codigoIndicacaoInicial,
+  nomeIndicadora,
+}: {
+  codigoIndicacaoInicial?: string;
+  nomeIndicadora?: string | null;
+}) {
   const router = useRouter();
   const [pendente, startTransition] = useTransition();
   const [erro, setErro] = useState<string | null>(null);
@@ -25,6 +31,7 @@ export function FormCadastroEmpresa() {
   const [telefone, setTelefone] = useState("");
   const [senha, setSenha] = useState("");
   const [aceiteTermos, setAceiteTermos] = useState(false);
+  const [codigoIndicacao, setCodigoIndicacao] = useState(codigoIndicacaoInicial ?? "");
 
   function enviar(e: React.FormEvent) {
     e.preventDefault();
@@ -39,6 +46,7 @@ export function FormCadastroEmpresa() {
         telefone,
         senha,
         aceiteTermos,
+        codigoIndicacao: codigoIndicacao.trim() || undefined,
       });
       if (!r.ok) {
         setErro(r.erro);
@@ -57,6 +65,11 @@ export function FormCadastroEmpresa() {
       </CardHeader>
       <CardContent>
         <form onSubmit={enviar} className="grid gap-3.5">
+          {nomeIndicadora && (
+            <div className="rounded-md border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-700 dark:text-emerald-300">
+              🎁 Indicação de <strong>{nomeIndicadora}</strong> aplicada ao seu cadastro!
+            </div>
+          )}
           {erro && (
             <Alert variant="destructive">
               <AlertDescription>{erro}</AlertDescription>
@@ -119,6 +132,15 @@ export function FormCadastroEmpresa() {
               <Label htmlFor="cad-senha">Senha (mín. 8)</Label>
               <Input id="cad-senha" type="password" minLength={8} value={senha} onChange={(e) => setSenha(e.target.value)} required />
             </div>
+          </div>
+          <div className="grid gap-1.5">
+            <Label htmlFor="cad-ref">Código de indicação (opcional)</Label>
+            <Input
+              id="cad-ref"
+              value={codigoIndicacao}
+              onChange={(e) => setCodigoIndicacao(e.target.value.toUpperCase())}
+              placeholder="Ex.: VIRTUS-AB12 (opcional)"
+            />
           </div>
           <label className="flex items-start gap-2 text-xs text-muted-foreground">
             <input

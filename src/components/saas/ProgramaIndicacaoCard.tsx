@@ -28,7 +28,7 @@ export function ProgramaIndicacaoCard({
           <Gift className="size-6 text-primary" /> Indique uma Imobiliária
         </h1>
         <p className="text-sm text-muted-foreground">
-          Compartilhe seu link exclusivo e ganhe créditos de desconto na mensalidade para cada imobiliária indicada que assinar o NT CRM.
+          Compartilhe seu link exclusivo e ganhe R$ 100,00 em créditos automáticos na mensalidade assim que cada imobiliária indicada pagar a 1ª fatura no NT CRM.
         </p>
       </div>
 

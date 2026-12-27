@@ -1,6 +1,9 @@
 import { NextResponse } from "next/server";
 import { timingSafeEqual } from "node:crypto";
 import { prisma } from "@/lib/prisma";
+import { notificarLideranca } from "@/modules/notificacoes/notificacoes.service";
+
+const CREDITO_INDICACAO_PADRAO = 100;
 
 function tokenIgual(recebido: string, esperado: string) {
   const a = Buffer.from(recebido);
@@ -42,13 +45,47 @@ export async function POST(request: Request) {
 
   const evento = body.event ?? "";
   if (evento === "PAYMENT_RECEIVED" || evento === "PAYMENT_CONFIRMED") {
-    await prisma.$transaction([
-      prisma.faturaSaaS.update({ where: { id: fatura.id }, data: { status: "PAGA", pagoEm: new Date() } }),
-      prisma.empresa.update({
+    await prisma.$transaction(async (tx) => {
+      const faturaAtual = await tx.faturaSaaS.findUnique({ where: { id: fatura.id }, select: { status: true } });
+      const jaEstavaPaga = faturaAtual?.status === "PAGA";
+      const pagasAntes = jaEstavaPaga
+        ? 1
+        : await tx.faturaSaaS.count({ where: { empresaId: fatura.empresaId, status: "PAGA" } });
+
+      await tx.faturaSaaS.update({ where: { id: fatura.id }, data: { status: "PAGA", pagoEm: new Date() } });
+      await tx.empresa.update({
         where: { id: fatura.empresaId },
         data: { statusAssinatura: "ATIVA", bloqueadaMotivo: null },
-      }),
-    ]);
+      });
+
+      if (!jaEstavaPaga && pagasAntes === 0) {
+        const emp = await tx.empresa.findUnique({
+          where: { id: fatura.empresaId },
+          select: { nome: true, indicadaPorEmpresaId: true },
+        });
+        if (emp?.indicadaPorEmpresaId) {
+          await tx.empresa.update({
+            where: { id: emp.indicadaPorEmpresaId },
+            data: { creditosIndicacao: { increment: CREDITO_INDICACAO_PADRAO } },
+          });
+          await tx.historico.create({
+            data: {
+              empresaId: emp.indicadaPorEmpresaId,
+              entidade: "Empresa",
+              entidadeId: emp.indicadaPorEmpresaId,
+              campo: "creditosIndicacao",
+              depois: `+R$ ${CREDITO_INDICACAO_PADRAO},00 (1ª fatura paga por ${emp.nome})`,
+            },
+          });
+          await notificarLideranca(tx, {
+            empresaId: emp.indicadaPorEmpresaId,
+            titulo: "🎉 Indicação convertida! +R$ 100,00",
+            texto: `${emp.nome} pagou a 1ª fatura e você recebeu R$ 100,00 em créditos no Programa de Indicação.`,
+            linkGestor: "/gestor/indicacoes",
+          });
+        }
+      }
+    });
   } else if (evento === "PAYMENT_OVERDUE") {
     await prisma.$transaction([
       prisma.faturaSaaS.update({ where: { id: fatura.id }, data: { status: "VENCIDA" } }),

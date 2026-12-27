@@ -1,6 +1,7 @@
 import "server-only";
 import { prisma, type Tx } from "@/lib/prisma";
 import type { Contexto } from "@/lib/scope";
+import { agendarWebPush } from "./web-push.service";
 
 /** Conta apenas as notificações não lidas (query leve usada em toda troca de tela no AppShell). */
 export async function contarNotificacoesNaoLidas(ctx: Contexto) {
@@ -40,6 +41,9 @@ export async function notificar(
   dados: { empresaId: string; usuarioId: string; titulo: string; texto: string; link?: string },
 ) {
   await tx.notificacao.create({ data: dados });
+  agendarWebPush(dados.empresaId, [
+    { usuarioId: dados.usuarioId, title: dados.titulo, body: dados.texto, url: dados.link },
+  ]);
 }
 
 /** Notifica gestores e coordenadores ativos da empresa (evitando duplicar para quem disparou ou já foi notificado). */
@@ -79,5 +83,9 @@ export async function notificarLideranca(
 
   if (registros.length > 0) {
     await tx.notificacao.createMany({ data: registros });
+    agendarWebPush(
+      dados.empresaId,
+      registros.map((r) => ({ usuarioId: r.usuarioId, title: r.titulo, body: r.texto, url: r.link })),
+    );
   }
 }
