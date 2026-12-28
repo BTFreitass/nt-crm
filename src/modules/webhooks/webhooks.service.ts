@@ -8,6 +8,7 @@ import type { Contexto } from "@/lib/scope";
 import { PAINEIS } from "@/lib/paineis";
 import { registrarHistorico } from "@/modules/historico/historico.service";
 import { notificar, notificarLideranca } from "@/modules/notificacoes/notificacoes.service";
+import { agendarAutomacaoWhatsApp } from "@/modules/integracoes/whatsapp-automacao.service";
 import { recalcularScore } from "@/modules/leads/leads.service";
 import { sortearCorretorNaTransacao } from "@/modules/distribuicao/distribuicao.service";
 import { extrairLeadDoPayload } from "./webhooks.parser";
@@ -83,7 +84,10 @@ export async function excluirWebhook(ctx: Contexto, id: string) {
 export async function processarWebhookLead(token: string, payload: unknown) {
   const webhook = await prisma.webhookEntrada.findUnique({
     where: { token },
-    include: { empresa: { select: { ativa: true } } },
+    include: {
+      empresa: { select: { ativa: true, nome: true } },
+      empreendimento: { select: { nome: true } },
+    },
   });
   if (!webhook || !webhook.ativo || !webhook.empresa.ativa) {
     return { ok: false as const, status: 404, erro: "Webhook não encontrado ou inativo." };
@@ -266,8 +270,38 @@ export async function processarWebhookLead(token: string, payload: unknown) {
       });
     }
 
-    return { leadId: lead.id, corretor: corretorFinalNome, reativado };
+    return { leadId: lead.id, corretor: corretorFinalNome, reativado, corretorId: corretorFinalId, pessoaNome: pessoa.nome, pessoaTelefone: pessoa.telefone };
   });
 
-  return { ok: true as const, status: 201, ...resultado };
+  let corretorTelefone: string | null = null;
+  if (resultado.corretorId) {
+    const corr = await prisma.usuario.findUnique({ where: { id: resultado.corretorId }, select: { telefone: true } });
+    corretorTelefone = corr?.telefone ?? null;
+  }
+
+  agendarAutomacaoWhatsApp({
+    empresaId: webhook.empresaId,
+    evento: "BOAS_VINDAS_LEAD",
+    telefone: resultado.pessoaTelefone,
+    leadId: resultado.leadId,
+    autorInteracaoId: resultado.corretorId,
+    vars: {
+      nome: resultado.pessoaNome,
+      empresa: webhook.empresa.nome,
+      corretor: resultado.corretor,
+      empreendimento: webhook.empreendimento?.nome ?? null,
+    },
+  });
+  if (corretorTelefone) {
+    agendarAutomacaoWhatsApp({
+      empresaId: webhook.empresaId,
+      evento: "AVISO_CORRETOR",
+      telefone: corretorTelefone,
+      leadId: resultado.leadId,
+      vars: { nome: resultado.corretor, empresa: webhook.empresa.nome },
+      textoCustomizado: `${resultado.reativado ? "🔥 Lead REATIVADO" : "Novo lead"} via ${webhook.origem}: ${resultado.pessoaNome} (${resultado.pessoaTelefone}). Acesse o NT CRM para atender!`,
+    });
+  }
+
+  return { ok: true as const, status: 201, leadId: resultado.leadId, corretor: resultado.corretor, reativado: resultado.reativado };
 }

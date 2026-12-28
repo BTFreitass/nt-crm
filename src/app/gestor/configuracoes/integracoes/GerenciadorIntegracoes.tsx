@@ -8,8 +8,13 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { PROVEDORES_ASSINATURA, PROVEDORES_WHATSAPP } from "@/modules/integracoes/integracoes.providers";
+import {
+  TEMPLATE_ANIVERSARIO_PADRAO,
+  TEMPLATE_BOAS_VINDAS_PADRAO,
+} from "@/modules/integracoes/whatsapp-automacao.regras";
 import { salvarIntegracaoAction, testarIntegracaoAction } from "./actions";
 
 type ConfigUI = {
@@ -21,6 +26,11 @@ type ConfigUI = {
   phoneNumberId: string;
   instancia: string;
   temToken: boolean;
+  autoBoasVindasLead?: boolean;
+  autoAvisoCorretor?: boolean;
+  autoAniversario?: boolean;
+  templateBoasVindas?: string;
+  templateAniversario?: string;
 };
 
 type LogUI = {
@@ -58,6 +68,11 @@ function CardIntegracao({
   const [instancia, setInstancia] = useState(inicial.instancia);
   const [apiToken, setApiToken] = useState("");
   const [destinoTeste, setDestinoTeste] = useState("");
+  const [autoBoasVindasLead, setAutoBoasVindasLead] = useState(Boolean(inicial.autoBoasVindasLead));
+  const [autoAvisoCorretor, setAutoAvisoCorretor] = useState(Boolean(inicial.autoAvisoCorretor));
+  const [autoAniversario, setAutoAniversario] = useState(Boolean(inicial.autoAniversario));
+  const [templateBoasVindas, setTemplateBoasVindas] = useState(inicial.templateBoasVindas || TEMPLATE_BOAS_VINDAS_PADRAO);
+  const [templateAniversario, setTemplateAniversario] = useState(inicial.templateAniversario || TEMPLATE_ANIVERSARIO_PADRAO);
 
   function salvar(e: React.FormEvent) {
     e.preventDefault();
@@ -71,6 +86,15 @@ function CardIntegracao({
         phoneNumberId,
         instancia,
         apiToken: apiToken || undefined,
+        ...(inicial.tipo === "WHATSAPP"
+          ? {
+              autoBoasVindasLead,
+              autoAvisoCorretor,
+              autoAniversario,
+              templateBoasVindas,
+              templateAniversario,
+            }
+          : {}),
       });
       if (!r.ok) {
         toast.error(r.erro);
@@ -154,6 +178,59 @@ function CardIntegracao({
                 </Label>
                 <Input type="password" value={apiToken} onChange={(e) => setApiToken(e.target.value)} placeholder="Cole a chave da API" />
               </div>
+            </div>
+          )}
+
+          {inicial.tipo === "WHATSAPP" && (
+            <div className="grid gap-3 rounded-md border bg-muted/20 p-3">
+              <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                Automações automáticas do WhatsApp
+              </p>
+              <label className="flex items-center gap-2 text-xs">
+                <input
+                  type="checkbox"
+                  checked={autoBoasVindasLead}
+                  onChange={(e) => setAutoBoasVindasLead(e.target.checked)}
+                />
+                Boas-vindas automática para novo lead (webhook, site e vitrine)
+              </label>
+              <label className="flex items-center gap-2 text-xs">
+                <input
+                  type="checkbox"
+                  checked={autoAvisoCorretor}
+                  onChange={(e) => setAutoAvisoCorretor(e.target.checked)}
+                />
+                Avisar corretor no WhatsApp ao receber ou reativar lead
+              </label>
+              <label className="flex items-center gap-2 text-xs">
+                <input
+                  type="checkbox"
+                  checked={autoAniversario}
+                  onChange={(e) => setAutoAniversario(e.target.checked)}
+                />
+                Parabéns automático para aniversariantes (cron diário)
+              </label>
+              <div className="grid gap-1">
+                <Label className="text-xs">Template de boas-vindas</Label>
+                <Textarea
+                  rows={2}
+                  value={templateBoasVindas}
+                  onChange={(e) => setTemplateBoasVindas(e.target.value)}
+                  className="text-xs"
+                />
+              </div>
+              <div className="grid gap-1">
+                <Label className="text-xs">Template de aniversário</Label>
+                <Textarea
+                  rows={2}
+                  value={templateAniversario}
+                  onChange={(e) => setTemplateAniversario(e.target.value)}
+                  className="text-xs"
+                />
+              </div>
+              <p className="text-[11px] text-muted-foreground">
+                Variáveis: <code>{"{primeiroNome}"}</code>, <code>{"{nome}"}</code>, <code>{"{empresa}"}</code>, <code>{"{corretor}"}</code> e <code>{"{empreendimento}"}</code>.
+              </p>
             </div>
           )}
 

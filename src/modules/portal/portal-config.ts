@@ -13,6 +13,7 @@ export type PortalConfig = {
   instagram: string;
   creci: string;
   endereco: string;
+  dominioProprio: string;
   mostrarServicos: boolean;
   mostrarConsorcio: boolean;
   mostrarCalculadora: boolean;
@@ -44,6 +45,37 @@ export const DEPOIMENTOS_PADRAO: DepoimentoPortal[] = [
   },
 ];
 
+const HOSTNAME_RE = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/;
+
+/** Normaliza um domínio próprio (remove protocolo, porta, caminho e valida hostname). */
+export function normalizarDominioProprio(raw: unknown): string {
+  if (typeof raw !== "string") return "";
+  const limpo = raw
+    .trim()
+    .toLowerCase()
+    .replace(/^https?:\/\//, "")
+    .split("/")[0]
+    .split("?")[0]
+    .split(":")[0]
+    .replace(/\.+$/, "")
+    .slice(0, 120);
+  if (!limpo || !HOSTNAME_RE.test(limpo)) return "";
+  if (limpo === "localhost" || limpo.endsWith(".localhost") || limpo.endsWith(".vercel.app")) return "";
+  return limpo;
+}
+
+/** Retorna true se o host for um domínio padrão da própria plataforma (não domínio próprio de cliente). */
+export function ehHostPadraoPlataforma(hostRaw: string, env: Record<string, string | undefined> = process.env): boolean {
+  const host = normalizarDominioProprio(hostRaw);
+  if (!host) return true;
+  if (host === "localhost" || host === "127.0.0.1" || host.endsWith(".vercel.app")) return true;
+  const conhecidos = [env.APP_URL, env.AUTH_URL, env.VERCEL_PROJECT_PRODUCTION_URL]
+    .filter((v): v is string => Boolean(v))
+    .map((v) => normalizarDominioProprio(v))
+    .filter(Boolean);
+  return conhecidos.some((c) => c === host || `www.${c}` === host || c === `www.${host}`);
+}
+
 export function normalizarPortalConfig(raw: unknown): PortalConfig {
   const obj = raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
   const depsRaw = Array.isArray(obj.depoimentos) ? obj.depoimentos : [];
@@ -65,6 +97,7 @@ export function normalizarPortalConfig(raw: unknown): PortalConfig {
     instagram: typeof obj.instagram === "string" ? obj.instagram.trim().slice(0, 80) : "",
     creci: typeof obj.creci === "string" ? obj.creci.trim().slice(0, 40) : "",
     endereco: typeof obj.endereco === "string" ? obj.endereco.trim().slice(0, 180) : "",
+    dominioProprio: normalizarDominioProprio(obj.dominioProprio),
     mostrarServicos: obj.mostrarServicos !== false,
     mostrarConsorcio: obj.mostrarConsorcio !== false,
     mostrarCalculadora: obj.mostrarCalculadora !== false,

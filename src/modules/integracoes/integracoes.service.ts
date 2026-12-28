@@ -21,6 +21,11 @@ const salvarIntegracaoSchema = z.object({
   phoneNumberId: z.string().trim().optional(),
   instancia: z.string().trim().optional(),
   apiToken: z.string().trim().optional(),
+  autoBoasVindasLead: z.boolean().optional(),
+  autoAvisoCorretor: z.boolean().optional(),
+  autoAniversario: z.boolean().optional(),
+  templateBoasVindas: z.string().trim().max(600).optional(),
+  templateAniversario: z.string().trim().max(600).optional(),
 });
 
 export async function listarIntegracoes(ctx: Contexto) {
@@ -50,6 +55,20 @@ export async function salvarIntegracao(ctx: Contexto, dados: unknown) {
     phoneNumberId: d.phoneNumberId || cfgAtual.phoneNumberId || undefined,
     instancia: d.instancia || cfgAtual.instancia || undefined,
     apiToken: d.apiToken || cfgAtual.apiToken || undefined,
+    ...(d.tipo === "WHATSAPP"
+      ? {
+          autoBoasVindasLead:
+            d.autoBoasVindasLead !== undefined ? String(d.autoBoasVindasLead) : cfgAtual.autoBoasVindasLead,
+          autoAvisoCorretor:
+            d.autoAvisoCorretor !== undefined ? String(d.autoAvisoCorretor) : cfgAtual.autoAvisoCorretor,
+          autoAniversario:
+            d.autoAniversario !== undefined ? String(d.autoAniversario) : cfgAtual.autoAniversario,
+          templateBoasVindas:
+            d.templateBoasVindas !== undefined ? d.templateBoasVindas : cfgAtual.templateBoasVindas,
+          templateAniversario:
+            d.templateAniversario !== undefined ? d.templateAniversario : cfgAtual.templateAniversario,
+        }
+      : {}),
   };
 
   return prisma.$transaction(async (tx) => {

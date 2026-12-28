@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { ErroNegocio } from "@/lib/result";
 import { PAINEIS } from "@/lib/paineis";
 import { notificar, notificarLideranca } from "@/modules/notificacoes/notificacoes.service";
+import { agendarAutomacaoWhatsApp } from "@/modules/integracoes/whatsapp-automacao.service";
 import { recalcularScore } from "@/modules/leads/leads.service";
 import { sortearCorretorNaTransacao } from "@/modules/distribuicao/distribuicao.service";
 
@@ -93,7 +94,7 @@ export async function registrarInteresseVitrine(dados: unknown) {
 
   const tel = d.telefone.startsWith("55") && d.telefone.length >= 12 ? d.telefone.slice(2) : d.telefone;
 
-  return prisma.$transaction(async (tx) => {
+  const resultado = await prisma.$transaction(async (tx) => {
     const ou: Prisma.PessoaWhereInput[] = [{ telefone: tel }];
     if (d.email) ou.push({ email: { equals: d.email, mode: "insensitive" } });
     let pessoa = await tx.pessoa.findFirst({ where: { empresaId: empresa.id, OR: ou }, orderBy: { criadoEm: "asc" } });
@@ -156,6 +157,39 @@ export async function registrarInteresseVitrine(dados: unknown) {
       linkCoordenador: `${PAINEIS.COORDENADOR.rota}/leads/${lead.id}`,
     });
 
-    return { leadId: lead.id, corretorNome: sorteio?.corretorNome ?? null };
+    return {
+      leadId: lead.id,
+      corretorNome: sorteio?.corretorNome ?? null,
+      corretorId: sorteio?.corretorId ?? null,
+      pessoaNome: pessoa.nome,
+      pessoaTelefone: tel,
+    };
   });
+
+  let corretorTelefone: string | null = null;
+  if (resultado.corretorId) {
+    const corr = await prisma.usuario.findUnique({ where: { id: resultado.corretorId }, select: { telefone: true } });
+    corretorTelefone = corr?.telefone ?? null;
+  }
+
+  agendarAutomacaoWhatsApp({
+    empresaId: empresa.id,
+    evento: "BOAS_VINDAS_LEAD",
+    telefone: resultado.pessoaTelefone,
+    leadId: resultado.leadId,
+    autorInteracaoId: resultado.corretorId,
+    vars: { nome: resultado.pessoaNome, empresa: empresa.nome, corretor: resultado.corretorNome, empreendimento: d.imovelTitulo ?? null },
+  });
+  if (corretorTelefone) {
+    agendarAutomacaoWhatsApp({
+      empresaId: empresa.id,
+      evento: "AVISO_CORRETOR",
+      telefone: corretorTelefone,
+      leadId: resultado.leadId,
+      vars: { nome: resultado.corretorNome, empresa: empresa.nome },
+      textoCustomizado: `Novo lead pela Vitrine Pública: ${resultado.pessoaNome} (${resultado.pessoaTelefone})${d.imovelTitulo ? ` · ${d.imovelTitulo}` : ""}.`,
+    });
+  }
+
+  return { leadId: resultado.leadId, corretorNome: resultado.corretorNome };
 }

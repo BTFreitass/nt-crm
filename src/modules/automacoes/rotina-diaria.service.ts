@@ -3,19 +3,21 @@ import { prisma } from "@/lib/prisma";
 import { diaSP, inicioDoDia } from "@/lib/datas";
 import { PAINEIS } from "@/lib/paineis";
 import { notificar, notificarLideranca } from "@/modules/notificacoes/notificacoes.service";
+import { dispararAutomacaoWhatsApp } from "@/modules/integracoes/whatsapp-automacao.service";
 import { classificarAlertaTrial, ehAniversarioNaData } from "./rotina-diaria.regras";
 
 export type ResultadoRotinaDiaria = {
   aniversariantesNotificados: number;
+  aniversariosWhatsAppEnviados: number;
   trialsAlertados: number;
   trialsExpirados: number;
 };
 
-/** Envia notificações (sininho + Web Push) para aniversariantes do dia, com deduplicação diária. */
+/** Envia notificações (sininho + Web Push) e WhatsApp opcional para aniversariantes do dia, com deduplicação diária. */
 export async function processarAniversariosHoje(opts?: {
   empresaId?: string;
   agora?: Date;
-}): Promise<{ aniversariantesNotificados: number }> {
+}): Promise<{ aniversariantesNotificados: number; aniversariosWhatsAppEnviados: number }> {
   const agora = opts?.agora ?? new Date();
   const hojeSp = diaSP(agora);
   const inicioHoje = inicioDoDia(hojeSp);
@@ -29,8 +31,9 @@ export async function processarAniversariosHoje(opts?: {
       id: true,
       empresaId: true,
       corretorId: true,
+      empresa: { select: { nome: true } },
       corretor: { select: { ativo: true } },
-      pessoa: { select: { id: true, nome: true, nascimento: true } },
+      pessoa: { select: { id: true, nome: true, telefone: true, nascimento: true } },
     },
     orderBy: { atualizadoEm: "desc" },
     take: 1000,
@@ -38,6 +41,7 @@ export async function processarAniversariosHoje(opts?: {
 
   const vistos = new Set<string>();
   let aniversariantesNotificados = 0;
+  let aniversariosWhatsAppEnviados = 0;
   const titulo = "🎂 Aniversário hoje!";
 
   for (const l of leads) {
@@ -79,10 +83,20 @@ export async function processarAniversariosHoje(opts?: {
         linkCoordenador: `${PAINEIS.COORDENADOR.rota}/leads/${l.id}`,
       });
     }
+    const waRes = await dispararAutomacaoWhatsApp({
+      empresaId: l.empresaId,
+      evento: "ANIVERSARIO_CLIENTE",
+      telefone: l.pessoa.telefone,
+      leadId: l.id,
+      autorInteracaoId: l.corretorId,
+      vars: { nome: l.pessoa.nome, empresa: l.empresa.nome },
+    });
+    if (waRes.enviado) aniversariosWhatsAppEnviados += 1;
+
     aniversariantesNotificados += 1;
   }
 
-  return { aniversariantesNotificados };
+  return { aniversariantesNotificados, aniversariosWhatsAppEnviados };
 }
 
 /** Alerta Gestores e Super-Admins sobre trials em D-3, D-1, vencendo hoje ou expirados. */
@@ -172,10 +186,10 @@ export async function executarRotinaDiaria(opts?: {
   empresaId?: string;
   agora?: Date;
 }): Promise<ResultadoRotinaDiaria> {
-  const { aniversariantesNotificados } = await processarAniversariosHoje(opts);
+  const { aniversariantesNotificados, aniversariosWhatsAppEnviados } = await processarAniversariosHoje(opts);
   if (opts?.empresaId) {
-    return { aniversariantesNotificados, trialsAlertados: 0, trialsExpirados: 0 };
+    return { aniversariantesNotificados, aniversariosWhatsAppEnviados, trialsAlertados: 0, trialsExpirados: 0 };
   }
   const { trialsAlertados, trialsExpirados } = await processarAlertasTrial({ agora: opts?.agora });
-  return { aniversariantesNotificados, trialsAlertados, trialsExpirados };
+  return { aniversariantesNotificados, aniversariosWhatsAppEnviados, trialsAlertados, trialsExpirados };
 }

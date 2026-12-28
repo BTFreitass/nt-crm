@@ -3,6 +3,7 @@ import type { TipoIntegracao } from "@/generated/prisma/enums";
 import { exigirContexto } from "@/lib/auth";
 import { listarIntegracoes } from "@/modules/integracoes/integracoes.service";
 import type { ConfigIntegracaoMapa } from "@/modules/integracoes/integracoes.providers";
+import { extrairAutomacoesWhatsApp } from "@/modules/integracoes/whatsapp-automacao.regras";
 import { GerenciadorIntegracoes } from "./GerenciadorIntegracoes";
 
 export const metadata: Metadata = { title: "Integrações" };
@@ -13,6 +14,7 @@ function mapConfig(
 ) {
   const c = configs.find((x) => x.tipo === tipo);
   const mapa = (c?.config && typeof c.config === "object" ? c.config : {}) as ConfigIntegracaoMapa;
+  const auto = extrairAutomacoesWhatsApp(mapa);
   return {
     tipo,
     provedor: c?.provedor ?? "SIMULACAO",
@@ -22,6 +24,7 @@ function mapConfig(
     phoneNumberId: mapa.phoneNumberId ?? "",
     instancia: mapa.instancia ?? "",
     temToken: Boolean(mapa.apiToken),
+    ...(tipo === "WHATSAPP" ? auto : {}),
   };
 }
 

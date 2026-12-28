@@ -7,6 +7,7 @@ import { PAINEIS } from "@/lib/paineis";
 import { sortearCorretorNaTransacao } from "@/modules/distribuicao/distribuicao.service";
 import { recalcularScore } from "@/modules/leads/leads.service";
 import { notificar, notificarLideranca } from "@/modules/notificacoes/notificacoes.service";
+import { agendarAutomacaoWhatsApp } from "@/modules/integracoes/whatsapp-automacao.service";
 
 const leadPortalSchema = z.object({
   nome: z.string().trim().min(2, "Informe seu nome completo.").max(120),
@@ -222,8 +223,37 @@ export async function capturarLeadPortalEmpresa(slugRaw: string, dados: unknown)
     return {
       leadId: lead.id,
       corretorNome: sorteio?.corretorNome ?? null,
+      corretorId: corretorNotificarId,
+      reativado,
+      pessoaNome: pessoa.nome,
+      pessoaTelefone: d.telefone.trim(),
     };
   });
 
-  return resultado;
+  let corretorTelefone: string | null = null;
+  if (resultado.corretorId) {
+    const corr = await prisma.usuario.findUnique({ where: { id: resultado.corretorId }, select: { telefone: true } });
+    corretorTelefone = corr?.telefone ?? null;
+  }
+
+  agendarAutomacaoWhatsApp({
+    empresaId: empresa.id,
+    evento: "BOAS_VINDAS_LEAD",
+    telefone: resultado.pessoaTelefone,
+    leadId: resultado.leadId,
+    autorInteracaoId: resultado.corretorId,
+    vars: { nome: resultado.pessoaNome, empresa: empresa.nome, corretor: resultado.corretorNome, empreendimento: interesse },
+  });
+  if (corretorTelefone) {
+    agendarAutomacaoWhatsApp({
+      empresaId: empresa.id,
+      evento: "AVISO_CORRETOR",
+      telefone: corretorTelefone,
+      leadId: resultado.leadId,
+      vars: { nome: resultado.corretorNome, empresa: empresa.nome },
+      textoCustomizado: `${resultado.reativado ? "🔥 Lead REATIVADO" : "Novo lead"} no ${origem}: ${resultado.pessoaNome} (${resultado.pessoaTelefone}) · Interesse: ${interesse}.`,
+    });
+  }
+
+  return { leadId: resultado.leadId, corretorNome: resultado.corretorNome };
 }

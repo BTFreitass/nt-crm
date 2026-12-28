@@ -1,7 +1,10 @@
 import type { Metadata } from "next";
+import { Download } from "lucide-react";
 import { exigirContexto } from "@/lib/auth";
 import { resumoAssinatura } from "@/modules/saas/planos.service";
 import { BannerAlertaLimitePlano, calcularAlertasLimitePlano } from "@/components/saas/BannerAlertaLimitePlano";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { GerenciadorPlano } from "./GerenciadorPlano";
 
 export const metadata: Metadata = { title: "Plano e cobrança" };
@@ -47,6 +50,25 @@ export default async function PlanoPage() {
           pagoEm: f.pagoEm?.toISOString() ?? null,
         }))}
       />
+
+      <Card>
+        <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-4 space-y-0">
+          <div>
+            <CardTitle className="text-base">Backup Completo da Imobiliária (1 clique · LGPD)</CardTitle>
+            <CardDescription>
+              Baixe um arquivo .ZIP com 10 planilhas Excel (leads, pré-cadastros, reservas, empreendimentos, imóveis avulsos, comissões, financeiro, consórcios, tarefas e equipe) mais o JSON completo. Senhas e tokens nunca são incluídos.
+            </CardDescription>
+          </div>
+          <Button asChild variant="outline">
+            <a href="/api/exportar/backup" download>
+              <Download className="mr-1.5 size-4" /> Baixar Backup Completo (.ZIP)
+            </a>
+          </Button>
+        </CardHeader>
+        <CardContent className="text-xs text-muted-foreground">
+          Por segurança, cada download fica registrado na auditoria do sistema. Limite de 5 exportações a cada 10 minutos por IP.
+        </CardContent>
+      </Card>
     </div>
   );
 }

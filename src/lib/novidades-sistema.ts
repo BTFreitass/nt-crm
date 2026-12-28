@@ -20,6 +20,30 @@ export type AtualizacaoSistema = {
  */
 export const ATUALIZACOES_SISTEMA: AtualizacaoSistema[] = [
   {
+    id: "2026-12-27-fase3-escala-saas",
+    data: "27/12/2026",
+    titulo: "Fase 3: Presets de Onboarding, Domínio Próprio, Automação WhatsApp e Backup .ZIP",
+    resumo: "Quatro recursos para escala comercial SaaS: presets de módulos por perfil, domínio próprio por imobiliária com checagem de DNS, automações de WhatsApp e backup completo em 1 clique.",
+    itens: [
+      {
+        tipo: "acrescentado",
+        texto: "Onboarding Expresso & Módulos: presets prontos (Imobiliária MCMV/Lançamentos, Revenda & Locação, Consórcios & Crédito e Operação Completa) ligando/desligando menus em 1 clique.",
+      },
+      {
+        tipo: "acrescentado",
+        texto: "Domínio próprio (White-Label Multi-Domínio): configure crm.suaimobiliaria.com.br em Identidade Visual com verificação de DNS (CNAME/A) e abertura automática do portal exclusivo da empresa.",
+      },
+      {
+        tipo: "acrescentado",
+        texto: "Automações de WhatsApp: boas-vindas automática para novo lead (webhook, site e vitrine), aviso ao corretor ao receber/reativar lead e parabéns automático de aniversário no cron diário.",
+      },
+      {
+        tipo: "acrescentado",
+        texto: "Backup Completo em 1 clique (.ZIP): baixe 10 planilhas Excel + JSON completo em Configurações → Plano e cobrança (sem senhas ou tokens, auditado e protegido por rate limit).",
+      },
+    ],
+  },
+  {
     id: "2026-12-27-fase2-seguranca-automacoes",
     data: "27/12/2026",
     titulo: "Fase 2: Blindagem de Segurança, Rate Limit / Bloqueio de IP e Cron Diário",

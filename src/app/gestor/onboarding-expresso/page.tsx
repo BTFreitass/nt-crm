@@ -10,7 +10,7 @@ export default async function GestorOnboardingExpressoPage() {
   const ctx = await exigirContexto("GESTOR");
   const emp = await prisma.empresa.findUnique({
     where: { id: ctx.empresaId },
-    select: { nome: true, slug: true, logoUrl: true, corPrimaria: true, portalConfig: true },
+    select: { nome: true, slug: true, logoUrl: true, corPrimaria: true, portalConfig: true, modulosDesativados: true },
   });
 
   return (
@@ -21,6 +21,7 @@ export default async function GestorOnboardingExpressoPage() {
         logoUrl: emp?.logoUrl ?? "",
         corPrimaria: emp?.corPrimaria ?? "#CFA456",
         portalConfig: normalizarPortalConfig(emp?.portalConfig),
+        modulosDesativados: emp?.modulosDesativados ?? [],
       }}
     />
   );

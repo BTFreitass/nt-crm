@@ -4,7 +4,7 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Copy, ExternalLink, Globe, Palette, Plus, RotateCcw, Save, Star, Trash2 } from "lucide-react";
 import { toast } from "sonner";
-import { salvarIdentidadeAction } from "@/app/actions/identidade";
+import { salvarIdentidadeAction, verificarDnsDominioAction } from "@/app/actions/identidade";
 import type { DepoimentoPortal, PortalConfig } from "@/modules/portal/portal-config";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -45,6 +45,23 @@ export function FormIdentidade({
   const [novoAutor, setNovoAutor] = useState("");
   const [novoPerfil, setNovoPerfil] = useState("");
   const [novoTexto, setNovoTexto] = useState("");
+  const [statusDns, setStatusDns] = useState<{ configurado: boolean; mensagem: string } | null>(null);
+  const [verificandoDns, startVerificarDns] = useTransition();
+
+  function checarDns() {
+    if (!portal.dominioProprio.trim()) {
+      toast.error("Informe um domínio próprio antes de verificar o DNS.");
+      return;
+    }
+    startVerificarDns(async () => {
+      setStatusDns(null);
+      const r = await verificarDnsDominioAction(portal.dominioProprio);
+      if (!r.ok) return void toast.error(r.erro);
+      setStatusDns({ configurado: r.data.configurado, mensagem: r.data.mensagem });
+      if (r.data.configurado) toast.success("DNS verificado com sucesso!");
+      else toast.info("Apontamento DNS ainda não propagado.");
+    });
+  }
 
   function adicionarDepoimento() {
     if (!novoAutor.trim() || !novoTexto.trim()) {
@@ -190,6 +207,40 @@ export function FormIdentidade({
                     <ExternalLink className="mr-1.5 size-3.5" /> Abrir Portal da Empresa
                   </a>
                 </Button>
+              </div>
+              <div className="space-y-2 border-t pt-3">
+                <Label htmlFor="p-dominio" className="text-xs font-semibold">
+                  Domínio próprio (White-Label Multi-Domínio)
+                </Label>
+                <div className="flex flex-wrap gap-2">
+                  <Input
+                    id="p-dominio"
+                    placeholder="crm.suaimobiliaria.com.br"
+                    value={portal.dominioProprio}
+                    onChange={(e) => {
+                      setPortal((p) => ({ ...p, dominioProprio: e.target.value }));
+                      setStatusDns(null);
+                    }}
+                    className="min-w-48 flex-1 font-mono text-xs"
+                  />
+                  <Button type="button" size="sm" variant="outline" disabled={verificandoDns} onClick={checarDns}>
+                    {verificandoDns ? "Verificando…" : "Verificar DNS"}
+                  </Button>
+                </div>
+                {statusDns && (
+                  <p
+                    className={`rounded-md border px-2.5 py-1.5 text-[11px] ${
+                      statusDns.configurado
+                        ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
+                        : "border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300"
+                    }`}
+                  >
+                    {statusDns.mensagem}
+                  </p>
+                )}
+                <p className="text-[11px] text-muted-foreground">
+                  No seu provedor de DNS (Registro.br / Cloudflare), crie <strong>CNAME → cname.vercel-dns.com</strong> (subdomínio) ou <strong>A → 76.76.21.21</strong> (domínio raiz) e adicione o domínio nas configurações da Vercel. Depois salve abaixo.
+                </p>
               </div>
             </CardContent>
           </Card>

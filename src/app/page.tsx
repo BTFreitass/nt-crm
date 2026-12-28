@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import {
   ArrowRight,
@@ -17,6 +18,7 @@ import { auth } from "@/lib/auth";
 import { PAINEIS, TODOS_OS_PERFIS } from "@/lib/paineis";
 import { formatarMoeda } from "@/lib/format";
 import { listarPlanosSaasEfetivos } from "@/modules/saas/planos.service";
+import { buscarEmpresaPorDominio } from "@/modules/portal/dominio.service";
 import { Logo } from "@/components/shared/Logo";
 import { ShowcaseSistema } from "@/components/landing/ShowcaseSistema";
 import { CalculadoraEconomia } from "@/components/landing/CalculadoraEconomia";
@@ -123,6 +125,13 @@ export default async function Home() {
     if (u.perfilAtivo) redirect(PAINEIS[u.perfilAtivo].rota);
     if (u.perfis.length === 1) redirect(PAINEIS[u.perfis[0]].rota);
     redirect("/escolher-painel");
+  }
+
+  const reqHeaders = await headers();
+  const hostAtual = reqHeaders.get("x-forwarded-host") ?? reqHeaders.get("host");
+  const empresaDominio = await buscarEmpresaPorDominio(hostAtual);
+  if (empresaDominio) {
+    redirect(`/entrar/${empresaDominio.slug}`);
   }
 
   const planos = await listarPlanosSaasEfetivos();

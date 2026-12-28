@@ -228,3 +228,66 @@ export function obterModulosDesativadosEfetivos(
   const doPerfil = mapa[perfil] ?? [];
   return [...new Set([...(globais ?? []), ...doPerfil])];
 }
+
+
+export type PresetModulosPerfil = {
+  id: string;
+  nome: string;
+  descricao: string;
+  desativados: ChaveModulo[];
+};
+
+export const PRESETS_MODULOS_PERFIL: PresetModulosPerfil[] = [
+  {
+    id: "imobiliaria_mcmv",
+    nome: "Imobiliária MCMV / Lançamentos",
+    descricao: "Foco em captação de leads, pré-cadastros CCA, reservas, espelho de vendas e repasses.",
+    desativados: ["locacoes", "consorcios", "chaves", "avaliador", "seguros", "indices", "pos_venda", "financeiro"],
+  },
+  {
+    id: "revenda_locacao",
+    nome: "Revenda & Locação",
+    descricao: "Ideal para imóveis de terceiros, portais XML, locações, chaves, avaliador e seguros.",
+    desativados: ["plantao", "consorcios", "repasses", "pos_venda", "disponibilidade", "reservas"],
+  },
+  {
+    id: "consorcio_credito",
+    nome: "Consórcios & Crédito",
+    descricao: "Painel enxuto focado em leads, simuladores, cotas de consórcio, agenda e comissões.",
+    desativados: [
+      "disponibilidade",
+      "reservas",
+      "repasses",
+      "plantao",
+      "locacoes",
+      "imoveis_avulsos",
+      "chaves",
+      "avaliador",
+      "seguros",
+      "indices",
+      "pos_venda",
+      "contratos",
+      "materiais",
+    ],
+  },
+  {
+    id: "completo",
+    nome: "Operação Completa (Tudo ativo)",
+    descricao: "Todos os módulos e ferramentas habilitados na barra de navegação.",
+    desativados: [],
+  },
+];
+
+export function obterPresetModulos(id: string): PresetModulosPerfil | undefined {
+  return PRESETS_MODULOS_PERFIL.find((p) => p.id === id);
+}
+
+/** Retorna o ID do preset que coincide exatamente com a lista de módulos desativados (ou null). */
+export function detectarPresetAtivo(desativados: readonly string[]): string | null {
+  const atual = new Set(desativados.filter((k) => CHAVES_MODULO_VALIDAS.has(k)));
+  for (const preset of PRESETS_MODULOS_PERFIL) {
+    if (preset.desativados.length !== atual.size) continue;
+    if (preset.desativados.every((k) => atual.has(k))) return preset.id;
+  }
+  return null;
+}

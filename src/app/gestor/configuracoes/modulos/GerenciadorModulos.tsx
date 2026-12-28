@@ -7,7 +7,9 @@ import { toast } from "sonner";
 import type { Perfil } from "@/generated/prisma/enums";
 import {
   CATALOGO_MODULOS,
+  detectarPresetAtivo,
   MODULOS_DESATIVADOS_MODO_ENXUTO,
+  PRESETS_MODULOS_PERFIL,
   type ChaveModulo,
   type GrupoModulo,
   type ModulosPorPerfil,
@@ -130,6 +132,22 @@ export function GerenciadorModulos({
     }
   }
 
+  function aplicarPreset(presetId: string) {
+    const preset = PRESETS_MODULOS_PERFIL.find((p) => p.id === presetId);
+    if (!preset) return;
+    if (escopo === "GLOBAL") {
+      persistir([...preset.desativados], porPerfil, `Preset "${preset.nome}" aplicado globalmente.`);
+    } else {
+      const extras = preset.desativados.filter((k) => !globais.includes(k));
+      const proxMapa: ModulosPorPerfil = { ...porPerfil };
+      if (extras.length > 0) proxMapa[escopo] = extras;
+      else delete proxMapa[escopo];
+      persistir(globais, proxMapa, `Preset "${preset.nome}" aplicado ao painel ${PAINEIS[escopo].nome}.`);
+    }
+  }
+
+  const presetGlobalAtivo = escopo === "GLOBAL" ? detectarPresetAtivo(globais) : null;
+
   return (
     <div className="grid gap-5">
       {/* Seletor de escopo: Global vs Por Perfil */}
@@ -217,6 +235,27 @@ export function GerenciadorModulos({
           >
             <Layers className="size-3.5" /> {escopo === "GLOBAL" ? "Ativar todos" : "Limpar regras deste perfil"}
           </Button>
+        </div>
+      </div>
+
+      <div className="grid gap-2 rounded-lg border bg-card p-4">
+        <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+          Presets por perfil da empresa
+        </p>
+        <div className="flex flex-wrap gap-2">
+          {PRESETS_MODULOS_PERFIL.map((preset) => (
+            <Button
+              key={preset.id}
+              type="button"
+              size="sm"
+              variant={presetGlobalAtivo === preset.id ? "default" : "outline"}
+              disabled={pendente}
+              onClick={() => aplicarPreset(preset.id)}
+              title={preset.descricao}
+            >
+              {preset.nome}
+            </Button>
+          ))}
         </div>
       </div>
 
