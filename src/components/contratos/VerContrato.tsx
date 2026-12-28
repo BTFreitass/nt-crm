@@ -29,7 +29,7 @@ export async function VerContrato({ perfil, id }: { perfil: Perfil; id: string }
       </div>
       {/* Conteúdo gerado a partir do modelo; textoParaHtml escapa o texto antes de formatar. */}
       <article
-        className="contrato mx-auto w-full max-w-3xl rounded-lg border bg-white p-10 text-[15px] leading-relaxed text-zinc-900 shadow-sm print:border-0 print:p-0 print:shadow-none [&_h1]:mb-4 [&_h1]:text-center [&_h1]:text-xl [&_h1]:font-bold [&_h2]:mb-2 [&_h2]:mt-6 [&_h2]:font-semibold [&_li]:ml-5 [&_li]:list-disc [&_p]:mb-3"
+        className="documento-abnt contrato mx-auto w-full max-w-3xl rounded-lg border bg-white p-10 text-[15px] leading-relaxed text-zinc-900 shadow-sm print:border-0 print:p-0 print:shadow-none [&_h1]:mb-4 [&_h1]:text-center [&_h1]:text-xl [&_h1]:font-bold [&_h2]:mb-2 [&_h2]:mt-6 [&_h2]:font-semibold [&_li]:ml-5 [&_li]:list-disc [&_p]:mb-3"
         dangerouslySetInnerHTML={{ __html: textoParaHtml(c.conteudo) }}
       />
     </div>

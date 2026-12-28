@@ -135,6 +135,24 @@
 @media print {
   .no-print { display: none !important; }
   body { background: white; }
+  @page { size: A4; margin: 2cm; }
+  .documento-abnt {
+    margin: 0 !important;
+    padding: 0 !important;
+    border: none !important;
+    box-shadow: none !important;
+    text-align: justify;
+    line-height: 1.5;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
 
 /* Modo Privacidade (LGPD): desfoca telefones, e-mails, CPFs e links de contato em reuniões */

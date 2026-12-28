@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Calculator, Printer, Split } from "lucide-react";
 import { formatarMoeda } from "@/lib/format";
+import { escaparHtml } from "@/lib/seguranca";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -42,13 +43,13 @@ export function SplitComissaoCard() {
     const linhas = itens
       .map(
         (i) =>
-          `<tr><td style="padding:8px;border-bottom:1px solid #ddd">${i.papel}</td><td style="padding:8px;border-bottom:1px solid #ddd"><strong>${i.nome}</strong></td><td style="padding:8px;border-bottom:1px solid #ddd;text-align:right">${i.pct}%</td><td style="padding:8px;border-bottom:1px solid #ddd;text-align:right"><strong>${formatarMoeda(i.valor)}</strong></td></tr>`,
+          `<tr><td style="padding:8px;border-bottom:1px solid #ddd">${escaparHtml(i.papel)}</td><td style="padding:8px;border-bottom:1px solid #ddd"><strong>${escaparHtml(i.nome)}</strong></td><td style="padding:8px;border-bottom:1px solid #ddd;text-align:right">${i.pct}%</td><td style="padding:8px;border-bottom:1px solid #ddd;text-align:right"><strong>${formatarMoeda(i.valor)}</strong></td></tr>`,
       )
       .join("");
-    win.document.write(`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"/><title>Recibo de Rateio de Comissão</title></head><body style="font-family:Arial,sans-serif;padding:32px;color:#111">
+    win.document.write(`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"/><title>Recibo de Rateio de Comissão</title><style>@page{size:A4;margin:2.5cm 2cm 2cm 2.5cm;}body{font-family:Arial,sans-serif;padding:16px;color:#111;line-height:1.45;}@media print{body{padding:0;}}</style></head><body>
       <h2 style="margin:0 0 4px">Extrato / Recibo de Rateio (Split) de Comissão</h2>
       <p style="margin:0 0 20px;color:#555;font-size:13px">Emitido em ${new Date().toLocaleString("pt-BR")} · NT CRM</p>
-      <p style="font-size:14px"><strong>Cliente:</strong> ${cliente || "Não informado"} &nbsp;|&nbsp; <strong>Imóvel/Empreendimento:</strong> ${imovel || "Não informado"}</p>
+      <p style="font-size:14px"><strong>Cliente:</strong> ${escaparHtml(cliente || "Não informado")} &nbsp;|&nbsp; <strong>Imóvel/Empreendimento:</strong> ${escaparHtml(imovel || "Não informado")}</p>
       <p style="font-size:14px"><strong>VGV da Venda:</strong> ${formatarMoeda(vgv)} &nbsp;|&nbsp; <strong>Comissão Total (${taxaTotal}%):</strong> ${formatarMoeda(comissaoTotal)}</p>
       <table style="width:100%;border-collapse:collapse;margin-top:16px;font-size:14px">
         <thead><tr style="background:#f4f4f5"><th style="padding:8px;text-align:left">Papel</th><th style="padding:8px;text-align:left">Beneficiário</th><th style="padding:8px;text-align:right">Participação</th><th style="padding:8px;text-align:right">Valor Líquido</th></tr></thead>
@@ -58,9 +59,10 @@ export function SplitComissaoCard() {
         <div style="flex:1;border-top:1px solid #333;padding-top:6px;text-align:center">Assinatura da Imobiliária / Gestor</div>
         <div style="flex:1;border-top:1px solid #333;padding-top:6px;text-align:center">Assinatura do Corretor / Beneficiário</div>
       </div>
-      <script>window.onload=function(){window.print()}</script>
     </body></html>`);
     win.document.close();
+    win.focus();
+    window.setTimeout(() => win.print(), 250);
   }
 
   return (

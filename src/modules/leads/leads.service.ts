@@ -9,6 +9,7 @@ import { notificar, notificarLideranca } from "@/modules/notificacoes/notificaco
 import { listarSituacoes, moverLeadNaTransacao } from "@/modules/workflow/workflow.service";
 import { opcoesEmpreendimentos } from "@/modules/empreendimentos/empreendimentos.service";
 import { sortearCorretorNaTransacao } from "@/modules/distribuicao/distribuicao.service";
+import { registrarLogSistema } from "@/modules/auditoria/auditoria.service";
 import { calcularScore } from "./score";
 import { criaLeadParaSi, empreendimentoOpcionalNoLead, escolheCorretorAoCriar, podeCriarLead, podeTransferirLead } from "./leads.policy";
 import {
@@ -606,5 +607,57 @@ export async function excluirLead(ctx: Contexto, id: string) {
     await tx.tarefa.deleteMany({ where: { empresaId: ctx.empresaId, leadId: id } });
     await tx.lead.delete({ where: { id } });
     await registrarHistorico(tx, ctx, "Lead", id, "excluido", lead.pessoa.nome, null);
+  });
+}
+
+/** Anonimiza dados pessoais identificáveis da Pessoa vinculada ao Lead (LGPD Art. 18), preservando o histórico financeiro. */
+export async function anonimizarPessoaDoLead(ctx: Contexto, leadId: string) {
+  if (ctx.perfil !== "GESTOR" && !ctx.superAdmin) {
+    throw new ErroNegocio("Somente Gestor ou Super-Admin podem anonimizar dados pessoais (LGPD).");
+  }
+  await prisma.$transaction(async (tx) => {
+    const lead = await tx.lead.findFirst({
+      where: { id: leadId, empresaId: ctx.empresaId },
+      include: { pessoa: { select: { id: true, nome: true } } },
+    });
+    if (!lead) throw new ErroNegocio("Lead não encontrado.");
+
+    await tx.pessoa.update({
+      where: { id: lead.pessoaId },
+      data: {
+        nome: "Titular Anonimizado (LGPD)",
+        razaoSocial: null,
+        cpf: null,
+        cnpj: null,
+        rg: null,
+        orgaoEmissor: null,
+        email: null,
+        telefone: "0000000000",
+        nomeMae: null,
+        nomeConjuge: null,
+        cpfConjuge: null,
+        endereco: null,
+        numero: null,
+        complemento: null,
+        bairro: null,
+        cep: null,
+        nascimento: null,
+        dependentes: [],
+        observacoes: "Dados pessoais anonimizados conforme solicitação LGPD (Art. 18).",
+      },
+    });
+    await registrarHistorico(tx, ctx, "Lead", leadId, "lgpd_anonimizacao", lead.pessoa.nome, "Titular Anonimizado (LGPD)");
+  });
+  void registrarLogSistema({
+    empresaId: ctx.empresaId,
+    usuarioId: ctx.usuarioId,
+    perfil: ctx.perfil,
+    nivel: "INFO",
+    categoria: "SEGURANCA",
+    modulo: "LGPD",
+    acao: "anonimizar_titular",
+    entidade: "Lead",
+    entidadeId: leadId,
+    mensagem: "Dados pessoais de titular anonimizados irreversivelmente (LGPD Art. 18).",
   });
 }

@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { ExternalLink, GraduationCap, PlayCircle, Plus } from "lucide-react";
 import { toast } from "sonner";
 import { criarTreinamentoAction } from "@/app/actions/operacional";
+import { urlExternaSegura } from "@/lib/seguranca";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -121,11 +122,15 @@ export function PainelTreinamentos({
                   {v.descricao && <CardDescription className="text-xs">{v.descricao}</CardDescription>}
                 </CardHeader>
                 <CardContent>
-                  <Button asChild size="sm" variant="outline" className="w-full gap-1.5 text-xs">
-                    <a href={v.urlVideo} target="_blank" rel="noreferrer">
-                      Assistir aula <ExternalLink className="size-3.5" />
-                    </a>
-                  </Button>
+                  {urlExternaSegura(v.urlVideo) ? (
+                    <Button asChild size="sm" variant="outline" className="w-full gap-1.5 text-xs">
+                      <a href={urlExternaSegura(v.urlVideo)!} target="_blank" rel="noreferrer">
+                        Assistir aula <ExternalLink className="size-3.5" />
+                      </a>
+                    </Button>
+                  ) : (
+                    <span className="text-xs text-muted-foreground">Link inválido</span>
+                  )}
                 </CardContent>
               </Card>
             ))

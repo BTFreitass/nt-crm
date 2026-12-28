@@ -7,6 +7,7 @@ import type { Perfil } from "@/generated/prisma/enums";
 import { criarTermoVisitaAction, listarTermosVisitaLeadAction } from "@/app/actions/visitas";
 import type { TermoVisitaResumo } from "@/modules/visitas/visitas.service";
 import { formatarDataHora, linkWhatsApp } from "@/lib/format";
+import { dataUrlImagemSegura, escaparHtml } from "@/lib/seguranca";
 import { CanvasAssinatura } from "@/components/visitas/CanvasAssinatura";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -21,38 +22,41 @@ function imprimirTermoPdf(t: TermoVisitaResumo) {
     toast.error("Permita pop-ups no navegador para gerar o PDF.");
     return;
   }
+  const assinaturaSegura = dataUrlImagemSegura(t.assinaturaDataUrl);
   w.document.write(`<!doctype html>
 <html lang="pt-BR">
 <head>
   <meta charset="utf-8" />
-  <title>Termo de Visita · ${t.clienteNome}</title>
+  <title>Termo de Visita · ${escaparHtml(t.clienteNome)}</title>
   <style>
-    body { font-family: system-ui, -apple-system, sans-serif; color: #0f172a; margin: 32px; line-height: 1.5; }
+    @page { size: A4; margin: 3cm 2cm 2cm 3cm; }
+    body { font-family: system-ui, -apple-system, sans-serif; color: #0f172a; margin: 24px; line-height: 1.5; }
     h1 { font-size: 20px; margin: 0 0 4px; }
     .sub { font-size: 12px; color: #64748b; margin-bottom: 20px; }
     .box { border: 1px solid #cbd5e1; border-radius: 10px; padding: 16px; margin-bottom: 18px; background: #f8fafc; font-size: 13px; }
     .decl { font-size: 13px; margin-bottom: 24px; text-align: justify; }
     .ass { border-top: 1px solid #334155; padding-top: 8px; width: 320px; text-align: center; font-size: 12px; margin-top: 12px; }
     img { max-height: 90px; display: block; margin: 0 auto 4px; }
+    @media print { body { margin: 0; } }
   </style>
 </head>
 <body>
   <h1>Termo Digital de Visita a Imóvel</h1>
   <div class="sub">Documento comprobatório de apresentação e intermediação imobiliária · NT CRM</div>
   <div class="box">
-    <p><strong>Cliente:</strong> ${t.clienteNome}${t.clienteCpf ? ` · CPF: ${t.clienteCpf}` : ""}</p>
-    <p><strong>Empreendimento / Imóvel:</strong> ${t.empreendimentoNome}${t.imovelDescricao ? ` — ${t.imovelDescricao}` : ""}</p>
+    <p><strong>Cliente:</strong> ${escaparHtml(t.clienteNome)}${t.clienteCpf ? ` · CPF: ${escaparHtml(t.clienteCpf)}` : ""}</p>
+    <p><strong>Empreendimento / Imóvel:</strong> ${escaparHtml(t.empreendimentoNome)}${t.imovelDescricao ? ` — ${escaparHtml(t.imovelDescricao)}` : ""}</p>
     <p><strong>Data da visita:</strong> ${formatarDataHora(t.dataVisita)}</p>
-    ${t.observacoes ? `<p><strong>Observações:</strong> ${t.observacoes}</p>` : ""}
+    ${t.observacoes ? `<p><strong>Observações:</strong> ${escaparHtml(t.observacoes)}</p>` : ""}
   </div>
   <p class="decl">
     Declaro para os devidos fins que visitei o imóvel/empreendimento acima identificado acompanhado(a) pelo corretor responsável,
     tomando ciência das condições apresentadas nesta data e reconhecendo a intermediação imobiliária realizada.
   </p>
   <div>
-    ${t.assinaturaDataUrl ? `<img src="${t.assinaturaDataUrl}" alt="Assinatura" />` : `<div style="height:64px"></div>`}
+    ${assinaturaSegura ? `<img src="${assinaturaSegura}" alt="Assinatura" />` : `<div style="height:64px"></div>`}
     <div class="ass">
-      <strong>${t.clienteNome}</strong><br />
+      <strong>${escaparHtml(t.clienteNome)}</strong><br />
       ${t.assinadoEm ? `Assinado eletronicamente em ${formatarDataHora(t.assinadoEm)}` : "Aguardando assinatura"}
     </div>
   </div>

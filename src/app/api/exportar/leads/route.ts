@@ -1,11 +1,7 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-
-function csvCell(v: unknown): string {
-  const s = v === null || v === undefined ? "" : String(v);
-  return `"${s.replace(/"/g, '""')}"`;
-}
+import { csvCelulaSegura } from "@/lib/seguranca";
 
 export async function GET() {
   const session = await auth();
@@ -47,17 +43,17 @@ export async function GET() {
     "Criado em",
   ];
   const linhas = leads.map((l) => [
-    csvCell(l.pessoa.nome),
-    csvCell(l.pessoa.cpf ?? ""),
-    csvCell(l.pessoa.telefone ?? ""),
-    csvCell(l.pessoa.email ?? ""),
-    csvCell(l.pessoa.estadoCivil ?? ""),
-    csvCell(l.pessoa.rendaFamiliar ? Number(l.pessoa.rendaFamiliar).toFixed(2).replace(".", ",") : ""),
-    csvCell(l.origem ?? ""),
-    csvCell(l.situacao.nome),
-    csvCell(l.corretor?.nome ?? ""),
-    csvCell(l.empreendimento?.nome ?? ""),
-    csvCell(l.criadoEm.toLocaleString("pt-BR")),
+    csvCelulaSegura(l.pessoa.nome),
+    csvCelulaSegura(l.pessoa.cpf ?? ""),
+    csvCelulaSegura(l.pessoa.telefone ?? ""),
+    csvCelulaSegura(l.pessoa.email ?? ""),
+    csvCelulaSegura(l.pessoa.estadoCivil ?? ""),
+    csvCelulaSegura(l.pessoa.rendaFamiliar ? Number(l.pessoa.rendaFamiliar).toFixed(2).replace(".", ",") : ""),
+    csvCelulaSegura(l.origem ?? ""),
+    csvCelulaSegura(l.situacao.nome),
+    csvCelulaSegura(l.corretor?.nome ?? ""),
+    csvCelulaSegura(l.empreendimento?.nome ?? ""),
+    csvCelulaSegura(l.criadoEm.toLocaleString("pt-BR")),
   ]);
 
   const csv = "\uFEFF" + [cabecalho.join(";"), ...linhas.map((r) => r.join(";"))].join("\r\n");
@@ -66,6 +62,8 @@ export async function GET() {
     headers: {
       "Content-Type": "text/csv; charset=utf-8",
       "Content-Disposition": `attachment; filename="leads-nt-crm.csv"`,
+      "Cache-Control": "private, no-store",
+      "X-Content-Type-Options": "nosniff",
     },
   });
 }

@@ -42,6 +42,22 @@ export default function PrivacidadePage() {
             da empresa contratante ou pelo canal de privacidade da plataforma.
           </p>
         </section>
+
+        <section className="space-y-2">
+          <h2 className="text-base font-semibold">4. Encarregado de Dados (DPO) e Conformidade NBR ISO/IEC 27701</h2>
+          <p>
+            Nosso programa de privacidade segue as diretrizes da <strong>ABNT NBR ISO/IEC 27701</strong> e da Lei nº 13.709/2018.
+            O Gestor conta com <strong>Exportação Completa de Dados (.ZIP)</strong> em Configurações → Plano e cobrança e ação de{" "}
+            <strong>Anonimização de Titular (LGPD Art. 18)</strong> na ficha de cada lead, preservando obrigações fiscais e contábeis.
+          </p>
+          <p>
+            <strong>Canal do Encarregado (DPO):</strong>{" "}
+            <a href="mailto:privacidade@ntlabs.dev.br" className="text-primary hover:underline">
+              privacidade@ntlabs.dev.br
+            </a>{" "}
+            · Prazo de resposta: até 15 dias úteis conforme Art. 19 da LGPD.
+          </p>
+        </section>
       </article>
     </div>
   );

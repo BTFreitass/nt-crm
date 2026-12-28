@@ -286,9 +286,14 @@ export function SinoNotificacoes({ perfil, naoLidas: naoLidasInicial }: { perfil
                   {conteudo}
                 </Link>
               ) : (
-                <div key={n.id} onClick={() => marcarUmaComoLida(n)} className="cursor-pointer hover:bg-accent">
+                <button
+                  type="button"
+                  key={n.id}
+                  onClick={() => marcarUmaComoLida(n)}
+                  className="block w-full cursor-pointer text-left hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
                   {conteudo}
-                </div>
+                </button>
               );
             })
           )}

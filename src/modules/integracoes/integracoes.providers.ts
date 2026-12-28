@@ -1,4 +1,5 @@
 import { randomBytes } from "node:crypto";
+import { validarUrlWebhookExterno } from "@/lib/seguranca";
 
 export const PROVEDORES_WHATSAPP = [
   { id: "SIMULACAO", nome: "Modo simulação (sem custo)" },
@@ -62,7 +63,11 @@ export async function despacharWhatsApp(params: {
     if (!baseUrl || !apiToken || !instancia) {
       return { ok: false, status: "ERRO", detalhes: "Informe baseUrl, apiToken e instancia da Evolution API." };
     }
-    const resp = await fetch(`${baseUrl.replace(/\/$/, "")}/message/sendText/${encodeURIComponent(instancia)}`, {
+    const urlCheck = validarUrlWebhookExterno(baseUrl);
+    if (!urlCheck.ok) {
+      return { ok: false, status: "ERRO", detalhes: urlCheck.erro };
+    }
+    const resp = await fetch(`${urlCheck.url.toString().replace(/\/$/, "")}/message/sendText/${encodeURIComponent(instancia)}`, {
       method: "POST",
       headers: { apikey: apiToken, "Content-Type": "application/json" },
       body: JSON.stringify({ number: foneE164, text: params.texto }),

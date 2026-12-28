@@ -1,8 +1,21 @@
 "use server";
 
+import { exigirLimiteIpAction } from "@/lib/protecao-ip";
 import { cadastrarImovelProprietario } from "@/modules/vitrine/anuncie.service";
 
 export async function enviarAnuncieAction(slug: string, formData: FormData) {
+  try {
+    await exigirLimiteIpAction({
+      escopo: "anuncie_imovel",
+      rota: "/anuncie",
+      limite: 6,
+      janelaMs: 15 * 60_000,
+      strikesParaBloqueio: 3,
+      bloqueioMs: 30 * 60_000,
+    });
+  } catch (e) {
+    return { ok: false as const, erro: e instanceof Error ? e.message : "Muitas requisições." };
+  }
   const num = (k: string) => {
     const raw = String(formData.get(k) ?? "").trim();
     if (!raw) return undefined;

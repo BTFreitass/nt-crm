@@ -17,6 +17,7 @@ import type { CartaoBioDados } from "@/modules/cartao-bio/cartao-bio.service";
 import { obterTemaBio } from "@/modules/cartao-bio/temas-bio";
 import { capturarLeadCartaoBioAction } from "@/app/actions/cartao-bio";
 import { linkWhatsApp } from "@/lib/format";
+import { urlExternaSegura } from "@/lib/seguranca";
 
 function baixarVCard(c: CartaoBioDados) {
   const tel = (c.whatsapp ?? "").replace(/\D/g, "");
@@ -194,19 +195,23 @@ export function PaginaPublicaBio({
             </a>
           )}
 
-          {cartao.links.map((lk, idx) => (
-            <a
-              key={idx}
-              href={modoPrevia ? "#link" : lk.url}
-              target={modoPrevia ? undefined : "_blank"}
-              rel="noreferrer"
-              onClick={(e) => modoPrevia && e.preventDefault()}
-              className={`flex items-center justify-center gap-2 px-4 py-3 text-sm font-semibold shadow-sm transition-transform active:scale-[0.98] ${raioBotao}`}
-              style={lk.destaque ? { backgroundColor: tema.accent, color: "#111111" } : estiloBotaoCss}
-            >
-              <ExternalLink className="size-3.5" /> {lk.titulo}
-            </a>
-          ))}
+          {cartao.links.map((lk, idx) => {
+            const safeUrl = urlExternaSegura(lk.url);
+            if (!safeUrl && !modoPrevia) return null;
+            return (
+              <a
+                key={idx}
+                href={modoPrevia ? "#link" : (safeUrl ?? "#")}
+                target={modoPrevia ? undefined : "_blank"}
+                rel="noreferrer"
+                onClick={(e) => modoPrevia && e.preventDefault()}
+                className={`flex items-center justify-center gap-2 px-4 py-3 text-sm font-semibold shadow-sm transition-transform active:scale-[0.98] ${raioBotao}`}
+                style={lk.destaque ? { backgroundColor: tema.accent, color: "#111111" } : estiloBotaoCss}
+              >
+                <ExternalLink className="size-3.5" /> {lk.titulo}
+              </a>
+            );
+          })}
         </div>
 
         {/* Atalhos sociais */}

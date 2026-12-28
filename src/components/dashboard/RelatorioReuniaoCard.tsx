@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { formatarMoeda } from "@/lib/format";
+import { escaparHtml } from "@/lib/seguranca";
 import type { DadosFunilPersonalizado } from "@/components/dashboard/FunilPersonalizadoCard";
 
 type PeriodoRelatorio = "7d" | "mes" | "30d" | "todos" | "personalizado";
@@ -176,7 +177,7 @@ export function RelatorioReuniaoCard({ funil }: { funil: DadosFunilPersonalizado
       .map(
         (r) => `
         <tr>
-          <td>${r.nome}</td>
+          <td>${escaparHtml(r.nome)}</td>
           <td style="text-align:right">${r.leads}</td>
           <td style="text-align:right">${r.pastas}</td>
           <td style="text-align:right">${r.aprovCond}</td>
@@ -192,9 +193,10 @@ export function RelatorioReuniaoCard({ funil }: { funil: DadosFunilPersonalizado
 <html lang="pt-BR">
 <head>
   <meta charset="utf-8" />
-  <title>Relatório de Reunião · ${calculo.rotuloPeriodo}</title>
+  <title>Relatório de Reunião · ${escaparHtml(calculo.rotuloPeriodo)}</title>
   <style>
-    body { font-family: system-ui, -apple-system, sans-serif; color: #0f172a; margin: 28px; }
+    @page { size: A4; margin: 2.5cm 2cm 2cm 2.5cm; }
+    body { font-family: system-ui, -apple-system, sans-serif; color: #0f172a; margin: 20px; }
     h1 { margin: 0 0 4px; font-size: 20px; }
     .sub { color: #64748b; font-size: 12px; margin-bottom: 18px; }
     .kpis { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; margin-bottom: 20px; }
@@ -209,7 +211,7 @@ export function RelatorioReuniaoCard({ funil }: { funil: DadosFunilPersonalizado
   </style>
 </head>
 <body>
-  <h1>Relatório Comercial · ${calculo.rotuloPeriodo}</h1>
+  <h1>Relatório Comercial · ${escaparHtml(calculo.rotuloPeriodo)}</h1>
   <div class="sub">Gerado pelo NT CRM em ${geradoEm}</div>
   <div class="kpis">
     <div class="kpi"><span>Prospecção (Leads)</span><strong>${calculo.totais.leads}</strong></div>

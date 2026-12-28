@@ -63,6 +63,12 @@ export async function AppShell({ perfil, children }: { perfil: Perfil; children:
 
   return (
     <div className="flex min-h-screen flex-col bg-muted/30" style={estiloMarca}>
+      <a
+        href="#conteudo-principal"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-md focus:bg-primary focus:px-3 focus:py-2 focus:text-sm focus:font-semibold focus:text-primary-foreground focus:shadow-lg"
+      >
+        Pular para o conteúdo principal
+      </a>
       <header className="no-print sticky top-0 z-40 border-b bg-background/95 backdrop-blur">
         <div className="flex h-14 w-full items-center gap-1.5 px-2.5 sm:gap-3 sm:px-5">
           <Link href={painel.rota} className="flex shrink-0 items-center gap-2" aria-label="Início">
@@ -149,7 +155,7 @@ export async function AppShell({ perfil, children }: { perfil: Perfil; children:
         </div>
       )}
       <RastreadorAcesso perfil={perfil} />
-      <main className="w-full min-w-0 flex-1 overflow-x-hidden px-3 py-4 pb-24 sm:px-5 sm:py-6 md:pb-6">{children}</main>
+      <main id="conteudo-principal" tabIndex={-1} className="w-full min-w-0 flex-1 overflow-x-hidden px-3 py-4 pb-24 focus:outline-none sm:px-5 sm:py-6 md:pb-6">{children}</main>
       <BarraMobile perfil={perfil} modulosDesativados={modulosDesativados} />
       <ModalPromocaoFogos usuarioId={ctx.usuarioId} alerta={alertaPromocao} />
     </div>

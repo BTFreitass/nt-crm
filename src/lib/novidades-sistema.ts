@@ -20,6 +20,26 @@ export type AtualizacaoSistema = {
  */
 export const ATUALIZACOES_SISTEMA: AtualizacaoSistema[] = [
   {
+    id: "2026-12-27-auditoria-seguranca-abnt",
+    data: "27/12/2026",
+    titulo: "Blindagem de Segurança, Correções de Bugs e Conformidade ABNT / LGPD",
+    resumo: "Corrigimos os 2 IDORs, XSS em PDFs, SSRF, URLs inseguras, CSV injection, link antigo de consórcio e aplicamos melhorias de acessibilidade ABNT NBR 17225, NBR 14653, NBR 14724 e NBR ISO/IEC 27701.",
+    itens: [
+      {
+        tipo: "corrigido",
+        texto: "Segurança: checagem rigorosa de escopo em anexos de chat e no download .ZIP de pré-cadastros (incluindo suporte ao perfil Imobiliária), proteção contra XSS nos geradores de PDF, bloqueio anti-SSRF na Evolution API, validação contra links javascript:, rate limit em /anuncie e /assinar e proteção contra CSV Injection.",
+      },
+      {
+        tipo: "corrigido",
+        texto: "Isolamento de Consórcio: removido o link antigo /corretor/consorcios da Fila de Hoje do corretor.",
+      },
+      {
+        tipo: "acrescentado",
+        texto: "ABNT & LGPD: link 'Pular para o conteúdo principal', notificações acessíveis por teclado, prefers-reduced-motion, margens A4 formais em contratos/estudo de mercado, renomeação do Estudo de Mercado (NBR 14653), canal DPO em /privacidade e ação 'Anonimizar (LGPD)' na ficha do lead.",
+      },
+    ],
+  },
+  {
     id: "2026-12-27-tour-guiado-sistema",
     data: "27/12/2026",
     titulo: "Tour Guiado Interativo pelo Sistema (1º acesso + botão Tour)",
@@ -159,7 +179,7 @@ export const ATUALIZACOES_SISTEMA: AtualizacaoSistema[] = [
       },
       {
         tipo: "acrescentado",
-        texto: "Conversão & Kanban: Termômetro de Leads (Frio/Morno/Quente 🔥), botão Online/Offline de plantão na roleta, Cadência ativa D+1/D+3/D+7/D+15 na Fila de Hoje e Comparador Público de Propostas (/comparar/[token]).",
+        texto: "Conversão & Kanban: Termômetro de Leads (Frio/Morno/Quente 🔥), botão Online/Offline de plantão na roleta, Cadência ativa D+1/D+3/D+7/D+15 na Fila de Hoje e Comparador Público de Propostas (/comparativo/[token]).",
       },
       {
         tipo: "acrescentado",

@@ -1,7 +1,12 @@
 import { NextResponse } from "next/server";
+import type { Perfil } from "@/generated/prisma/enums";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { ErroNegocio } from "@/lib/result";
 import { abrirArquivo, TIPOS_EXIBICAO_SEGURA } from "@/lib/storage";
+import { exigirAcessoEntidade } from "@/modules/documentos/documentos.service";
+
+const ENTIDADES_ACESSO = new Set(["PreCadastro", "Reserva", "Repasse"]);
 
 export async function GET(
   _req: Request,
@@ -18,6 +23,9 @@ export async function GET(
     where: { id },
     select: {
       empresaId: true,
+      entidade: true,
+      entidadeId: true,
+      autorId: true,
       anexoUrl: true,
       anexoNome: true,
       anexoTipo: true,
@@ -29,6 +37,35 @@ export async function GET(
   }
 
   if (!user.superAdmin && msg.empresaId !== user.empresaId) {
+    return NextResponse.json({ erro: "Sem permissão." }, { status: 403 });
+  }
+
+  if (msg.entidade === "ErroSistema") {
+    if (!user.superAdmin && msg.autorId !== user.id) {
+      return NextResponse.json({ erro: "Sem permissão." }, { status: 403 });
+    }
+  } else if (ENTIDADES_ACESSO.has(msg.entidade)) {
+    const perfilEfetivo: Perfil = user.superAdmin ? "GESTOR" : (user.perfilAtivo ?? user.perfis[0]);
+    try {
+      await exigirAcessoEntidade(
+        {
+          usuarioId: user.id,
+          empresaId: user.empresaId,
+          perfil: perfilEfetivo,
+          imobiliariaId: user.imobiliariaId,
+          correspondenteId: user.correspondenteId,
+          superAdmin: Boolean(user.superAdmin),
+        },
+        msg.entidade as "PreCadastro" | "Reserva" | "Repasse",
+        msg.entidadeId,
+      );
+    } catch (e) {
+      if (e instanceof ErroNegocio) {
+        return NextResponse.json({ erro: e.message }, { status: 403 });
+      }
+      return NextResponse.json({ erro: "Sem permissão." }, { status: 403 });
+    }
+  } else if (!user.superAdmin && !user.perfis?.includes("GESTOR")) {
     return NextResponse.json({ erro: "Sem permissão." }, { status: 403 });
   }
 

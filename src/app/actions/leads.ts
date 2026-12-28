@@ -6,6 +6,7 @@ import { exigirContexto } from "@/lib/auth";
 import { executar, type Resultado } from "@/lib/result";
 import { PAINEIS } from "@/lib/paineis";
 import {
+  anonimizarPessoaDoLead,
   atualizarDadosLead,
   criarLead,
   excluirLead,
@@ -47,6 +48,9 @@ export async function marcarPerdidoAction(perfil: Perfil, id: string, motivo: st
 }
 export async function excluirLeadAction(perfil: Perfil, id: string) {
   return comPerfil(perfil, (ctx) => excluirLead(ctx, id));
+}
+export async function anonimizarLeadLgpdAction(perfil: Perfil, id: string) {
+  return comPerfil(perfil, (ctx) => anonimizarPessoaDoLead(ctx, id));
 }
 export async function verificarDuplicidadeAction(perfil: Perfil, dados: { cpf?: string; cnpj?: string; telefone?: string; email?: string }) {
   return executar(async () => verificarDuplicidade(await exigirContexto(perfil), dados));

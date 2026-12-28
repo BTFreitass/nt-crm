@@ -3,6 +3,7 @@ import { z } from "zod";
 import type { Prisma, TipoIntegracao } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 import { ErroNegocio } from "@/lib/result";
+import { validarUrlWebhookExterno } from "@/lib/seguranca";
 import { escopoLead, escopoReserva, type Contexto } from "@/lib/scope";
 import { registrarHistorico } from "@/modules/historico/historico.service";
 import { recalcularScore } from "@/modules/leads/leads.service";
@@ -44,6 +45,10 @@ export async function listarIntegracoes(ctx: Contexto) {
 export async function salvarIntegracao(ctx: Contexto, dados: unknown) {
   if (ctx.perfil !== "GESTOR") throw new ErroNegocio("Somente o gestor configura integrações.");
   const d = salvarIntegracaoSchema.parse(dados);
+  if (d.baseUrl) {
+    const check = validarUrlWebhookExterno(d.baseUrl);
+    if (!check.ok) throw new ErroNegocio(check.erro);
+  }
 
   const atual = await prisma.integracaoConfig.findUnique({
     where: { empresaId_tipo: { empresaId: ctx.empresaId, tipo: d.tipo } },

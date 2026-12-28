@@ -27,6 +27,8 @@ export function PainelAvaliador({
   const [conservacao, setConservacao] = useState<"REFORMAR" | "BOM" | "NOVO">("BOM");
   const [valorM2Manual, setValorM2Manual] = useState("");
   const [proprietario, setProprietario] = useState("");
+  const [responsavelCreci, setResponsavelCreci] = useState("");
+  const dataEmissao = new Date().toLocaleDateString("pt-BR");
 
   const res = useMemo(
     () =>
@@ -60,7 +62,7 @@ export function PainelAvaliador({
           </p>
         </div>
         <Button onClick={() => window.print()} className="gap-1.5">
-          <Printer className="size-4" /> Imprimir / Salvar Laudo PDF
+          <Printer className="size-4" /> Imprimir / Salvar Estudo de Mercado PDF
         </Button>
       </div>
 
@@ -75,6 +77,10 @@ export function PainelAvaliador({
             <div className="grid gap-1">
               <Label className="text-xs">Nome do proprietário (para constar no PDF)</Label>
               <Input value={proprietario} onChange={(e) => setProprietario(e.target.value)} placeholder="Ex.: João da Silva" />
+            </div>
+            <div className="grid gap-1">
+              <Label className="text-xs">Corretor / CRECI responsável (opcional)</Label>
+              <Input value={responsavelCreci} onChange={(e) => setResponsavelCreci(e.target.value)} placeholder="Ex.: Maria Souza · CRECI 12345-F" />
             </div>
             <div className="grid grid-cols-2 gap-2">
               <div className="grid gap-1">
@@ -150,8 +156,8 @@ export function PainelAvaliador({
           </CardContent>
         </Card>
 
-        {/* Laudo imprimível */}
-        <Card className="lg:col-span-7 border-primary/30">
+        {/* Estudo de Mercado imprimível */}
+        <Card className="documento-abnt lg:col-span-7 border-primary/30">
           <CardHeader className="border-b">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
@@ -161,6 +167,10 @@ export function PainelAvaliador({
                   {tipo} · {areaM2} m² · {quartos} quarto(s) · {vagas} vaga(s) · {bairro}, {cidade}
                   {proprietario ? ` · Proprietário: ${proprietario}` : ""}
                 </CardDescription>
+                <p className="mt-1 text-[11px] text-muted-foreground">
+                  Emitido em {dataEmissao}
+                  {responsavelCreci ? ` · Responsável: ${responsavelCreci}` : ""}
+                </p>
               </div>
               <Badge variant="secondary" className="gap-1">
                 <Sparkles className="size-3" />
@@ -222,7 +232,7 @@ export function PainelAvaliador({
             </div>
 
             <p className="border-t pt-3 text-[11px] text-muted-foreground">
-              Estudo técnico estimativo gerado pelo NT CRM com base comparativa de mercado. Não substitui laudo judicial NBR 14653.
+              Metodologia: Método Comparativo Direto de Dados de Mercado (caráter estimativo comercial). Não substitui laudo de avaliação formal ou PTAM conforme ABNT NBR 14653.
             </p>
           </CardContent>
         </Card>

@@ -1,11 +1,7 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-
-function csvCell(v: unknown): string {
-  const s = v === null || v === undefined ? "" : String(v);
-  return `"${s.replace(/"/g, '""')}"`;
-}
+import { csvCelulaSegura } from "@/lib/seguranca";
 
 export async function GET() {
   const session = await auth();
@@ -50,19 +46,19 @@ export async function GET() {
     "Criado em",
   ];
   const linhas = pastas.map((p) => [
-    csvCell(p.pessoa.nome),
-    csvCell(p.pessoa.cpf ?? ""),
-    csvCell(p.pessoa.telefone ?? ""),
-    csvCell(p.pessoa.email ?? ""),
-    csvCell(p.situacao.nome),
-    csvCell(p.corretor.nome),
-    csvCell(p.correspondente?.razaoSocial ?? ""),
-    csvCell(p.empreendimento.nome),
-    csvCell(p.banco ?? ""),
-    csvCell(Number(p.rendaComprovada).toFixed(2).replace(".", ",")),
-    csvCell(p.valorFinanciamento ? Number(p.valorFinanciamento).toFixed(2).replace(".", ",") : ""),
-    csvCell(p.valorAvaliacao ? Number(p.valorAvaliacao).toFixed(2).replace(".", ",") : ""),
-    csvCell(p.criadoEm.toLocaleString("pt-BR")),
+    csvCelulaSegura(p.pessoa.nome),
+    csvCelulaSegura(p.pessoa.cpf ?? ""),
+    csvCelulaSegura(p.pessoa.telefone ?? ""),
+    csvCelulaSegura(p.pessoa.email ?? ""),
+    csvCelulaSegura(p.situacao.nome),
+    csvCelulaSegura(p.corretor.nome),
+    csvCelulaSegura(p.correspondente?.razaoSocial ?? ""),
+    csvCelulaSegura(p.empreendimento.nome),
+    csvCelulaSegura(p.banco ?? ""),
+    csvCelulaSegura(Number(p.rendaComprovada).toFixed(2).replace(".", ",")),
+    csvCelulaSegura(p.valorFinanciamento ? Number(p.valorFinanciamento).toFixed(2).replace(".", ",") : ""),
+    csvCelulaSegura(p.valorAvaliacao ? Number(p.valorAvaliacao).toFixed(2).replace(".", ",") : ""),
+    csvCelulaSegura(p.criadoEm.toLocaleString("pt-BR")),
   ]);
 
   const csv = "\uFEFF" + [cabecalho.join(";"), ...linhas.map((r) => r.join(";"))].join("\r\n");
@@ -71,6 +67,8 @@ export async function GET() {
     headers: {
       "Content-Type": "text/csv; charset=utf-8",
       "Content-Disposition": `attachment; filename="pre-cadastros-nt-crm.csv"`,
+      "Cache-Control": "private, no-store",
+      "X-Content-Type-Options": "nosniff",
     },
   });
 }

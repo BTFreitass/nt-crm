@@ -1,14 +1,7 @@
 "use client";
 
 import { formatarMoeda } from "@/lib/format";
-
-function escaparHtml(s: string): string {
-  return s
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
-}
+import { corHexSegura, escaparHtml } from "@/lib/seguranca";
 
 /** Abre uma janela de impressão timbrada (pronta para Salvar como PDF) com a proposta Caixa / MCMV. */
 export function imprimirPropostaCaixaPdf(dados: {
@@ -38,7 +31,7 @@ export function imprimirPropostaCaixaPdf(dados: {
 }): boolean {
   const w = window.open("", "_blank", "width=920,height=780");
   if (!w) return false;
-  const cor = dados.corPrimaria || "#e3261c";
+  const cor = corHexSegura(dados.corPrimaria);
   const empresa = escaparHtml(dados.empresaNome || "NT CRM · Proposta Imobiliária");
   const cliente = escaparHtml(dados.clienteNome || "Cliente");
   const emp = dados.empreendimentoNome ? escaparHtml(dados.empreendimentoNome) : null;
@@ -51,6 +44,7 @@ export function imprimirPropostaCaixaPdf(dados: {
   <title>Proposta Financiamento · ${cliente}</title>
   <style>
     * { box-sizing: border-box; }
+    @page { size: A4; margin: 1.5cm; }
     body { font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; color: #0f172a; margin: 0; padding: 24px; background: #fff; }
     .sheet { max-width: 780px; margin: 0 auto; border: 1px solid #e2e8f0; border-radius: 16px; overflow: hidden; }
     .hero { background: ${cor}; color: #fff; padding: 24px 28px; }
@@ -156,7 +150,7 @@ export function imprimirPropostaConsorcioPdf(dados: {
 }): boolean {
   const w = window.open("", "_blank", "width=920,height=780");
   if (!w) return false;
-  const cor = dados.corPrimaria || "#e3261c";
+  const cor = corHexSegura(dados.corPrimaria);
   const empresa = escaparHtml(dados.empresaNome || "NT CRM · Proposta de Consórcio");
   const cliente = escaparHtml(dados.clienteNome || "Cliente");
   const dataHoje = new Date().toLocaleDateString("pt-BR");
@@ -168,6 +162,7 @@ export function imprimirPropostaConsorcioPdf(dados: {
   <title>Proposta Consórcio · ${cliente}</title>
   <style>
     * { box-sizing: border-box; }
+    @page { size: A4; margin: 1.5cm; }
     body { font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; color: #0f172a; margin: 0; padding: 24px; background: #fff; }
     .sheet { max-width: 780px; margin: 0 auto; border: 1px solid #e2e8f0; border-radius: 16px; overflow: hidden; }
     .hero { background: ${cor}; color: #fff; padding: 24px 28px; }

@@ -3,11 +3,11 @@
 import Link from "next/link";
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { AlarmClock, ArrowRightLeft, FolderOpen, ListChecks, Mail, MessageCircle, Phone, ThumbsDown, Trash2 } from "lucide-react";
+import { AlarmClock, ArrowRightLeft, FolderOpen, ListChecks, Mail, MessageCircle, Phone, ShieldCheck, ThumbsDown, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import type { Perfil } from "@/generated/prisma/enums";
 import { moverLeadAction } from "@/app/actions/workflow";
-import { excluirLeadAction, marcarPerdidoAction, transferirLeadAction } from "@/app/actions/leads";
+import { anonimizarLeadLgpdAction, excluirLeadAction, marcarPerdidoAction, transferirLeadAction } from "@/app/actions/leads";
 import { gerarCadenciaLeadAction } from "@/app/actions/cadencia";
 import { formatarData, formatarDataHora, formatarTelefone, linkWhatsApp } from "@/lib/format";
 import { StatusBadge } from "@/components/shared/StatusBadge";
@@ -64,7 +64,7 @@ export function CabecalhoLead({
 }) {
   const router = useRouter();
   const [pendente, startTransition] = useTransition();
-  const [dialogo, setDialogo] = useState<"perdido" | "transferir" | "excluir" | null>(null);
+  const [dialogo, setDialogo] = useState<"perdido" | "transferir" | "excluir" | "anonimizar" | null>(null);
   const [motivo, setMotivo] = useState("");
   const [novoCorretor, setNovoCorretor] = useState("");
   const wa = linkWhatsApp(lead.telefone, `Olá, ${lead.nome.split(" ")[0]}!`);
@@ -226,17 +226,51 @@ export function CabecalhoLead({
             <ThumbsDown /> Marcar como perdido
           </Button>
           {podeExcluir && (
-            <Button
-              variant="destructive"
-              size="sm"
-              className="ml-auto"
-              onClick={() => setDialogo("excluir")}
-            >
-              <Trash2 className="size-4" /> Excluir lead
-            </Button>
+            <div className="ml-auto flex flex-wrap gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setDialogo("anonimizar")}
+                title="Anonimizar dados pessoais do titular conforme LGPD Art. 18"
+              >
+                <ShieldCheck className="size-4 text-primary" /> Anonimizar (LGPD)
+              </Button>
+              <Button
+                variant="destructive"
+                size="sm"
+                onClick={() => setDialogo("excluir")}
+              >
+                <Trash2 className="size-4" /> Excluir lead
+              </Button>
+            </div>
           )}
         </div>
       </CardContent>
+
+      <Dialog open={dialogo === "anonimizar"} onOpenChange={(o) => !o && setDialogo(null)}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Anonimizar dados pessoais (LGPD)?</DialogTitle>
+          </DialogHeader>
+          <p className="text-sm text-muted-foreground">
+            Os dados pessoais identificáveis de <strong className="text-foreground">{lead.nome}</strong> (nome, CPF, e-mail, telefone, endereço, nascimento e cônjuge) serão removidos de forma irreversível, preservando o histórico financeiro e fiscal (LGPD Art. 18).
+          </p>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setDialogo(null)}>
+              Cancelar
+            </Button>
+            <Button
+              variant="destructive"
+              disabled={pendente}
+              onClick={() =>
+                rodar(() => anonimizarLeadLgpdAction(perfil, lead.id), "Dados pessoais anonimizados conforme LGPD.")
+              }
+            >
+              Confirmar anonimização
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={dialogo === "excluir"} onOpenChange={(o) => !o && setDialogo(null)}>
         <DialogContent className="sm:max-w-md">

@@ -29,6 +29,7 @@ export async function GET(
       id: true,
       corretorId: true,
       correspondenteId: true,
+      corretor: { select: { imobiliariaId: true } },
       pessoa: { select: { nome: true } },
     },
   });
@@ -40,7 +41,8 @@ export async function GET(
     ehSuperAdmin ||
     perfis.includes("GESTOR") ||
     perfis.includes("COORDENADOR") ||
-    perfis.includes("CORRESPONDENTE") ||
+    (perfis.includes("CORRESPONDENTE") && Boolean(u.correspondenteId) && pc.correspondenteId === u.correspondenteId) ||
+    (perfis.includes("IMOBILIARIA") && Boolean(u.imobiliariaId) && pc.corretor.imobiliariaId === u.imobiliariaId) ||
     pc.corretorId === u.id;
   if (!podeVer) return NextResponse.json({ erro: "Sem permissão." }, { status: 403 });
 
@@ -100,6 +102,7 @@ export async function GET(
       "Content-Type": "application/zip",
       "Content-Disposition": `attachment; filename="${nomeZip}"`,
       "Cache-Control": "private, no-store",
+      "X-Content-Type-Options": "nosniff",
     },
   });
 }

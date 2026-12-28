@@ -42,19 +42,8 @@ export async function obterFilaHojeCorretor(ctx: Contexto): Promise<DadosFilaHoj
   const ha48h = new Date(Date.now() - 48 * 3_600_000);
   const ha18h = new Date(Date.now() - 18 * 3_600_000);
 
-  const [simsCaixa, simsConsorcio, pastas, docsRecusados, leadsAtivos] = await Promise.all([
+  const [simsCaixa, pastas, docsRecusados, leadsAtivos] = await Promise.all([
     prisma.simulacaoFinanciamento
-      .findMany({
-        where: {
-          empresaId: ctx.empresaId,
-          corretorId: ctx.usuarioId,
-          ultimaVisualizacaoEm: { gte: ha48h },
-        },
-        orderBy: { ultimaVisualizacaoEm: "desc" },
-        take: 6,
-      })
-      .catch(() => []),
-    prisma.simulacaoConsorcio
       .findMany({
         where: {
           empresaId: ctx.empresaId,
@@ -114,8 +103,8 @@ export async function obterFilaHojeCorretor(ctx: Contexto): Promise<DadosFilaHoj
 
   const recusadosPorPasta = new Map(docsRecusados.map((d) => [d.entidadeId, d._count._all]));
 
-  const simulacoesAbertas: ItemSimulacaoAberta[] = [
-    ...simsCaixa.map((s) => ({
+  const simulacoesAbertas: ItemSimulacaoAberta[] = simsCaixa
+    .map((s) => ({
       id: `cx-${s.id}`,
       origem: "CAIXA" as const,
       clienteNome: s.clienteNome,
@@ -128,18 +117,7 @@ export async function obterFilaHojeCorretor(ctx: Contexto): Promise<DadosFilaHoj
         : s.leadId
           ? `/corretor/leads/${s.leadId}`
           : "/corretor",
-    })),
-    ...simsConsorcio.map((s) => ({
-      id: `cs-${s.id}`,
-      origem: "CONSORCIO" as const,
-      clienteNome: s.clienteNome,
-      telefone: s.clienteTelefone,
-      resumo: `Consórcio ${s.administradora} · ${s.nome}`,
-      visualizacoes: s.visualizacoes,
-      ultimaVisualizacaoEm: (s.ultimaVisualizacaoEm ?? s.criadoEm).toISOString(),
-      linkDestino: "/corretor/consorcios",
-    })),
-  ]
+    }))
     .sort((a, b) => b.ultimaVisualizacaoEm.localeCompare(a.ultimaVisualizacaoEm))
     .slice(0, 6);
 
