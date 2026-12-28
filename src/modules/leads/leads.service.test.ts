@@ -24,36 +24,48 @@ afterAll(async () => {
   await limparCenario(c);
 });
 
+const baseLead = {
+  nascimento: "1990-05-10",
+  rg: "1234567",
+  regimeTrabalho: "CLT",
+  profissao: "Analista",
+  rendaFamiliar: "5000",
+  tem3AnosCarteira: "Sim",
+  email: "maria@x.com",
+  estadoCivil: "Solteiro(a)",
+  possuiDependentes: "Não",
+};
+
 describe("leads", () => {
   it("corretor cria lead para si, na situação inicial", async () => {
-    const r = await criarLead(c.ctx.corretor1, { nome: "Maria Nova", telefone: "(79) 98888-1111", empreendimentoId: empId, email: "maria@x.com" });
+    const r = await criarLead(c.ctx.corretor1, { ...baseLead, nome: "Maria Nova", telefone: "(79) 98888-1111", empreendimentoId: empId, cpf: "52998224725" });
     const lead = await prisma.lead.findUniqueOrThrow({ where: { id: r.id }, include: { situacao: true } });
     expect(lead).toMatchObject({ corretorId: c.usuarios.corretor1.id, imobiliariaId: c.usuarios.corretor1.imobiliariaId });
     expect(lead.situacao.nome).toBe("Novo");
-    expect(lead.score).toBe(25); // telefone + e-mail + empreendimento
+    expect(lead.score).toBe(50); // telefone + e-mail + cpf + renda + empreendimento + perfil
     expect(r.pessoaReaproveitada).toBe(false);
   });
 
   it("reaproveita a pessoa pelo telefone e avisa", async () => {
     expect((await verificarDuplicidade(c.ctx.corretor2, { telefone: "79988881111" })).existe).toBe(true);
-    const r = await criarLead(c.ctx.corretor2, { nome: "Maria (de novo)", telefone: "79988881111", empreendimentoId: empId });
+    const r = await criarLead(c.ctx.corretor2, { ...baseLead, nome: "Maria (de novo)", telefone: "79988881111", empreendimentoId: empId, cpf: "11144477735" });
     expect(r.pessoaReaproveitada).toBe(true);
     const pessoas = await prisma.pessoa.count({ where: { empresaId: c.empresas.empA.id, telefone: "79988881111" } });
     expect(pessoas).toBe(1);
   });
 
   it("recusa CPF inválido e empreendimento fora do escopo", async () => {
-    await expect(criarLead(c.ctx.corretor1, { nome: "X Y", telefone: "79999990000", empreendimentoId: empId, cpf: "111.111.111-11" })).rejects.toThrow();
-    await expect(criarLead(c.ctx.corretor3, { nome: "X Y", telefone: "79999990000", empreendimentoId: empId })).rejects.toThrow("Empreendimento inválido");
+    await expect(criarLead(c.ctx.corretor1, { ...baseLead, nome: "X Y", telefone: "79999990000", empreendimentoId: empId, cpf: "111.111.111-11" })).rejects.toThrow();
+    await expect(criarLead(c.ctx.corretor3, { ...baseLead, nome: "X Y", telefone: "79999990000", empreendimentoId: empId, cpf: "12345678909", email: "xy@x.com" })).rejects.toThrow("Empreendimento inválido");
   });
 
   it("imobiliária precisa escolher corretor da própria equipe", async () => {
-    await expect(criarLead(c.ctx.gerenteX, { nome: "Sem Corretor", telefone: "79911112222", empreendimentoId: empId })).rejects.toThrow("Escolha o corretor");
+    await expect(criarLead(c.ctx.gerenteX, { ...baseLead, nome: "Sem Corretor", telefone: "79911112222", empreendimentoId: empId, cpf: "98765432100", email: "sem@x.com" })).rejects.toThrow("Escolha o corretor");
     await expect(
-      criarLead(c.ctx.gerenteX, { nome: "Outro Time", telefone: "79911112222", empreendimentoId: empId, corretorId: c.usuarios.corretor3.id }),
+      criarLead(c.ctx.gerenteX, { ...baseLead, nome: "Outro Time", telefone: "79911112222", empreendimentoId: empId, cpf: "98765432100", email: "outro@x.com", corretorId: c.usuarios.corretor3.id }),
     ).rejects.toThrow("Corretor inválido");
-    const r = await criarLead(c.ctx.gerenteX, { nome: "Do Time", telefone: "79911112222", empreendimentoId: empId, corretorId: c.usuarios.corretor2.id });
-    expect((await prisma.notificacao.findFirst({ where: { usuarioId: c.usuarios.corretor2.id, titulo: "Novo lead para você" } }))?.link).toContain(r.id);
+    const r = await criarLead(c.ctx.gerenteX, { ...baseLead, nome: "Do Time", telefone: "79911112222", empreendimentoId: empId, cpf: "98765432100", email: "dotime@x.com", corretorId: c.usuarios.corretor2.id });
+    expect((await prisma.notificacao.findFirst({ where: { usuarioId: c.usuarios.corretor2.id, titulo: "Novo lead atribuído" } }))?.link).toContain(r.id);
   });
 
   it("interação aumenta o score; visita soma 30", async () => {

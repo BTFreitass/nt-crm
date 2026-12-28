@@ -73,7 +73,7 @@ describe("ciclo pós-venda: repasse e comissões", () => {
   it("correspondente conduz o repasse até o recurso liberado (campos exigidos por etapa)", async () => {
     const rp = (await listarRepasses(ctxCorr, {})).itens[0];
     await expect(mover(c.ctx.corretor1, "Repasse", rp.id, sit.REPASSE["Engenharia / avaliação"])).rejects.toThrow("Seu perfil não pode");
-    await expect(mover(ctxCorr, "Repasse", rp.id, sit.REPASSE["Engenharia / avaliação"])).rejects.toThrow("Valor de avaliação");
+    await expect(mover(c.ctx.gestorA, "Repasse", rp.id, sit.REPASSE["Engenharia / avaliação"])).rejects.toThrow("Valor de avaliação");
     await atualizarRepasse(ctxCorr, rp.id, { valorFinanciado: "200.000", valorAvaliacao: "260.000", banco: "Caixa", numeroContrato: "8.4444.1", dataAssinatura: "2026-12-10", dataRegistro: "2027-01-10", dataLiberacao: "2027-01-20" });
     for (const etapa of ["Engenharia / avaliação", "Conformidade", "Emissão do contrato", "Assinatura", "Registro em cartório", "Recurso liberado"]) {
       await mover(ctxCorr, "Repasse", rp.id, sit.REPASSE[etapa]);

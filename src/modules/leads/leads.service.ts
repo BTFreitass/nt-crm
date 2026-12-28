@@ -106,8 +106,8 @@ export async function opcoesLeads(ctx: Contexto) {
 }
 
 /** Corretores (e gestores/coordenadores) ativos que o perfil enxerga (transferência, filtro, responsável). */
-export async function listarCorretores(ctx: Contexto) {
-  return prisma.usuario.findMany({
+export async function listarCorretores(ctx: Contexto, db: Tx | typeof prisma = prisma) {
+  return db.usuario.findMany({
     where: {
       ...escopoUsuario(ctx),
       ativo: true,

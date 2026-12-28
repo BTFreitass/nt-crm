@@ -190,7 +190,7 @@ export async function criarReserva(ctx: Contexto, dados: unknown) {
       if (await tx.reserva.findFirst({ where: { unidadeId: unidade.id, ativa: true } })) throw new ErroNegocio("Esta unidade já tem uma reserva ativa.");
 
       // Preço e desconto
-      const tabela = await tabelaVigente(ctx.empresaId, unidade.bloco.etapa.empreendimentoId);
+      const tabela = await tabelaVigente(ctx.empresaId, unidade.bloco.etapa.empreendimentoId, new Date(), tx);
       if (!tabela) throw new ErroNegocio("Não há tabela de preço vigente para este empreendimento.");
       const item = await tx.tabelaPrecoItem.findUnique({ where: { tabelaId_unidadeId: { tabelaId: tabela.id, unidadeId: unidade.id } } });
       if (!item) throw new ErroNegocio("A unidade não tem preço na tabela vigente.");
@@ -217,7 +217,7 @@ export async function criarReserva(ctx: Contexto, dados: unknown) {
         pessoaId = pessoa.id;
       }
       if (podeEscolherCorretor(ctx) && d.corretorId) {
-        const c = (await listarCorretores(ctx)).find((x) => x.id === d.corretorId);
+        const c = (await listarCorretores(ctx, tx)).find((x) => x.id === d.corretorId);
         if (!c) throw new ErroNegocio("Corretor inválido.");
         corretorId = c.id;
       }

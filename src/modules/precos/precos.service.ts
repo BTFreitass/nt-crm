@@ -1,5 +1,5 @@
 import "server-only";
-import { prisma } from "@/lib/prisma";
+import { prisma, type Tx } from "@/lib/prisma";
 import { ErroNegocio } from "@/lib/result";
 import { escopoEmpreendimento, type Contexto } from "@/lib/scope";
 import { registrarDiferencas, registrarHistorico } from "@/modules/historico/historico.service";
@@ -38,8 +38,8 @@ export async function obterTabela(ctx: Contexto, id: string) {
 }
 
 /** Tabela vigente (ativa e dentro da vigência) do empreendimento na data. */
-export async function tabelaVigente(empresaId: string, empreendimentoId: string, data = new Date()) {
-  return prisma.tabelaPreco.findFirst({
+export async function tabelaVigente(empresaId: string, empreendimentoId: string, data = new Date(), db: Tx | typeof prisma = prisma) {
+  return db.tabelaPreco.findFirst({
     where: {
       empresaId,
       empreendimentoId,
