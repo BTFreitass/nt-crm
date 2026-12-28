@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { abrirArquivo } from "@/lib/storage";
+import { abrirArquivo, TIPOS_EXIBICAO_SEGURA } from "@/lib/storage";
 
 export async function GET(
   _req: Request,
@@ -37,13 +37,17 @@ export async function GET(
     if ("redirecionar" in aberto) {
       return NextResponse.redirect(aberto.redirecionar);
     }
-    const contentType = msg.anexoTipo || "application/octet-stream";
+    const mime = (msg.anexoTipo ?? "").toLowerCase();
+    const seguro = TIPOS_EXIBICAO_SEGURA.has(mime) || mime.startsWith("audio/");
+    const disposicao = seguro ? "inline" : "attachment";
     return new NextResponse(new Uint8Array(aberto.conteudo), {
       status: 200,
       headers: {
-        "Content-Type": contentType,
+        "Content-Type": seguro ? mime : "application/octet-stream",
         "Cache-Control": "private, max-age=300",
-        "Content-Disposition": `inline; filename="${(msg.anexoNome || "anexo").replace(/"/g, "")}"`,
+        "Content-Disposition": `${disposicao}; filename*=UTF-8''${encodeURIComponent(msg.anexoNome || "anexo")}`,
+        "X-Content-Type-Options": "nosniff",
+        ...(seguro ? {} : { "Content-Security-Policy": "sandbox; default-src 'none'" }),
       },
     });
   } catch {

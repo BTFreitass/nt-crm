@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import type { Perfil } from "@/generated/prisma/enums";
 import { exigirContexto } from "@/lib/auth";
+import { exigirLimiteIpAction } from "@/lib/protecao-ip";
 import { executar, type Resultado } from "@/lib/result";
 import {
   capturarLeadCartaoBio,
@@ -45,5 +46,15 @@ export async function capturarLeadCartaoBioAction(
   slug: string,
   dados: { nome: string; telefone: string; renda?: string; interesse?: string },
 ): Promise<Resultado<{ ok: boolean }>> {
-  return executar(async () => capturarLeadCartaoBio(slug, dados));
+  return executar(async () => {
+    await exigirLimiteIpAction({
+      escopo: "cartao_bio_lead",
+      rota: "/c",
+      limite: 10,
+      janelaMs: 10 * 60_000,
+      strikesParaBloqueio: 3,
+      bloqueioMs: 15 * 60_000,
+    });
+    return capturarLeadCartaoBio(slug, dados);
+  });
 }

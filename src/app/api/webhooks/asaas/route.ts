@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { timingSafeEqual } from "node:crypto";
 import { prisma } from "@/lib/prisma";
+import { protegerApiPorIp } from "@/lib/protecao-ip";
+import { registrarLogSistema } from "@/modules/auditoria/auditoria.service";
 import { notificarLideranca } from "@/modules/notificacoes/notificacoes.service";
 
 const CREDITO_INDICACAO_PADRAO = 100;
@@ -16,6 +18,16 @@ function tokenIgual(recebido: string, esperado: string) {
  * Configure a URL /api/webhooks/asaas no painel do Asaas e ASAAS_WEBHOOK_TOKEN na Vercel (obrigatório em produção).
  */
 export async function POST(request: Request) {
+  const bloqueio = await protegerApiPorIp(request, {
+    escopo: "webhook_asaas",
+    rota: "/api/webhooks/asaas",
+    limite: 60,
+    janelaMs: 60_000,
+    strikesParaBloqueio: 3,
+    bloqueioMs: 15 * 60_000,
+  });
+  if (bloqueio) return bloqueio;
+
   const tokenEsperado = process.env.ASAAS_WEBHOOK_TOKEN;
   if (!tokenEsperado) {
     // Sem token configurado, qualquer um poderia dar baixa em faturas ou bloquear empresas.
@@ -23,6 +35,14 @@ export async function POST(request: Request) {
       return NextResponse.json({ ok: false, erro: "ASAAS_WEBHOOK_TOKEN não configurado." }, { status: 503 });
     }
   } else if (!tokenIgual(request.headers.get("asaas-access-token") ?? "", tokenEsperado)) {
+    void registrarLogSistema({
+      nivel: "WARN",
+      categoria: "SEGURANCA",
+      modulo: "WebhookAsaas",
+      acao: "token_invalido",
+      mensagem: "Tentativa de chamada ao webhook Asaas com token inválido",
+      rota: "/api/webhooks/asaas",
+    });
     return NextResponse.json({ ok: false, erro: "Token inválido." }, { status: 401 });
   }
 

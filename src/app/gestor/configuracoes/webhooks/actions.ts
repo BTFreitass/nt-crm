@@ -5,6 +5,7 @@ import { exigirContexto } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { ErroNegocio, executar, type Resultado } from "@/lib/result";
 import { processarVencimentos, type ResultadoVencimentos } from "@/modules/automacoes/vencimentos.service";
+import { processarAniversariosHoje } from "@/modules/automacoes/rotina-diaria.service";
 import { alternarWebhook, criarWebhook, excluirWebhook, processarWebhookLead } from "@/modules/webhooks/webhooks.service";
 
 const ROTA = "/gestor/configuracoes/webhooks";
@@ -36,12 +37,13 @@ export async function excluirWebhookAction(id: string): Promise<Resultado<undefi
   });
 }
 
-export async function executarVencimentosAction(): Promise<Resultado<ResultadoVencimentos>> {
+export async function executarVencimentosAction(): Promise<Resultado<ResultadoVencimentos & { aniversariantesNotificados: number }>> {
   return executar(async () => {
     const ctx = await exigirContexto("GESTOR");
     const r = await processarVencimentos({ empresaId: ctx.empresaId, usuarioExecutorId: ctx.usuarioId });
+    const { aniversariantesNotificados } = await processarAniversariosHoje({ empresaId: ctx.empresaId });
     revalidatePath(ROTA);
-    return r;
+    return { ...r, aniversariantesNotificados };
   });
 }
 

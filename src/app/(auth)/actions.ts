@@ -16,6 +16,7 @@ import {
   verificarCredenciais,
 } from "@/modules/auth/auth.service";
 import { ErroNegocio, executar, falha, type Resultado } from "@/lib/result";
+import { exigirLimiteIpAction } from "@/lib/protecao-ip";
 import { trocarSenha } from "@/modules/usuarios/usuarios.service";
 import { registrarLogSistema } from "@/modules/auditoria/auditoria.service";
 
@@ -24,6 +25,19 @@ export async function loginAction(
   dados: unknown,
   voltar?: string,
 ): Promise<Resultado<{ destino?: string; exigeTotp?: boolean }>> {
+  try {
+    await exigirLimiteIpAction({
+      escopo: "auth_login",
+      rota: "/login",
+      limite: 20,
+      janelaMs: 5 * 60_000,
+      strikesParaBloqueio: 3,
+      bloqueioMs: 15 * 60_000,
+      mensagem: "Muitas tentativas de acesso deste dispositivo. Aguarde alguns minutos.",
+    });
+  } catch (e) {
+    return falha(e instanceof Error ? e.message : "Muitas tentativas.");
+  }
   const parsed = loginSchema.safeParse(dados);
   if (!parsed.success) return falha(parsed.error.issues[0].message);
   // Só confere aqui: o código de recuperação do 2FA é consumido no authorize() do signIn.
@@ -152,6 +166,15 @@ export async function desativar2faAction(senhaAtual: string): Promise<Resultado<
 
 export async function recuperarSenhaAction(dados: unknown): Promise<Resultado<undefined>> {
   return executar(async () => {
+    await exigirLimiteIpAction({
+      escopo: "auth_recuperar",
+      rota: "/recuperar-senha",
+      limite: 5,
+      janelaMs: 15 * 60_000,
+      strikesParaBloqueio: 3,
+      bloqueioMs: 30 * 60_000,
+      mensagem: "Muitas solicitações de recuperação de senha. Aguarde alguns minutos.",
+    });
     const { email } = recuperarSchema.parse(dados);
     await solicitarRecuperacao(email, await urlBaseDoSite());
     return undefined;

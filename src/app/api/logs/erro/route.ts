@@ -1,11 +1,21 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
+import { protegerApiPorIp } from "@/lib/protecao-ip";
 import { registrarLogSistema } from "@/modules/auditoria/auditoria.service";
 
 /**
  * Recebe erros capturados pelo navegador (Error Boundary global) e grava em LogSistema.
  */
 export async function POST(req: Request) {
+  const bloqueio = await protegerApiPorIp(req, {
+    escopo: "logs_erro",
+    rota: "/api/logs/erro",
+    limite: 20,
+    janelaMs: 60_000,
+    strikesParaBloqueio: 3,
+    bloqueioMs: 15 * 60_000,
+  });
+  if (bloqueio) return bloqueio;
   try {
     const body = (await req.json().catch(() => ({}))) as {
       mensagem?: string;

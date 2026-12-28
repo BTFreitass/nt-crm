@@ -20,6 +20,30 @@ export type AtualizacaoSistema = {
  */
 export const ATUALIZACOES_SISTEMA: AtualizacaoSistema[] = [
   {
+    id: "2026-12-27-fase2-seguranca-automacoes",
+    data: "27/12/2026",
+    titulo: "Fase 2: Blindagem de Segurança, Rate Limit / Bloqueio de IP e Cron Diário",
+    resumo: "Reforçamos cabeçalhos HTTP de segurança, proteção anti-spam com bloqueio automático de IP auditado em Logs & Auditoria e automações diárias de aniversário e trial.",
+    itens: [
+      {
+        tipo: "acrescentado",
+        texto: "Cabeçalhos de segurança (HSTS, X-Frame-Options, X-Content-Type-Options, Referrer-Policy, Permissions-Policy mantendo microfone no chat e CSP estrutural) e proteção contra XSS em anexos de chat.",
+      },
+      {
+        tipo: "acrescentado",
+        texto: "Rate limit e bloqueio temporário de IP anti-spam em webhooks (/leads e /asaas), APIs públicas, login, cadastro, recuperação de senha, captura de leads (Site, Vitrine e Cartão Bio) e envio público de documentos, com auditoria na aba Segurança do Super-Admin.",
+      },
+      {
+        tipo: "acrescentado",
+        texto: "Cron diário (/api/cron/vencimentos): agora também envia notificações automáticas de aniversário de clientes (sem duplicar no dia) e alertas de vencimento de trial (D-3, D-1, hoje e expirado) para Gestores e Super-Admin.",
+      },
+      {
+        tipo: "modificado",
+        texto: "Comparação em tempo constante (timingSafeEqual) para CRON_SECRET e botão de execução manual em Configurações → Webhooks também processando aniversariantes do dia.",
+      },
+    ],
+  },
+  {
     id: "2026-12-27-fase1-fechamento-fluxos",
     data: "27/12/2026",
     titulo: "Fase 1: Indicação Automática, Etiquetas no Kanban, Web Push e Resumo do Dia",

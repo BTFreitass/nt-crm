@@ -70,7 +70,7 @@ export function GerenciadorWebhooks({
         return;
       }
       toast.success(
-        `Vencimentos processados: ${r.data.reservasCanceladas} reserva(s) expirada(s), ${r.data.leadsProcessados} lead(s) verificado(s) (${r.data.leadsRedistribuidos} redistribuído(s)).`,
+        `Rotina executada: ${r.data.reservasCanceladas} reserva(s) expirada(s), ${r.data.leadsProcessados} lead(s) verificado(s) (${r.data.leadsRedistribuidos} redistribuído(s)) e ${r.data.aniversariantesNotificados} aviso(s) de aniversário.`,
       );
     });
   }
@@ -85,7 +85,7 @@ export function GerenciadorWebhooks({
               <Clock className="size-4" /> Vencimento automático (leads e reservas)
             </CardTitle>
             <CardDescription>
-              Roda automaticamente todo dia na Vercel (`/api/cron/vencimentos`), expirando reservas fora do prazo e redistribuindo leads vencidos pela roleta.
+              Roda automaticamente todo dia na Vercel (`/api/cron/vencimentos`), expirando reservas fora do prazo, redistribuindo leads vencidos pela roleta, avisando aniversariantes do dia e alertando sobre vencimento de trials.
             </CardDescription>
           </div>
           <Button variant="outline" disabled={pendente} onClick={rodarVencimentos}>
