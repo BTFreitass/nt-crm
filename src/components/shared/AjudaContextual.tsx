@@ -2,8 +2,9 @@
 
 import { useState } from "react";
 import { usePathname } from "next/navigation";
-import { HelpCircle, Lightbulb, X } from "lucide-react";
+import { Compass, HelpCircle, Lightbulb, X } from "lucide-react";
 import { obterAjudaDaRota } from "@/lib/ajuda-telas";
+import { EVENTO_ABRIR_TOUR } from "@/lib/tour-sistema";
 import { Button } from "@/components/ui/button";
 
 /**
@@ -64,6 +65,18 @@ export function AjudaContextual() {
               <span>{ajuda.dica}</span>
             </div>
           )}
+
+          <button
+            type="button"
+            onClick={() => {
+              setFixado(false);
+              setHover(false);
+              window.dispatchEvent(new CustomEvent(EVENTO_ABRIR_TOUR));
+            }}
+            className="mt-3 flex w-full items-center justify-center gap-1.5 rounded-md border border-primary/30 bg-primary/10 px-2.5 py-1.5 text-xs font-medium text-primary transition-colors hover:bg-primary/20"
+          >
+            <Compass className="size-3.5" /> Iniciar Tour guiado pelo sistema
+          </button>
         </div>
       )}
     </div>

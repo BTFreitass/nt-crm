@@ -2,10 +2,11 @@
 
 import Link from "next/link";
 import { useTheme } from "next-themes";
-import { LayoutGrid, LogOut, Monitor, Moon, Shield, Smartphone, Sun, UserRound } from "lucide-react";
+import { Compass, LayoutGrid, LogOut, Monitor, Moon, Shield, Smartphone, Sun, UserRound } from "lucide-react";
 import type { Perfil } from "@/generated/prisma/enums";
 import { sairAction } from "@/app/actions/shell";
 import { PAINEIS } from "@/lib/paineis";
+import { EVENTO_ABRIR_TOUR } from "@/lib/tour-sistema";
 import { iniciais } from "@/lib/format";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
@@ -53,6 +54,9 @@ export function MenuUsuario({
           <Link href={`${PAINEIS[perfilAtual].rota}/meus-dados`}>
             <UserRound /> Meus dados
           </Link>
+        </DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => window.dispatchEvent(new CustomEvent(EVENTO_ABRIR_TOUR))}>
+          <Compass /> Tour pelo sistema (guia)
         </DropdownMenuItem>
         {(perfilAtual === "CORRETOR" || perfilAtual === "GESTOR") && (
           <DropdownMenuItem asChild>

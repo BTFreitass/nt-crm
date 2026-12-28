@@ -20,6 +20,26 @@ export type AtualizacaoSistema = {
  */
 export const ATUALIZACOES_SISTEMA: AtualizacaoSistema[] = [
   {
+    id: "2026-12-27-tour-guiado-sistema",
+    data: "27/12/2026",
+    titulo: "Tour Guiado Interativo pelo Sistema (1º acesso + botão Tour)",
+    resumo: "Novo guia interativo que abre automaticamente no primeiro login de cada painel e fica sempre disponível no topo para apresentar cada tela e funcionalidade.",
+    itens: [
+      {
+        tipo: "acrescentado",
+        texto: "Abertura automática no 1º acesso (salva por usuário e painel), com opção de rever a qualquer momento pelo botão 'Tour' na barra superior, no menu do seu avatar ou dentro do '?'.",
+      },
+      {
+        tipo: "acrescentado",
+        texto: "Roteiro adaptado para todos os 8 painéis e módulos habilitados: explica o que cada tela faz, lista tarefas principais, dicas práticas e traz um 'Mapa de telas' completo.",
+      },
+      {
+        tipo: "acrescentado",
+        texto: "Modo guiado flutuante: clique em 'Abrir esta tela no modo guiado' para navegar pelas telas reais enquanto o card compacto acompanha no canto inferior direito.",
+      },
+    ],
+  },
+  {
     id: "2026-12-27-fase3-escala-saas",
     data: "27/12/2026",
     titulo: "Fase 3: Presets de Onboarding, Domínio Próprio, Automação WhatsApp e Backup .ZIP",

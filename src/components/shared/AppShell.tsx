@@ -5,6 +5,7 @@ import { Logo } from "@/components/shared/Logo";
 import { TopMenu } from "@/components/shared/TopMenu";
 import { BuscaGlobal } from "@/components/shared/BuscaGlobal";
 import { AjudaContextual } from "@/components/shared/AjudaContextual";
+import { TourSistema } from "@/components/shared/TourSistema";
 import { CalculadoraRapida } from "@/components/shared/CalculadoraRapida";
 import { BotaoPrivacidade } from "@/components/shared/BotaoPrivacidade";
 import { RastreadorAcesso } from "@/components/shared/UltimosAcessos";
@@ -77,7 +78,7 @@ export async function AppShell({ perfil, children }: { perfil: Perfil; children:
           </Link>
           <SeletorPainel perfilAtual={perfil} perfisDisponiveis={perfis} ehAdmin={ehSuperAdmin} />
           <TopMenu itens={menuDoPainel(perfil, modulosDesativados)} />
-          <div className="ml-auto flex shrink-0 items-center gap-0.5 sm:gap-1">
+          <div data-tour="atalhos-topo" className="ml-auto flex shrink-0 items-center gap-0.5 sm:gap-1">
             {perfil === "CORRETOR" && <BotaoOnlineRoleta inicial={usuarioOnline?.onlineRoleta ?? true} />}
             <BuscaGlobal perfil={perfil} />
             {!off.has("mensagens") &&
@@ -104,6 +105,12 @@ export async function AppShell({ perfil, children }: { perfil: Perfil; children:
             <div className="hidden md:inline-flex">
               <BotaoPrivacidade />
             </div>
+            <TourSistema
+              usuarioId={ctx.usuarioId}
+              nomeUsuario={ctx.nome}
+              perfil={perfil}
+              modulosDesativados={modulosDesativados}
+            />
             <div className="hidden md:inline-flex">
               <AjudaContextual />
             </div>
