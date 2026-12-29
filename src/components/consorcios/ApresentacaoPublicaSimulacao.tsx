@@ -171,7 +171,7 @@ export function ApresentacaoPublicaSimulacao({
   const [subviewComparacao, setSubviewComparacao] = useState<null | "FINANCIAMENTO" | "AVISTA" | "EXTRAS">(null);
   const [etapaFin, setEtapaFin] = useState<0 | 1 | 2>(0);
   const [tabelaFin, setTabelaFin] = useState<"PRICE" | "SAC">("PRICE");
-  const [cetComIncc, setCetComIncc] = useState(true);
+  const [cetComIncc, setCetComIncc] = useState(false);
   const [perfilOportunidade, setPerfilOportunidade] = useState<"CONSERVADOR" | "MODERADO">("CONSERVADOR");
 
   // Modal flutuante Tabela & Gráfico
@@ -234,7 +234,8 @@ export function ApresentacaoPublicaSimulacao({
   const fin = resultado.comparativos.financiamento;
   const finTotal = tabelaFin === "PRICE" ? fin.priceTotalPago : fin.sacTotalPago;
   const finJuros = tabelaFin === "PRICE" ? fin.priceJuros : fin.sacJuros;
-  const economiaFin = tabelaFin === "PRICE" ? fin.economiaPrice : fin.economiaSac;
+  const consorcioTotalComparativo = cetComIncc ? resultado.totalPagoComIncc : resultado.totalPago;
+  const economiaFin = finTotal - consorcioTotalComparativo;
   const economiaPct = finTotal > 0 ? (economiaFin / finTotal) * 100 : 0;
 
   const cetSemIncc = p.prazoMeses > 0 ? ((p.taxaAdmPct + p.fundoReservaPct) / (p.prazoMeses / 12)) : 0;
@@ -243,7 +244,7 @@ export function ApresentacaoPublicaSimulacao({
   // Custo de oportunidade (entrada aplicada em renda fixa)
   const taxaOpAa = perfilOportunidade === "CONSERVADOR" ? p.rendaFixaAa : p.rendaFixaAa + 2.5;
   const rendimentoEntrada = fin.entrada * (Math.pow(1 + taxaOpAa / 100, p.financiamentoPrazoMeses / 12) - 1);
-  const custoRealConsorcio = Math.max(0, resultado.totalPago - rendimentoEntrada * 0.25);
+  const custoRealConsorcio = Math.max(0, consorcioTotalComparativo - rendimentoEntrada * 0.25);
 
   function abrirWhatsApp(msgExtra?: string) {
     const msg =
@@ -1212,8 +1213,19 @@ export function ApresentacaoPublicaSimulacao({
                         </div>
                       </div>
                       <div className="mt-4 border-t pt-3">
-                        <span className="text-xs text-slate-500">Custo total</span>
-                        <p className="text-2xl font-extrabold tabular-nums text-emerald-600">{formatarMoeda(resultado.totalPago)}</p>
+                        <span className="text-xs text-slate-500">
+                          Custo total ({cetComIncc ? `c/ INCC ${p.correcaoAnualPct}% a.a.` : "valores de hoje · sem INCC"})
+                        </span>
+                        <p className="text-2xl font-extrabold tabular-nums text-emerald-600">
+                          {formatarMoeda(consorcioTotalComparativo)}
+                        </p>
+                        {resultado.totalReajusteIncc > 0 && (
+                          <p className="mt-0.5 text-[11px] text-slate-500">
+                            {cetComIncc
+                              ? `Sem INCC (valores de hoje): ${formatarMoeda(resultado.totalPago)}`
+                              : `Projetado c/ INCC ${p.correcaoAnualPct}% a.a.: ${formatarMoeda(resultado.totalPagoComIncc)}`}
+                          </p>
+                        )}
                       </div>
                     </div>
                   </div>

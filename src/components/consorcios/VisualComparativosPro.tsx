@@ -23,10 +23,14 @@ export function VisualComparativosPro({
   onEscolherOferta?: (nivel: string, credito: number, parcela: number) => void;
 }) {
   const [tabelaFin, setTabelaFin] = useState<"PRICE" | "SAC">("PRICE");
+  const [comIncc, setComIncc] = useState(false);
   const [abaTabela, setAbaTabela] = useState<"tabela" | "grafico">("tabela");
   const [mostrarTodosMeses, setMostrarTodosMeses] = useState(false);
 
   const fin = resultado.comparativos.financiamento;
+  const totalConsorcioExibido = comIncc ? resultado.totalPagoComIncc : resultado.totalPago;
+  const totalFinExibido = tabelaFin === "PRICE" ? fin.priceTotalPago : fin.sacTotalPago;
+  const economiaExibida = Math.max(0, totalFinExibido - totalConsorcioExibido);
   const avista = resultado.comparativos.compraAVista;
   const venda = resultado.comparativos.vendaCarta;
   const pat = resultado.comparativos.patrimonial;
@@ -119,19 +123,43 @@ export function VisualComparativosPro({
                 <CardTitle className="flex items-center gap-2 text-base">
                   <Landmark className="size-4 text-primary" /> Consórcio × Financiamento
                 </CardTitle>
-                <div className="flex gap-1 rounded-md border bg-muted/40 p-0.5 text-xs">
-                  {(["PRICE", "SAC"] as const).map((t) => (
-                    <button
-                      key={t}
-                      type="button"
-                      onClick={() => setTabelaFin(t)}
-                      className={`rounded px-2.5 py-0.5 font-medium transition-colors ${
-                        tabelaFin === t ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"
-                      }`}
-                    >
-                      {t}
-                    </button>
-                  ))}
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {resultado.totalReajusteIncc > 0 && (
+                    <div className="flex gap-1 rounded-md border bg-muted/40 p-0.5 text-xs">
+                      <button
+                        type="button"
+                        onClick={() => setComIncc(false)}
+                        className={`rounded px-2 py-0.5 font-medium transition-colors ${
+                          !comIncc ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"
+                        }`}
+                      >
+                        Sem INCC
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setComIncc(true)}
+                        className={`rounded px-2 py-0.5 font-medium transition-colors ${
+                          comIncc ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"
+                        }`}
+                      >
+                        Com INCC
+                      </button>
+                    </div>
+                  )}
+                  <div className="flex gap-1 rounded-md border bg-muted/40 p-0.5 text-xs">
+                    {(["PRICE", "SAC"] as const).map((t) => (
+                      <button
+                        key={t}
+                        type="button"
+                        onClick={() => setTabelaFin(t)}
+                        className={`rounded px-2.5 py-0.5 font-medium transition-colors ${
+                          tabelaFin === t ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"
+                        }`}
+                      >
+                        {t}
+                      </button>
+                    ))}
+                  </div>
                 </div>
               </div>
               <CardDescription>
@@ -141,9 +169,11 @@ export function VisualComparativosPro({
             <CardContent className="grid gap-3 text-sm">
               <div className="grid grid-cols-2 gap-2">
                 <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/5 p-3">
-                  <p className="text-[11px] font-medium text-muted-foreground">Consórcio (Total pago)</p>
+                  <p className="text-[11px] font-medium text-muted-foreground">
+                    Consórcio ({comIncc ? `Total c/ INCC ${parametros.correcaoAnualPct}% a.a.` : "Total pago · valores de hoje"})
+                  </p>
                   <p className="text-lg font-bold text-emerald-700 dark:text-emerald-300 tabular-nums">
-                    {formatarMoeda(resultado.totalPago)}
+                    {formatarMoeda(totalConsorcioExibido)}
                   </p>
                   <p className="text-xs text-muted-foreground">
                     {resultado.modoAdesao === "DILUIDA_12" && resultado.adesaoValor > 0
@@ -153,6 +183,13 @@ export function VisualComparativosPro({
                   {resultado.adesaoValor > 0 && resultado.modoAdesao === "PRIMEIRA" && (
                     <p className="text-[11px] text-muted-foreground">
                       Diluída 1ª–{resultado.mesesDiluida12}ª: {formatarMoeda(resultado.parcelaDiluida12)}
+                    </p>
+                  )}
+                  {resultado.totalReajusteIncc > 0 && (
+                    <p className="mt-1 text-[10px] text-muted-foreground">
+                      {comIncc
+                        ? `Sem INCC (valores de hoje): ${formatarMoeda(resultado.totalPago)}`
+                        : `Projeção c/ INCC ${parametros.correcaoAnualPct}% a.a.: ${formatarMoeda(resultado.totalPagoComIncc)}`}
                     </p>
                   )}
                 </div>
@@ -171,7 +208,7 @@ export function VisualComparativosPro({
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-emerald-600 px-3.5 py-2.5 text-white">
                 <span className="text-xs font-medium">Economia estimada no Consórcio:</span>
                 <span className="text-base font-extrabold tabular-nums">
-                  {formatarMoeda(Math.max(0, tabelaFin === "PRICE" ? fin.economiaPrice : fin.economiaSac))}
+                  {formatarMoeda(economiaExibida)}
                 </span>
               </div>
               <p className="text-xs text-muted-foreground">
@@ -374,6 +411,9 @@ export function VisualComparativosPro({
               <CardDescription>
                 {resultado.prazoEfetivo} parcelas com reajuste anual de {parametros.correcaoAnualPct}% e contemplação prevista no mês{" "}
                 {parametros.mesContemplacao}.
+                {resultado.totalReajusteIncc > 0
+                  ? ` Total em valores de hoje: ${formatarMoeda(resultado.totalPago)} · Projetado c/ INCC: ${formatarMoeda(resultado.totalPagoComIncc)}.`
+                  : ""}
               </CardDescription>
             </div>
             <div className="flex gap-1 rounded-md border bg-muted/40 p-0.5 text-xs">

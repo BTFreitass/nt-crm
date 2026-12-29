@@ -81,4 +81,35 @@ describe("calcularSimulacaoPro (parcela diluída em 12 meses)", () => {
     expect(r.parcelaDiluida12).toBeCloseTo(r.parcelaBaseReduzida, 2);
     expect(r.parcelaInicial).toBeCloseTo(r.parcelaBaseReduzida, 2);
   });
+
+  it("separa total pago em valores de hoje do total projetado com INCC e preserva parcela reduzida no mês 1", () => {
+    const cenario = {
+      ...PARAMETROS_PRO_PADRAO,
+      modo: "NOVO" as const,
+      valorCredito: 130_000,
+      qtdCotas: 1,
+      prazoMeses: 200,
+      assembleiasRealizadas: 1,
+      mesContemplacao: 1,
+      taxaAdmPct: 22,
+      fundoReservaPct: 3,
+      taxaAdesaoPct: 1.2,
+      modoAdesao: "PRIMEIRA" as const,
+      seguroMensalPct: 0.061,
+      redutorParcelaPct: 50,
+      lanceEmbutidoPct: 25,
+      lanceProprioPct: 0,
+    };
+    const r = calcularSimulacaoPro({ ...cenario, correcaoAnualPct: 6 });
+    expect(r.parcelaInicial).toBeCloseTo(r.parcelaAdesaoCheia, 2);
+    expect(r.parcelaAdesaoCheia - r.parcelaDiluida12).toBeCloseTo(1_430, 2);
+    expect(r.totalPago).toBeCloseTo(147_340.7, 2);
+    expect(r.totalTaxas).toBeCloseTo(49_840.7, 2);
+    expect(r.totalPagoComIncc).toBeGreaterThan(220_000);
+    expect(r.totalReajusteIncc).toBeCloseTo(r.totalPagoComIncc - r.totalPago, 2);
+
+    const rSem = calcularSimulacaoPro({ ...cenario, correcaoAnualPct: 0 });
+    expect(rSem.totalPagoComIncc).toBeCloseTo(rSem.totalPago, 2);
+    expect(rSem.totalReajusteIncc).toBe(0);
+  });
 });

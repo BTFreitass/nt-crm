@@ -261,6 +261,8 @@ export interface ResultadoSimulacaoPro {
   mesesAposDiluida12: number;
   prazoEfetivo: number;
   totalPago: number;
+  totalPagoComIncc: number;
+  totalReajusteIncc: number;
   totalTaxas: number;
   lanceEmbutidoValor: number;
   lanceProprioValor: number;
@@ -454,29 +456,6 @@ export function calcularSimulacaoPro(input: ParametrosSimulacaoPro): ResultadoSi
     const contempladoNesteMes = mes === mesContemplacao;
     let embutidoMes = 0;
 
-    if (contempladoNesteMes && !jaContemplou) {
-      jaContemplou = true;
-      if (p.modo !== "CONTEMPLADO") {
-        const embutidoAtual = creditoAtual * (embutidoPct / 100);
-        const proprioAtual = creditoAtual * (proprioPct / 100);
-        embutidoMes = embutidoAtual;
-        const abateTotal = embutidoAtual + proprioAtual;
-        totalPagoAcumulado += proprioAtual;
-        saldoDevedor = Math.max(0, saldoDevedor - abateTotal);
-
-        const mesesRestantes = Math.max(1, prazoEfetivo - mes + 1);
-        if (p.estrategiaPosLance === "REDUZIR_PRAZO" && parcelaBaseCheia > 0) {
-          const novosRestantes = Math.max(1, Math.ceil(saldoDevedor / parcelaBaseCheia));
-          prazoEfetivo = mes - 1 + novosRestantes;
-        } else {
-          parcelaBaseCheia = saldoDevedor / mesesRestantes;
-        }
-        parcelaPosContemplacao = parcelaBaseCheia + seguroMensalBase;
-      } else {
-        parcelaPosContemplacao = parcelaContempladoFixa;
-      }
-    }
-
     const mesesRestantesAgora = Math.max(1, prazoEfetivo - mes + 1);
     const parcelaSemSeguro =
       p.modo === "CONTEMPLADO"
@@ -504,6 +483,33 @@ export function calcularSimulacaoPro(input: ParametrosSimulacaoPro): ResultadoSi
     saldoDevedor = Math.max(0, saldoDevedor - parcelaSemSeguro);
     totalPagoAcumulado += parcelaMes;
 
+    if (contempladoNesteMes && !jaContemplou) {
+      jaContemplou = true;
+      if (p.modo !== "CONTEMPLADO") {
+        const embutidoAtual = creditoAtual * (embutidoPct / 100);
+        const proprioAtual = creditoAtual * (proprioPct / 100);
+        embutidoMes = embutidoAtual;
+        const abateTotal = embutidoAtual + proprioAtual;
+        totalPagoAcumulado += proprioAtual;
+        saldoDevedor = Math.max(0, saldoDevedor - abateTotal);
+
+        const mesesRestantesPos = Math.max(1, prazoEfetivo - mes);
+        if (mes < prazoEfetivo) {
+          if (p.estrategiaPosLance === "REDUZIR_PRAZO" && parcelaBaseCheia > 0) {
+            const novosRestantes = Math.max(1, Math.ceil(saldoDevedor / parcelaBaseCheia));
+            prazoEfetivo = mes + novosRestantes;
+          } else {
+            parcelaBaseCheia = saldoDevedor / mesesRestantesPos;
+          }
+          parcelaPosContemplacao = parcelaBaseCheia + seguroMensalBase;
+        } else {
+          parcelaPosContemplacao = parcelaMes;
+        }
+      } else {
+        parcelaPosContemplacao = parcelaContempladoFixa;
+      }
+    }
+
     tabelaMensal.push({
       mes,
       parcela: r2(parcelaMes),
@@ -516,7 +522,21 @@ export function calcularSimulacaoPro(input: ParametrosSimulacaoPro): ResultadoSi
     });
   }
 
-  const totalPago = r2(totalPagoAcumulado);
+  const adesaoTotalPaga =
+    p.modo === "CONTEMPLADO" || modoAdesao === "SEM_ADESAO"
+      ? 0
+      : modoAdesao === "DILUIDA_12"
+        ? adesaoDiluidaMensal * Math.min(12, prazoEfetivo)
+        : adesaoValor;
+  const totalPagoSemIncc =
+    p.modo === "CONTEMPLADO"
+      ? entradaExtraContemplado + parcelaContempladoFixa * prazoEfetivo
+      : Math.max(0, creditoTotal * fatorEncargos - lanceEmbutidoValor) +
+        adesaoTotalPaga +
+        seguroMensalBase * prazoEfetivo;
+  const totalPago = r2(totalPagoSemIncc);
+  const totalPagoComIncc = r2(taxaReajuste > 0 ? Math.max(totalPagoSemIncc, totalPagoAcumulado) : totalPagoSemIncc);
+  const totalReajusteIncc = r2(Math.max(0, totalPagoComIncc - totalPago));
   const totalTaxas = r2(Math.max(0, totalPago - creditoLiquido));
   const anosEfetivos = Math.max(1, prazoEfetivo / 12);
   const cetAnualEstimado = r2(creditoLiquido > 0 ? ((totalPago / creditoLiquido - 1) / anosEfetivos) * 100 : 0);
@@ -605,6 +625,8 @@ export function calcularSimulacaoPro(input: ParametrosSimulacaoPro): ResultadoSi
     mesesAposDiluida12,
     prazoEfetivo,
     totalPago,
+    totalPagoComIncc,
+    totalReajusteIncc,
     totalTaxas,
     lanceEmbutidoValor: r2(lanceEmbutidoValor),
     lanceProprioValor: r2(lanceProprioValor),

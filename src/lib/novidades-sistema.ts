@@ -35,6 +35,10 @@ export const ATUALIZACOES_SISTEMA: AtualizacaoSistema[] = [
       },
       {
         tipo: "corrigido",
+        texto: "Total pago do Consórcio agora é mostrado em valores de hoje (sem INCC) para comparar de forma justa com o financiamento, com alternador 'Com INCC' para ver a projeção com correção. Também corrigida a 1ª parcela quando a contemplação é no mês 1 (voltou a usar a parcela reduzida).",
+      },
+      {
+        tipo: "corrigido",
         texto: "Apresentação pública: corrigido o mês de contemplação exibido como 'Mês 0' quando o campo é preenchido com 0.",
       },
     ],
