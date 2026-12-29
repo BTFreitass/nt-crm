@@ -12,6 +12,7 @@ import { camposObrigatoriosFaltandoCliente } from "@/modules/leads/leads.schema"
 import { aplicarEfeitosReserva } from "@/modules/reservas/reservas.efeitos";
 import { podeConfigurarWorkflow } from "./workflow.policy";
 import { situacaoSchema, type SituacaoInput } from "./workflow.schema";
+import { ehEtapaBloqueadaParaCorretor, ehEtapaQv, mensagemBloqueioCorretor } from "./bloqueio-corretor";
 
 const tagWorkflow = (empresaId: string) => `workflow-${empresaId}`;
 
@@ -289,17 +290,24 @@ export async function moverNaTransacao(tx: Tx, ctx: Contexto, entidade: Entidade
   if (destino.id === atual.situacao.id) return { mudou: false };
   const livreCorrespondente = ctx.perfil === "CORRESPONDENTE" && (entidade === "PreCadastro" || entidade === "Repasse");
 
-  const atualNorm = atual.situacao.nome
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase();
+  // Corretores não podem mexer em cards nas etapas Q.V, Restrição, Reprovado, Condicionado ou Aprovado (nem mover para elas)
+  if (ctx.perfil === "CORRETOR" && !ctx.superAdmin) {
+    const opts = { incluirFinalizaCancela: entidade === "PreCadastro" };
+    if (ehEtapaBloqueadaParaCorretor(atual.situacao, opts)) {
+      throw new ErroNegocio(mensagemBloqueioCorretor(atual.situacao.nome, "mexer"));
+    }
+    if (ehEtapaBloqueadaParaCorretor(destino, opts)) {
+      throw new ErroNegocio(mensagemBloqueioCorretor(destino.nome, "moverPara"));
+    }
+  }
+
   const destinoNormBase = destino.nome
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase();
   if (
     entidade === "PreCadastro" &&
-    /\bqv\b/.test(atualNorm) &&
+    ehEtapaQv(atual.situacao.nome) &&
     ctx.perfil !== "CORRESPONDENTE" &&
     ctx.perfil !== "GESTOR" &&
     !ctx.superAdmin
@@ -315,23 +323,6 @@ export async function moverNaTransacao(tx: Tx, ctx: Contexto, entidade: Entidade
     !ctx.superAdmin
   ) {
     throw new ErroNegocio(`Somente o Correspondente pode mover clientes para "${destino.nome}".`);
-  }
-
-  // Corretores não podem movimentar clientes que estejam em Aprovado, Condicionado ou Reprovado (nem mover para essas etapas)
-  if (entidade === "PreCadastro" && ctx.perfil === "CORRETOR" && !ctx.superAdmin) {
-    const ehBloqueada = (sit: { finaliza: boolean; cancela: boolean }, norm: string) =>
-      sit.finaliza || sit.cancela || /aprovad|condicionad|reprovad/.test(norm);
-
-    if (ehBloqueada(atual.situacao, atualNorm)) {
-      throw new ErroNegocio(
-        `Corretores não podem mexer em clientes na etapa "${atual.situacao.nome}". Somente Correspondente, Gestor ou Super-Admin.`,
-      );
-    }
-    if (ehBloqueada(destino, destinoNormBase)) {
-      throw new ErroNegocio(
-        `Corretores não podem mover clientes para "${destino.nome}". Somente Correspondente, Gestor ou Super-Admin.`,
-      );
-    }
   }
 
   // Se for Pré-cadastro indo para "Aguardando correspondente" sem correspondente vinculado,

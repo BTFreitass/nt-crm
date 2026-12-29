@@ -27,6 +27,7 @@ import { FormDadosClientePreCadastro } from "./FormDadosClientePreCadastro";
 import { ComprovanteAprovacao } from "./ComprovanteAprovacao";
 import { TIPO_COMPROVANTE_APROVACAO, TIPO_COMPROVANTE_CONDICIONADO, TIPO_COMPROVANTE_RESTRICAO } from "@/modules/documentos/catalogo-pf-pj";
 import { normalizarDependentesBanco } from "@/modules/leads/leads.schema";
+import { ehEtapaBloqueadaParaCorretor, ehEtapaQv } from "@/modules/workflow/bloqueio-corretor";
 
 const n = (v: unknown) => (v === null || v === undefined ? "" : String(Number(v)).replace(".", ","));
 const moeda = (v: unknown) => formatarNumeroInput(v as number | string | null | undefined);
@@ -45,18 +46,18 @@ export async function FichaPreCadastro({ perfil, id }: { perfil: Perfil; id: str
   const bloqueadoCorretor =
     perfil === "CORRETOR" &&
     !ctx.superAdmin &&
-    (pc.situacao.finaliza || pc.situacao.cancela || /aprovad|condicionad|reprovad/.test(nomeSitNorm));
+    ehEtapaBloqueadaParaCorretor(pc.situacao, { incluirFinalizaCancela: true });
   const encerrado = ((pc.situacao.finaliza || pc.situacao.cancela) && perfil !== "CORRESPONDENTE") || bloqueadoCorretor;
   const ehCondicionado = pc.situacao.nome.toLowerCase().includes("condicion");
   const ehRestricao = pc.situacao.cancela || nomeSitNorm.includes("restri") || nomeSitNorm.includes("reprov");
-  const permiteAnexoNestaEtapa = Boolean(pc.situacao.permiteAnexoEtapa) || /\bqv\b/.test(nomeSitNorm);
+  const permiteAnexoNestaEtapa = Boolean(pc.situacao.permiteAnexoEtapa) || ehEtapaQv(pc.situacao.nome);
   const comprovantesEtapa = f.documentos
     .filter((d) => {
       const nDoc = d.tipo
         .normalize("NFD")
         .replace(/[\u0300-\u036f]/g, "")
         .toLowerCase();
-      return nDoc === `documento ${nomeSitNorm}` || (/\bqv\b/.test(nomeSitNorm) && /\bqv\b/.test(nDoc));
+      return nDoc === `documento ${nomeSitNorm}` || (ehEtapaQv(pc.situacao.nome) && ehEtapaQv(d.tipo));
     })
     .map((d) => ({
       id: d.id,
@@ -111,7 +112,7 @@ export async function FichaPreCadastro({ perfil, id }: { perfil: Perfil; id: str
                 <span className="text-muted-foreground">desde {formatarData(pc.criadoEm)}</span>
               </div>
               <div className="mt-2">
-                <SeletorEtiquetas perfil={perfil} entidade="PreCadastro" id={pc.id} iniciais={pc.etiquetas ?? []} />
+                <SeletorEtiquetas perfil={perfil} entidade="PreCadastro" id={pc.id} iniciais={pc.etiquetas ?? []} bloqueado={bloqueadoCorretor} />
               </div>
             </div>
             <div className="flex flex-col items-end gap-2">
@@ -324,7 +325,7 @@ export async function FichaPreCadastro({ perfil, id }: { perfil: Perfil; id: str
               nomeEtapa={pc.situacao.nome}
               perfil={perfil}
               preCadastroId={pc.id}
-              podeAnexar
+              podeAnexar={!bloqueadoCorretor}
               comprovantes={comprovantesEtapa}
             />
           )}

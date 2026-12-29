@@ -6,6 +6,8 @@ import { exigirContexto } from "@/lib/auth";
 import { PAINEIS } from "@/lib/paineis";
 import { prisma } from "@/lib/prisma";
 import { ErroNegocio, executar, type Resultado } from "@/lib/result";
+import { escopoLead, escopoPreCadastro } from "@/lib/scope";
+import { ehEtapaBloqueadaParaCorretor, mensagemBloqueioCorretor } from "@/modules/workflow/bloqueio-corretor";
 
 /** Item 8: Atualiza etiquetas (tags) de um Lead ou Pré-cadastro. */
 export async function atualizarEtiquetasAction(
@@ -21,13 +23,33 @@ export async function atualizarEtiquetasAction(
     ).slice(0, 10);
 
     if (entidade === "Lead") {
-      await prisma.lead.updateMany({
-        where: { id, empresaId: ctx.empresaId },
+      const lead = await prisma.lead.findFirst({
+        where: { AND: [escopoLead(ctx), { id }] },
+        select: { id: true, situacao: { select: { nome: true, finaliza: true, cancela: true } } },
+      });
+      if (!lead) throw new ErroNegocio("Lead não encontrado ou sem permissão.");
+      if (ctx.perfil === "CORRETOR" && !ctx.superAdmin && ehEtapaBloqueadaParaCorretor(lead.situacao)) {
+        throw new ErroNegocio(mensagemBloqueioCorretor(lead.situacao.nome, "mexer"));
+      }
+      await prisma.lead.update({
+        where: { id: lead.id },
         data: { tags: limpas },
       });
     } else {
-      await prisma.preCadastro.updateMany({
-        where: { id, empresaId: ctx.empresaId },
+      const pc = await prisma.preCadastro.findFirst({
+        where: { AND: [escopoPreCadastro(ctx), { id }] },
+        select: { id: true, situacao: { select: { nome: true, finaliza: true, cancela: true } } },
+      });
+      if (!pc) throw new ErroNegocio("Pré-cadastro não encontrado ou sem permissão.");
+      if (
+        ctx.perfil === "CORRETOR" &&
+        !ctx.superAdmin &&
+        ehEtapaBloqueadaParaCorretor(pc.situacao, { incluirFinalizaCancela: true })
+      ) {
+        throw new ErroNegocio(mensagemBloqueioCorretor(pc.situacao.nome, "mexer"));
+      }
+      await prisma.preCadastro.update({
+        where: { id: pc.id },
         data: { etiquetas: limpas },
       });
     }
@@ -53,11 +75,24 @@ export async function acaoEmMassaLeadsAction(
     if (dados.acao === "SITUACAO") {
       const sit = await prisma.workflowSituacao.findFirst({
         where: { id: dados.valor, empresaId: ctx.empresaId, processo: "LEAD", ativa: true },
-        select: { id: true },
+        select: { id: true, nome: true, finaliza: true, cancela: true },
       });
       if (!sit) throw new ErroNegocio("Situação inválida.");
+      if (ctx.perfil === "CORRETOR" && !ctx.superAdmin && ehEtapaBloqueadaParaCorretor(sit)) {
+        throw new ErroNegocio(mensagemBloqueioCorretor(sit.nome, "moverPara"));
+      }
+      const leadsAlvo = await prisma.lead.findMany({
+        where: { AND: [escopoLead(ctx), { id: { in: ids } }] },
+        select: { id: true, situacao: { select: { nome: true, finaliza: true, cancela: true } } },
+      });
+      if (ctx.perfil === "CORRETOR" && !ctx.superAdmin) {
+        const bloqueado = leadsAlvo.find((l) => ehEtapaBloqueadaParaCorretor(l.situacao));
+        if (bloqueado) {
+          throw new ErroNegocio(mensagemBloqueioCorretor(bloqueado.situacao.nome, "mexer"));
+        }
+      }
       const res = await prisma.lead.updateMany({
-        where: { id: { in: ids }, empresaId: ctx.empresaId },
+        where: { id: { in: leadsAlvo.map((l) => l.id) }, empresaId: ctx.empresaId },
         data: { situacaoId: sit.id },
       });
       revalidatePath(PAINEIS[perfil].rota, "layout");

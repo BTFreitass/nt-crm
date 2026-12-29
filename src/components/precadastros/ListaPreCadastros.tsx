@@ -179,6 +179,7 @@ async function Quadro({ ctx, base, perfil, filtro }: { ctx: Awaited<ReturnType<t
         id: c.situacao.id,
         nome: c.situacao.nome,
         cor: c.situacao.cor,
+        finaliza: c.situacao.finaliza,
         cancela: c.situacao.cancela,
         permiteAnexoEtapa: c.situacao.permiteAnexoEtapa,
         total: c.total,

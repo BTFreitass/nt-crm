@@ -80,7 +80,7 @@ describe("pré-cadastro", () => {
   });
 
   it("aprovação: só gestor/correspondente, exige parecer e valor financiado", async () => {
-    await expect(mover(c.ctx.corretor1, "PreCadastro", pcId, sit["Aprovado"])).rejects.toThrow("Corretores não podem mover clientes");
+    await expect(mover(c.ctx.corretor1, "PreCadastro", pcId, sit["Aprovado"])).rejects.toThrow("Corretores não podem mover cards");
     await expect(mover(c.ctx.gestorA, "PreCadastro", pcId, sit["Aprovado"])).rejects.toThrow("Parecer");
     await expect(registrarParecer(c.ctx.corretor1, pcId, { parecer: "ok" })).rejects.toThrow("Somente o gestor");
     await registrarParecer(c.ctx.gestorA, pcId, { parecer: "Aprovado SBPE", valorFinanciamento: "200.000", prazoMeses: 360, taxaJuros: "8,5" });
@@ -88,5 +88,31 @@ describe("pré-cadastro", () => {
     await avaliarDocumento(c.ctx.gestorA, docId, "OK");
     await mover(c.ctx.gestorA, "PreCadastro", pcId, sit["Aprovado"]);
     await expect(mover(c.ctx.gestorA, "PreCadastro", pcId, sit["Nova avaliação"])).rejects.toThrow("não pode mais mudar");
+  });
+
+  it("corretor não pode mexer em cards nas etapas Q.V, Restrição, Reprovado e Condicionado", async () => {
+    const E = c.empresas.empA.id;
+    const etapasRestritas = ["Q.V", "RESTRIÇÃO", "REPROVADO", "CONDICIONADO"];
+    const criadas: Record<string, string> = {};
+    for (const [idx, nome] of etapasRestritas.entries()) {
+      const s = await prisma.workflowSituacao.create({
+        data: { empresaId: E, processo: "PRECADASTRO", nome, ordem: 20 + idx },
+      });
+      criadas[nome] = s.id;
+    }
+
+    await prisma.pessoa.update({ where: { id: c.leads.lead2.pessoaId }, data: { cpf: "11144477735" } });
+    const pc2Id = await criarPreCadastro(c.ctx.corretor2, { leadId: c.leads.lead2.id, rendaComprovada: "4.000,00" });
+
+    for (const nome of etapasRestritas) {
+      // Corretor não pode mover PARA a coluna bloqueada
+      await expect(mover(c.ctx.corretor2, "PreCadastro", pc2Id, criadas[nome])).rejects.toThrow("Corretores não podem mover cards");
+      // Gestor consegue colocar o card lá
+      await mover(c.ctx.gestorA, "PreCadastro", pc2Id, criadas[nome]);
+      // Corretor não pode tirar o card de lá
+      await expect(mover(c.ctx.corretor2, "PreCadastro", pc2Id, sit["Nova avaliação"])).rejects.toThrow("Corretores não podem mexer");
+      // Gestor devolve para continuar o loop
+      await mover(c.ctx.gestorA, "PreCadastro", pc2Id, sit["Nova avaliação"]);
+    }
   });
 });

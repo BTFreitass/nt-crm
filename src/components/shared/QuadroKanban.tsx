@@ -26,6 +26,7 @@ import {
   GripVertical,
   Layers,
   Loader2,
+  Lock,
   Maximize2,
   MessageSquare,
   Minimize2,
@@ -43,6 +44,7 @@ import { excluirLeadAction } from "@/app/actions/leads";
 import { excluirPreCadastroAction } from "@/app/actions/precadastros";
 import { listarMensagensAction, type MensagemChat } from "@/app/actions/mensagens";
 import type { EntidadeWorkflow } from "@/modules/workflow/workflow.service";
+import { ehEtapaBloqueadaParaCorretor, mensagemBloqueioCorretor } from "@/modules/workflow/bloqueio-corretor";
 import { Chat } from "@/components/shared/Chat";
 import { formatarMoeda } from "@/lib/format";
 import { classeEtiqueta } from "@/lib/etiquetas";
@@ -80,6 +82,7 @@ export type ColunaKanban = {
   id: string;
   nome: string;
   cor: string;
+  finaliza?: boolean;
   cancela: boolean;
   permiteAnexoEtapa?: boolean;
   total: number;
@@ -119,6 +122,7 @@ function Cartao({
   onAbrirChat,
   onExcluirCard,
   arrastando,
+  bloqueadoMover,
   slaAlerta,
 }: {
   card: CardKanban;
@@ -128,9 +132,10 @@ function Cartao({
   onAbrirChat?: () => void;
   onExcluirCard?: () => void;
   arrastando?: boolean;
+  bloqueadoMover?: boolean;
   slaAlerta?: "atencao" | "critico";
 }) {
-  const { attributes, listeners, setNodeRef, isDragging } = useDraggable({ id: card.id });
+  const { attributes, listeners, setNodeRef, isDragging } = useDraggable({ id: card.id, disabled: Boolean(bloqueadoMover) });
   return (
     <div
       ref={setNodeRef}
@@ -145,15 +150,28 @@ function Cartao({
       data-testid={`card-${card.titulo}`}
     >
       <div className="flex w-full min-w-0 items-start gap-1">
+        {bloqueadoMover ? (
+          <div
+            className="mt-0.5 shrink-0 text-muted-foreground/60"
+            title="Card bloqueado para movimentação pelo Corretor (somente visualização)"
+          >
+            <Lock className="size-3.5" />
+          </div>
+        ) : (
+          <div
+            className="mt-0.5 shrink-0 cursor-grab text-muted-foreground/50 hover:text-primary active:cursor-grabbing touch-none"
+            title="Segure e arraste para mover de coluna"
+            {...listeners}
+            {...attributes}
+          >
+            <GripVertical className="size-3.5" />
+          </div>
+        )}
         <div
-          className="mt-0.5 shrink-0 cursor-grab text-muted-foreground/50 hover:text-primary active:cursor-grabbing touch-none"
-          title="Segure e arraste para mover de coluna"
-          {...listeners}
-          {...attributes}
+          className={cn("min-w-0 flex-1", !bloqueadoMover && "cursor-grab touch-none active:cursor-grabbing")}
+          {...(bloqueadoMover ? {} : listeners)}
+          {...(bloqueadoMover ? {} : attributes)}
         >
-          <GripVertical className="size-3.5" />
-        </div>
-        <div className="min-w-0 flex-1 cursor-grab touch-none active:cursor-grabbing" {...listeners} {...attributes}>
           <Link href={href} className="block truncate font-medium hover:underline" title={card.titulo} onPointerDown={(e) => e.stopPropagation()}>
             {card.titulo}
           </Link>
@@ -245,26 +263,28 @@ function Cartao({
               <MessageSquare className="size-3.5" />
             </Button>
           )}
-          <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button variant="ghost" size="icon" className="size-7" aria-label={`Mover ${card.titulo}`}>
-              <MoreVertical className="size-4" />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="max-h-80 overflow-y-auto">
-            <DropdownMenuLabel>Mover para</DropdownMenuLabel>
-            {colunas.map((c) => (
-              <DropdownMenuItem key={c.id} onSelect={() => onMover(c.id)}>
-                <span className="size-2 rounded-full" style={{ background: c.cor }} /> {c.nome}
-              </DropdownMenuItem>
-            ))}
-            {onExcluirCard && (
-              <DropdownMenuItem className="mt-1 border-t pt-2 text-destructive focus:text-destructive" onSelect={onExcluirCard}>
-                <Trash2 className="size-3.5" /> Excluir
-              </DropdownMenuItem>
-            )}
-          </DropdownMenuContent>
-        </DropdownMenu>
+          {!bloqueadoMover && (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="ghost" size="icon" className="size-7" aria-label={`Mover ${card.titulo}`}>
+                  <MoreVertical className="size-4" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="max-h-80 overflow-y-auto">
+                <DropdownMenuLabel>Mover para</DropdownMenuLabel>
+                {colunas.map((c) => (
+                  <DropdownMenuItem key={c.id} onSelect={() => onMover(c.id)}>
+                    <span className="size-2 rounded-full" style={{ background: c.cor }} /> {c.nome}
+                  </DropdownMenuItem>
+                ))}
+                {onExcluirCard && (
+                  <DropdownMenuItem className="mt-1 border-t pt-2 text-destructive focus:text-destructive" onSelect={onExcluirCard}>
+                    <Trash2 className="size-3.5" /> Excluir
+                  </DropdownMenuItem>
+                )}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
         </div>
       </div>
     </div>
@@ -280,6 +300,7 @@ function Coluna({
   tamanho,
   alturaLivre,
   personalizando,
+  bloqueadaCorretor,
   podeExcluirColuna,
   podeMoverEsq,
   podeMoverDir,
@@ -296,6 +317,7 @@ function Coluna({
   tamanho?: TamanhoColuna;
   alturaLivre: boolean;
   personalizando: boolean;
+  bloqueadaCorretor?: boolean;
   podeExcluirColuna: boolean;
   podeMoverEsq: boolean;
   podeMoverDir: boolean;
@@ -353,6 +375,11 @@ function Coluna({
         style={{ borderTop: `3px solid ${coluna.cor}`, borderRadius: "0.5rem 0.5rem 0 0" }}
       >
         <div className="flex items-center gap-1.5">
+          {bloqueadaCorretor && (
+            <span title="Etapa protegida — corretor somente visualiza">
+              <Lock className="size-3.5 shrink-0 text-muted-foreground" />
+            </span>
+          )}
           <span className="flex-1 truncate text-sm font-medium">{coluna.nome}</span>
           <span className="rounded-full bg-background px-2 text-xs font-semibold tabular-nums" data-testid="contador">
             {qtdVisivel}
@@ -843,16 +870,48 @@ export function QuadroKanban({
     });
   }
 
+  const ehCorretorRestrito = perfil === "CORRETOR" && !superAdmin;
+  const colunaBloqueadaParaCorretor = (c: ColunaKanban) =>
+    ehCorretorRestrito &&
+    ehEtapaBloqueadaParaCorretor(
+      { nome: c.nome, finaliza: c.finaliza, cancela: c.cancela },
+      { incluirFinalizaCancela: entidade === "PreCadastro" },
+    );
+
+  const colunasDestinoPermitidas = useMemo(
+    () =>
+      ehCorretorRestrito
+        ? colunas.filter(
+            (c) =>
+              !ehEtapaBloqueadaParaCorretor(
+                { nome: c.nome, finaliza: c.finaliza, cancela: c.cancela },
+                { incluirFinalizaCancela: entidade === "PreCadastro" },
+              ),
+          )
+        : colunas,
+    [colunas, ehCorretorRestrito, entidade],
+  );
+
   function mover(id: string, para: string) {
-    const de = colunaDo(id)?.id;
-    if (!de || de === para) return;
+    const origem = colunaDo(id);
+    const de = origem?.id;
+    if (!de || de === para || !origem) return;
     const destino = colunas.find((c) => c.id === para);
-    if (destino?.cancela) {
+    if (!destino) return;
+    if (colunaBloqueadaParaCorretor(origem)) {
+      toast.error(mensagemBloqueioCorretor(origem.nome, "mexer"));
+      return;
+    }
+    if (colunaBloqueadaParaCorretor(destino)) {
+      toast.error(mensagemBloqueioCorretor(destino.nome, "moverPara"));
+      return;
+    }
+    if (destino.cancela) {
       setMotivo("");
       setCancela({ id, de, para });
       return;
     }
-    executar(id, de, para, () => moverAction(perfil, entidade, id, para), `Movido para ${destino?.nome}.`);
+    executar(id, de, para, () => moverAction(perfil, entidade, id, para), `Movido para ${destino.nome}.`);
   }
 
   const resumoGeral = useMemo(() => {
@@ -1144,6 +1203,7 @@ export function QuadroKanban({
         >
           {colunas.map((c, idx) => {
             const final = ehColunaFinal(c);
+            const bloqueadaCorretor = colunaBloqueadaParaCorretor(c);
             const itensBase = c.itens.filter(passaFiltrosBase);
             const itensFiltrados = soParados
               ? final
@@ -1176,6 +1236,7 @@ export function QuadroKanban({
                 tamanho={tamanhos[c.id]}
                 alturaLivre={alturaLivre}
                 personalizando={personalizando}
+                bloqueadaCorretor={bloqueadaCorretor}
                 podeExcluirColuna={podeExcluir}
                 podeMoverEsq={idx > 0}
                 podeMoverDir={idx < colunas.length - 1}
@@ -1207,7 +1268,8 @@ export function QuadroKanban({
                             key={card.id}
                             card={card}
                             href={`${base}/${rota}/${card.id}`}
-                            colunas={colunas}
+                            colunas={colunasDestinoPermitidas}
+                            bloqueadoMover={bloqueadaCorretor}
                             slaAlerta={calcularSlaAlerta(card.dias, final)}
                             onMover={(para) => mover(card.id, para)}
                             onAbrirChat={usuarioId && resolverAlvoChat(card) ? () => abrirChatRapido(card) : undefined}
@@ -1227,7 +1289,8 @@ export function QuadroKanban({
                       key={card.id}
                       card={card}
                       href={`${base}/${rota}/${card.id}`}
-                      colunas={colunas}
+                      colunas={colunasDestinoPermitidas}
+                      bloqueadoMover={bloqueadaCorretor}
                       slaAlerta={calcularSlaAlerta(card.dias, final)}
                       onMover={(para) => mover(card.id, para)}
                       onAbrirChat={usuarioId && resolverAlvoChat(card) ? () => abrirChatRapido(card) : undefined}

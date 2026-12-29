@@ -20,6 +20,22 @@ export type AtualizacaoSistema = {
  */
 export const ATUALIZACOES_SISTEMA: AtualizacaoSistema[] = [
   {
+    id: "2026-12-29-bloqueio-corretor-kanban-qv-restricao",
+    data: "29/12/2026",
+    titulo: "Proteção de Cards no Kanban (Q.V, Restrição, Reprovado, Condicionado e Aprovado)",
+    resumo: "Corretores agora ficam em modo somente visualização para cards nas colunas Q.V, Restrição, Reprovado, Condicionado e Aprovado — sem arrastar, mover, editar dados, anexar/excluir documentos ou alterar etiquetas.",
+    itens: [
+      {
+        tipo: "modificado",
+        texto: "Kanban: cards em Q.V, Restrição, Reprovado, Condicionado e Aprovado agora exibem cadeado, desativam o arrastar/soltar e ocultam o menu de movimentação para o perfil Corretor (além de ocultar essas colunas como destino).",
+      },
+      {
+        tipo: "corrigido",
+        texto: "Backend (Workflow, Pré-cadastros, Documentos e Etiquetas): bloqueio unificado com detecção exata de 'Q.V' (com ou sem ponto) e 'Restrição', além de Reprovado, Condicionado e Aprovado.",
+      },
+    ],
+  },
+  {
     id: "2026-12-29-chat-direto-equipe-e-planilha-consorcio-8-abas",
     data: "29/12/2026",
     titulo: "Chat Direto com Corretores e Auditoria Completa das 8 Tabelas de Consórcio",

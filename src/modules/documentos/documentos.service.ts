@@ -6,6 +6,7 @@ import { ErroNegocio } from "@/lib/result";
 import { escopoComissao, escopoLead, escopoPreCadastro, escopoRepasse, escopoReserva, type Contexto } from "@/lib/scope";
 import { TAMANHO_MAXIMO, TIPOS_ACEITOS, apagarArquivo, nomeSeguro, salvarArquivo } from "@/lib/storage";
 import { registrarHistorico } from "@/modules/historico/historico.service";
+import { ehEtapaBloqueadaParaCorretor, mensagemBloqueioCorretor } from "@/modules/workflow/bloqueio-corretor";
 import {
   DOCUMENTOS_PF,
   DOCUMENTOS_PJ,
@@ -64,6 +65,19 @@ export async function listarDocumentosExcluidos(ctx: Contexto, entidade: Entidad
   });
 }
 
+/** Bloqueia alterações de documentos pelo Corretor quando a pasta/card está em etapa protegida (Q.V, Restrição, Reprovado, Condicionado, Aprovado). */
+async function exigirDocumentosEditaveisPorCorretor(ctx: Contexto, entidade: EntidadeDoc, entidadeId: string) {
+  if (ctx.perfil !== "CORRETOR" || ctx.superAdmin) return;
+  if (entidade !== "PreCadastro") return;
+  const pc = await prisma.preCadastro.findFirst({
+    where: { id: entidadeId, empresaId: ctx.empresaId },
+    select: { situacao: { select: { nome: true, finaliza: true, cancela: true } } },
+  });
+  if (pc && ehEtapaBloqueadaParaCorretor(pc.situacao, { incluirFinalizaCancela: true })) {
+    throw new ErroNegocio(mensagemBloqueioCorretor(pc.situacao.nome, "mexer"));
+  }
+}
+
 export async function enviarDocumento(
   ctx: Contexto,
   entidade: EntidadeDoc,
@@ -73,6 +87,7 @@ export async function enviarDocumento(
   categoriaInformada?: string,
 ) {
   await exigirAcessoEntidade(ctx, entidade, entidadeId);
+  await exigirDocumentosEditaveisPorCorretor(ctx, entidade, entidadeId);
   if (!tipo.trim()) throw new ErroNegocio("Escolha o tipo do documento.");
   if (!arquivo || arquivo.size === 0) throw new ErroNegocio("Escolha um arquivo.");
   if (arquivo.size > TAMANHO_MAXIMO) throw new ErroNegocio("Arquivo maior que 3,5 MB. Reduza a foto ou envie em PDF.");
@@ -135,6 +150,7 @@ export async function renomearDocumento(
   const d = await prisma.documento.findFirst({ where: { id, empresaId: ctx.empresaId } });
   if (!d) throw new ErroNegocio("Documento não encontrado.");
   await exigirAcessoEntidade(ctx, d.entidade as EntidadeDoc, d.entidadeId);
+  await exigirDocumentosEditaveisPorCorretor(ctx, d.entidade as EntidadeDoc, d.entidadeId);
   const podeEditar =
     d.enviadoPorId === ctx.usuarioId ||
     ctx.perfil === "GESTOR" ||
@@ -181,6 +197,7 @@ export async function excluirDocumento(ctx: Contexto, id: string) {
   const d = await prisma.documento.findFirst({ where: { id, empresaId: ctx.empresaId, excluidoEm: null } });
   if (!d) throw new ErroNegocio("Documento não encontrado.");
   await exigirAcessoEntidade(ctx, d.entidade as EntidadeDoc, d.entidadeId);
+  await exigirDocumentosEditaveisPorCorretor(ctx, d.entidade as EntidadeDoc, d.entidadeId);
   const podeGerirDoc =
     ctx.perfil === "GESTOR" ||
     Boolean(ctx.superAdmin) ||

@@ -7,6 +7,7 @@ import { PAINEIS } from "@/lib/paineis";
 import { registrarDiferencas, registrarHistorico, listarHistorico } from "@/modules/historico/historico.service";
 import { notificar } from "@/modules/notificacoes/notificacoes.service";
 import { listarSituacoes } from "@/modules/workflow/workflow.service";
+import { ehEtapaBloqueadaParaCorretor } from "@/modules/workflow/bloqueio-corretor";
 import { sincronizarLead } from "@/modules/reservas/reservas.efeitos";
 import { checklistDocumentos, listarDocumentos, podeAvaliarDocumentos } from "@/modules/documentos/documentos.service";
 import { opcoesEmpreendimentos } from "@/modules/empreendimentos/empreendimentos.service";
@@ -169,11 +170,7 @@ function exigirNaoBloqueadoParaCorretor(
   situacao: { nome: string; finaliza: boolean; cancela: boolean },
 ) {
   if (ctx.perfil !== "CORRETOR" || ctx.superAdmin) return;
-  const norm = situacao.nome
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase();
-  if (situacao.finaliza || situacao.cancela || /aprovad|condicionad|reprovad/.test(norm)) {
+  if (ehEtapaBloqueadaParaCorretor(situacao, { incluirFinalizaCancela: true })) {
     throw new ErroNegocio(
       `Corretores não podem alterar clientes na etapa "${situacao.nome}". Somente Correspondente, Gestor ou Super-Admin.`,
     );
