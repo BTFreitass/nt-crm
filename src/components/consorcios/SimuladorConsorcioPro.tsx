@@ -246,14 +246,18 @@ export function SimuladorConsorcioPro({
           <span className="block text-[10px] font-medium uppercase text-muted-foreground">
             {resultado.modoAdesao === "DILUIDA_12" && resultado.adesaoValor > 0
               ? `Parcela (1ª a ${resultado.mesesDiluida12}ª)`
-              : "Parcela Inicial"}
+              : resultado.modoAdesao === "DILUIDA_2" && resultado.adesaoValor > 0
+                ? "Parcela (1ª e 2ª)"
+                : "Parcela Inicial"}
           </span>
           <span className="text-lg font-extrabold text-primary tabular-nums">{formatarMoeda(resultado.parcelaInicial)}</span>
           {resultado.adesaoValor > 0 && p.modo !== "CONTEMPLADO" && (
             <span className="block text-[10px] text-muted-foreground tabular-nums">
               {resultado.modoAdesao === "DILUIDA_12"
                 ? `13ª+ s/ adesão: ${formatarMoeda(resultado.parcelaBaseReduzida)}`
-                : `Diluída 1ª–${resultado.mesesDiluida12}ª: ${formatarMoeda(resultado.parcelaDiluida12)}`}
+                : resultado.modoAdesao === "DILUIDA_2"
+                  ? `3ª+ s/ adesão: ${formatarMoeda(resultado.parcelaBaseReduzida)}`
+                  : `Diluída 1ª–${resultado.mesesDiluida12}ª: ${formatarMoeda(resultado.parcelaDiluida12)}`}
             </span>
           )}
         </div>
@@ -499,6 +503,7 @@ export function SimuladorConsorcioPro({
                   onChange={(e) => setCampo("modoAdesao", e.target.value as ModoAdesao)}
                 >
                   <option value="PRIMEIRA">Na 1ª parcela (cheia)</option>
+                  <option value="DILUIDA_2">Na 1ª e 2ª parcelas (50% / 50%)</option>
                   <option value="DILUIDA_12">Diluída em 12 meses (1ª à 12ª)</option>
                   <option value="SEM_ADESAO">Sem adesão (0%)</option>
                 </select>

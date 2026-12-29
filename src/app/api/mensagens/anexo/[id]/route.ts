@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { ErroNegocio } from "@/lib/result";
 import { abrirArquivo, TIPOS_EXIBICAO_SEGURA } from "@/lib/storage";
 import { exigirAcessoEntidade } from "@/modules/documentos/documentos.service";
+import { extrairParticipantesDireto } from "@/modules/mensagens/direto-chave";
 
 const ENTIDADES_ACESSO = new Set(["PreCadastro", "Reserva", "Repasse"]);
 
@@ -42,6 +43,11 @@ export async function GET(
 
   if (msg.entidade === "ErroSistema") {
     if (!user.superAdmin && msg.autorId !== user.id) {
+      return NextResponse.json({ erro: "Sem permissão." }, { status: 403 });
+    }
+  } else if (msg.entidade === "Direto") {
+    const participantes = extrairParticipantesDireto(msg.entidadeId);
+    if (!participantes || !participantes.includes(user.id) || msg.empresaId !== user.empresaId) {
       return NextResponse.json({ erro: "Sem permissão." }, { status: 403 });
     }
   } else if (ENTIDADES_ACESSO.has(msg.entidade)) {

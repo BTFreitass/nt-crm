@@ -255,14 +255,17 @@ export interface ResultadoSimulacaoPro {
   parcelaPosContemplacao: number;
   modoAdesao: ModoAdesao;
   adesaoValor: number;
+  adesaoDiluida2Mensal: number;
   adesaoDiluidaMensal: number;
   parcelaBaseReduzida: number;
+  parcelaDiluida2: number;
   parcelaDiluida12: number;
   parcelaAdesaoCheia: number;
   taxaTotalPct: number;
   jurosTaxasValor: number;
   seguroMensal: number;
   parcelaBaseReduzidaSemSeguro: number;
+  parcelaDiluida2SemSeguro: number;
   parcelaDiluida12SemSeguro: number;
   parcelaAdesaoCheiaSemSeguro: number;
   parcelaPosContemplacaoSemSeguro: number;
@@ -341,7 +344,10 @@ export function normalizarParametrosPro(raw: unknown): ParametrosSimulacaoPro {
     ...PARAMETROS_PRO_PADRAO,
     ...obj,
     modoAdesao:
-      obj.modoAdesao === "DILUIDA_12" || obj.modoAdesao === "SEM_ADESAO" || obj.modoAdesao === "PRIMEIRA"
+      obj.modoAdesao === "DILUIDA_2" ||
+      obj.modoAdesao === "DILUIDA_12" ||
+      obj.modoAdesao === "SEM_ADESAO" ||
+      obj.modoAdesao === "PRIMEIRA"
         ? obj.modoAdesao
         : PARAMETROS_PRO_PADRAO.modoAdesao,
     comparativos: {
@@ -403,7 +409,7 @@ export function calcularSimulacaoPro(input: ParametrosSimulacaoPro): ResultadoSi
   const modoAdesao: ModoAdesao =
     p.modo === "CONTEMPLADO"
       ? "SEM_ADESAO"
-      : p.modoAdesao === "DILUIDA_12" || p.modoAdesao === "SEM_ADESAO"
+      : p.modoAdesao === "DILUIDA_2" || p.modoAdesao === "DILUIDA_12" || p.modoAdesao === "SEM_ADESAO"
         ? p.modoAdesao
         : "PRIMEIRA";
   const taxaAdesaoEfetiva = modoAdesao === "SEM_ADESAO" ? 0 : Math.max(0, p.taxaAdesaoPct);
@@ -411,6 +417,7 @@ export function calcularSimulacaoPro(input: ParametrosSimulacaoPro): ResultadoSi
   const jurosTaxasValor = creditoTotal * (taxaTotalPct / 100);
   const valorTotalComTaxas = creditoTotal + jurosTaxasValor;
   const adesaoValor = p.modo === "CONTEMPLADO" ? 0 : creditoTotal * (taxaAdesaoEfetiva / 100);
+  const adesaoDiluida2Mensal = adesaoValor / 2;
   const adesaoDiluidaMensal = adesaoValor / 12;
   const seguroMensalBase =
     p.modo === "CONTEMPLADO" ? 0 : valorTotalComTaxas * (Math.max(0, p.seguroMensalPct) / 100);
@@ -443,6 +450,9 @@ export function calcularSimulacaoPro(input: ParametrosSimulacaoPro): ResultadoSi
         prazoBase;
   let parcelaBaseReduzidaSemSeguroAtual = parcelaBaseReduzidaSemSeguro;
   const parcelaBaseReduzida = parcelaBaseReduzidaSemSeguro + seguroMensalBase;
+  const parcelaDiluida2SemSeguro =
+    p.modo === "CONTEMPLADO" ? parcelaContempladoFixa : parcelaBaseReduzidaSemSeguro + adesaoDiluida2Mensal;
+  const parcelaDiluida2 = parcelaDiluida2SemSeguro + seguroMensalBase;
   const parcelaDiluida12SemSeguro =
     p.modo === "CONTEMPLADO" ? parcelaContempladoFixa : parcelaBaseReduzidaSemSeguro + adesaoDiluidaMensal;
   const parcelaDiluida12 = parcelaDiluida12SemSeguro + seguroMensalBase;
@@ -456,9 +466,11 @@ export function calcularSimulacaoPro(input: ParametrosSimulacaoPro): ResultadoSi
       ? parcelaContempladoFixa
       : modoAdesao === "DILUIDA_12"
         ? parcelaDiluida12
-        : modoAdesao === "PRIMEIRA"
-          ? parcelaAdesaoCheia
-          : parcelaBaseReduzida;
+        : modoAdesao === "DILUIDA_2"
+          ? parcelaDiluida2
+          : modoAdesao === "PRIMEIRA"
+            ? parcelaAdesaoCheia
+            : parcelaBaseReduzida;
   let parcelaPosContemplacao = parcelaInicial;
   let parcelaPosContemplacaoSemSeguro = parcelaInicial - seguroMensalBase;
   let prazoEfetivo = prazoBase;
@@ -497,9 +509,13 @@ export function calcularSimulacaoPro(input: ParametrosSimulacaoPro): ResultadoSi
           ? mes <= 12
             ? adesaoDiluidaMensal
             : 0
-          : mes === 1
-            ? adesaoValor
-            : 0;
+          : modoAdesao === "DILUIDA_2"
+            ? mes <= 2
+              ? adesaoDiluida2Mensal
+              : 0
+            : mes === 1
+              ? adesaoValor
+              : 0;
     const amortizacaoMes = parcelaSemSeguro + acrescimoAdesaoMes;
     const parcelaMes = amortizacaoMes + (p.modo === "CONTEMPLADO" ? 0 : seguroMensalBase);
 
@@ -516,14 +532,19 @@ export function calcularSimulacaoPro(input: ParametrosSimulacaoPro): ResultadoSi
       if (p.modo !== "CONTEMPLADO") {
         const embutidoAtual = creditoAtual * (embutidoPct / 100);
         const proprioAtual = creditoAtual * (proprioPct / 100);
-        embutidoMes = embutidoAtual;
-        const abateTotal = embutidoAtual + proprioAtual;
-        totalPagoAcumulado += proprioAtual;
-        totalPagoSemInccAcumulado += proprioAtual / fatorAcumuladoIncc;
-        saldoDevedor = Math.max(0, saldoDevedor - abateTotal);
+        const embutidoEfetivo = Math.min(embutidoAtual, saldoDevedor);
+        const proprioEfetivo = Math.min(proprioAtual, Math.max(0, saldoDevedor - embutidoEfetivo));
+        embutidoMes = embutidoEfetivo;
+        totalPagoAcumulado += proprioEfetivo;
+        totalPagoSemInccAcumulado += proprioEfetivo / fatorAcumuladoIncc;
+        saldoDevedor = Math.max(0, saldoDevedor - (embutidoEfetivo + proprioEfetivo));
 
         const mesesRestantesPos = Math.max(1, prazoEfetivo - mes);
-        if (mes < prazoEfetivo) {
+        if (saldoDevedor <= 0.01) {
+          prazoEfetivo = mes;
+          parcelaPosContemplacaoSemSeguro = 0;
+          parcelaPosContemplacao = 0;
+        } else if (mes < prazoEfetivo) {
           if (p.estrategiaPosLance === "REDUZIR_PRAZO" && parcelaBaseCheia > 0) {
             const novosRestantes = Math.max(1, Math.ceil(saldoDevedor / parcelaBaseCheia));
             prazoEfetivo = mes + novosRestantes;
@@ -643,14 +664,17 @@ export function calcularSimulacaoPro(input: ParametrosSimulacaoPro): ResultadoSi
     parcelaPosContemplacao: r2(parcelaPosContemplacao),
     modoAdesao,
     adesaoValor: r2(adesaoValor),
+    adesaoDiluida2Mensal: r2(adesaoDiluida2Mensal),
     adesaoDiluidaMensal: r2(adesaoDiluidaMensal),
     parcelaBaseReduzida: r2(parcelaBaseReduzida),
+    parcelaDiluida2: r2(parcelaDiluida2),
     parcelaDiluida12: r2(parcelaDiluida12),
     parcelaAdesaoCheia: r2(parcelaAdesaoCheia),
     taxaTotalPct: r2(taxaTotalPct),
     jurosTaxasValor: r2(jurosTaxasValor),
     seguroMensal: r2(seguroMensalBase),
     parcelaBaseReduzidaSemSeguro: r2(parcelaBaseReduzidaSemSeguro),
+    parcelaDiluida2SemSeguro: r2(parcelaDiluida2SemSeguro),
     parcelaDiluida12SemSeguro: r2(parcelaDiluida12SemSeguro),
     parcelaAdesaoCheiaSemSeguro: r2(parcelaAdesaoCheiaSemSeguro),
     parcelaPosContemplacaoSemSeguro: r2(parcelaPosContemplacaoSemSeguro),

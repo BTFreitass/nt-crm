@@ -145,7 +145,7 @@ export function imprimirPropostaConsorcioPdf(dados: {
   prazoMeses: number;
   parcelaInicial: number;
   parcelaPosContemplacao: number;
-  modoAdesao?: "PRIMEIRA" | "DILUIDA_12" | "SEM_ADESAO";
+  modoAdesao?: "PRIMEIRA" | "DILUIDA_2" | "DILUIDA_12" | "SEM_ADESAO";
   adesaoValor?: number;
   parcelaDiluida12?: number;
   parcelaBaseReduzida?: number;
@@ -198,15 +198,31 @@ export function imprimirPropostaConsorcioPdf(dados: {
     <div class="body">
       <div class="grid"${(dados.adesaoValor ?? 0) > 0 ? ' style="grid-template-columns: repeat(3, 1fr);"' : ""}>
         <div class="card destaque">
-          <div class="label">${dados.modoAdesao === "DILUIDA_12" && (dados.adesaoValor ?? 0) > 0 ? "1ª a 12ª Parcela (Diluída)" : "Parcela Inicial Estimada"}</div>
+          <div class="label">${
+            dados.modoAdesao === "DILUIDA_12" && (dados.adesaoValor ?? 0) > 0
+              ? "1ª a 12ª Parcela (Diluída)"
+              : dados.modoAdesao === "DILUIDA_2" && (dados.adesaoValor ?? 0) > 0
+                ? "1ª e 2ª Parcelas (Adesão 50/50)"
+                : "Parcela Inicial Estimada"
+          }</div>
           <div class="val">${formatarMoeda(dados.parcelaInicial)}/mês</div>
           <div class="sub">Sem juros bancários · Planejamento inteligente</div>
         </div>
         ${
           (dados.adesaoValor ?? 0) > 0 && dados.parcelaDiluida12
             ? `<div class="card">
-          <div class="label">${dados.modoAdesao === "DILUIDA_12" ? "13ª+ Sem Adesão" : "Opção Diluída (1ª a 12ª)"}</div>
-          <div class="val">${formatarMoeda(dados.modoAdesao === "DILUIDA_12" ? (dados.parcelaBaseReduzida ?? dados.parcelaInicial) : dados.parcelaDiluida12)}/mês</div>
+          <div class="label">${
+            dados.modoAdesao === "DILUIDA_12"
+              ? "13ª+ Sem Adesão"
+              : dados.modoAdesao === "DILUIDA_2"
+                ? "3ª+ Sem Adesão"
+                : "Opção Diluída (1ª a 12ª)"
+          }</div>
+          <div class="val">${formatarMoeda(
+            dados.modoAdesao === "DILUIDA_12" || dados.modoAdesao === "DILUIDA_2"
+              ? (dados.parcelaBaseReduzida ?? dados.parcelaInicial)
+              : dados.parcelaDiluida12,
+          )}/mês</div>
           <div class="sub">Adesão total: ${formatarMoeda(dados.adesaoValor ?? 0)}</div>
         </div>`
             : ""

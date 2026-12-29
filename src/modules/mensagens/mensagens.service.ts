@@ -1,5 +1,6 @@
 import "server-only";
 import { randomBytes } from "node:crypto";
+import type { Perfil } from "@/generated/prisma/enums";
 import { prisma } from "@/lib/prisma";
 import { ErroNegocio } from "@/lib/result";
 import { escopoPreCadastro, escopoRepasse, escopoReserva, type Contexto } from "@/lib/scope";
@@ -7,10 +8,79 @@ import { PAINEIS } from "@/lib/paineis";
 import { salvarArquivo, TAMANHO_MAXIMO } from "@/lib/storage";
 import { notificar } from "@/modules/notificacoes/notificacoes.service";
 import { exigirAcessoEntidade } from "@/modules/documentos/documentos.service";
+import { chaveConversaDireta, extrairParticipantesDireto } from "./direto-chave";
 
-export type EntidadeChat = "PreCadastro" | "Reserva" | "Repasse" | "ErroSistema";
-const ROTA = { PreCadastro: "pre-cadastros", Reserva: "reservas", Repasse: "repasses", ErroSistema: "mensagens" } as const;
-const NOME = { PreCadastro: "pré-cadastro", Reserva: "reserva", Repasse: "repasse", ErroSistema: "chat de erros do sistema" } as const;
+export type EntidadeChat = "PreCadastro" | "Reserva" | "Repasse" | "ErroSistema" | "Direto";
+const ROTA = {
+  PreCadastro: "pre-cadastros",
+  Reserva: "reservas",
+  Repasse: "repasses",
+  ErroSistema: "mensagens",
+  Direto: "mensagens",
+} as const;
+const NOME = {
+  PreCadastro: "pré-cadastro",
+  Reserva: "reserva",
+  Repasse: "repasse",
+  ErroSistema: "chat de erros do sistema",
+  Direto: "conversa direta",
+} as const;
+
+const COR_PERFIL_DIRETO: Record<string, string> = {
+  Corretor: "#2563eb",
+  Gestor: "#7c3aed",
+  Coordenador: "#d97706",
+  Correspondente: "#059669",
+  "Imobiliária": "#0891b2",
+  "Consórcio": "#db2777",
+};
+
+function escolherPerfilDestinoChat(perfis: Array<{ perfil: Perfil }>): Perfil {
+  const set = new Set(perfis.map((p) => p.perfil));
+  if (set.has("GESTOR")) return "GESTOR";
+  if (set.has("COORDENADOR")) return "COORDENADOR";
+  if (set.has("CORRESPONDENTE")) return "CORRESPONDENTE";
+  if (set.has("IMOBILIARIA")) return "IMOBILIARIA";
+  if (set.has("CONSORCIO")) return "CONSORCIO";
+  return "CORRETOR";
+}
+
+function rotuloPerfilDireto(perfis: Array<{ perfil: Perfil }>): string {
+  const set = new Set(perfis.map((p) => p.perfil));
+  if (set.has("CORRETOR") && !set.has("GESTOR") && !set.has("COORDENADOR")) return "Corretor";
+  if (set.has("GESTOR")) return "Gestor";
+  if (set.has("COORDENADOR")) return "Coordenador";
+  if (set.has("CORRESPONDENTE")) return "Correspondente";
+  if (set.has("IMOBILIARIA")) return "Imobiliária";
+  if (set.has("CONSORCIO")) return "Consórcio";
+  return "Corretor";
+}
+
+/** Valida acesso privado 1-para-1 a um chat direto dentro da mesma empresa. */
+async function validarAcessoChatDireto(ctx: Contexto, entidadeId: string) {
+  const participantes = extrairParticipantesDireto(entidadeId);
+  if (!participantes || !participantes.includes(ctx.usuarioId)) {
+    throw new ErroNegocio("Sem permissão para acessar esta conversa direta.");
+  }
+  const outroId = participantes[0] === ctx.usuarioId ? participantes[1] : participantes[0];
+  const outro = await prisma.usuario.findFirst({
+    where: {
+      id: outroId,
+      empresaId: ctx.empresaId,
+      ativo: true,
+    },
+    select: {
+      id: true,
+      nome: true,
+      imobiliariaId: true,
+      perfis: { select: { perfil: true } },
+    },
+  });
+  if (!outro || outro.perfis.length === 0 || outro.perfis.every((p) => p.perfil === "CLIENTE")) {
+    throw new ErroNegocio("Destinatário não encontrado na equipe.");
+  }
+  return outro;
+}
 
 const TIPOS_ANEXO_CHAT = new Set([
   "audio/webm",
@@ -56,6 +126,15 @@ export async function listarMensagens(ctx: Contexto, entidade: EntidadeChat, ent
       include: { autor: { select: { id: true, nome: true, superAdmin: true, perfis: { select: { perfil: true } } } } },
       orderBy: { criadoEm: "desc" },
       take: 100,
+    });
+  }
+  if (entidade === "Direto") {
+    await validarAcessoChatDireto(ctx, entidadeId);
+    return prisma.mensagem.findMany({
+      where: { empresaId: ctx.empresaId, entidade: "Direto", entidadeId },
+      include: { autor: { select: { id: true, nome: true, superAdmin: true, perfis: { select: { perfil: true } } } } },
+      orderBy: { criadoEm: "asc" },
+      take: 500,
     });
   }
   await exigirAcessoEntidade(ctx, entidade, entidadeId);
@@ -122,7 +201,10 @@ export async function enviarMensagem(
   const alvoEmpresaId = entidade === "ErroSistema" && ctx.superAdmin && entidadeId ? entidadeId : ctx.empresaId;
   const alvoEntidadeId = entidade === "ErroSistema" ? alvoEmpresaId : entidadeId;
 
-  if (entidade !== "ErroSistema") {
+  let destinatarioDireto: Awaited<ReturnType<typeof validarAcessoChatDireto>> | null = null;
+  if (entidade === "Direto") {
+    destinatarioDireto = await validarAcessoChatDireto(ctx, entidadeId);
+  } else if (entidade !== "ErroSistema") {
     await exigirAcessoEntidade(ctx, entidade, entidadeId);
   }
 
@@ -187,6 +269,37 @@ export async function enviarMensagem(
           link: u.superAdmin ? "/super-admin/erros" : "/gestor",
         });
       }
+      return m;
+    });
+  }
+
+  if (entidade === "Direto" && destinatarioDireto) {
+    const outro = destinatarioDireto;
+    return prisma.$transaction(async (tx) => {
+      const m = await tx.mensagem.create({
+        data: {
+          empresaId: ctx.empresaId,
+          entidade: "Direto",
+          entidadeId,
+          autorId: ctx.usuarioId,
+          texto: t,
+          anexoUrl,
+          anexoNome,
+          anexoTipo,
+        },
+      });
+      const autor = await tx.usuario.findUnique({
+        where: { id: ctx.usuarioId },
+        select: { nome: true },
+      });
+      const perfilDest = escolherPerfilDestinoChat(outro.perfis);
+      await notificar(tx, {
+        empresaId: ctx.empresaId,
+        usuarioId: outro.id,
+        titulo: `💬 Mensagem direta de ${autor?.nome ?? "Equipe"}`,
+        texto: resumoNotif,
+        link: `${PAINEIS[perfilDest].rota}/mensagens?chat=${encodeURIComponent(`Direto:${entidadeId}`)}`,
+      });
       return m;
     });
   }
@@ -374,9 +487,76 @@ export interface ConversaInbox {
   totalMensagens: number;
 }
 
-/** Lista unificada de conversas (Pré-cadastros, Repasses e Reservas) no escopo do usuário para a Central de Mensagens. */
+export interface ContatoChatDireto {
+  id: string;
+  nome: string;
+  perfilLabel: string;
+  perfilCor: string;
+  imobiliariaNome: string | null;
+  entidadeId: string;
+  chave: string;
+}
+
+/** Lista membros ativos da equipe com quem o usuário pode iniciar/abrir conversa direta 1-para-1. */
+export async function listarContatosChatDireto(ctx: Contexto): Promise<ContatoChatDireto[]> {
+  const perfisInternos: Perfil[] = ["CORRETOR", "GESTOR", "COORDENADOR", "CORRESPONDENTE", "IMOBILIARIA", "CONSORCIO"];
+  const usuarios = await prisma.usuario.findMany({
+    where: {
+      empresaId: ctx.empresaId,
+      ativo: true,
+      id: { not: ctx.usuarioId },
+      perfis: { some: { perfil: { in: perfisInternos } } },
+      ...(ctx.perfil === "IMOBILIARIA" && ctx.imobiliariaId
+        ? {
+            OR: [
+              { imobiliariaId: ctx.imobiliariaId },
+              { perfis: { some: { perfil: { in: ["GESTOR", "COORDENADOR", "CORRESPONDENTE", "CONSORCIO"] } } } },
+            ],
+          }
+        : {}),
+    },
+    select: {
+      id: true,
+      nome: true,
+      imobiliaria: { select: { nomeFantasia: true } },
+      perfis: { select: { perfil: true } },
+    },
+    orderBy: { nome: "asc" },
+    take: 200,
+  });
+
+  const priorizarCorretor = ctx.perfil !== "CORRETOR";
+  return usuarios
+    .map((u) => {
+      const perfilLabel = rotuloPerfilDireto(u.perfis);
+      const entidadeId = chaveConversaDireta(ctx.usuarioId, u.id);
+      return {
+        id: u.id,
+        nome: u.nome,
+        perfilLabel,
+        perfilCor: COR_PERFIL_DIRETO[perfilLabel] ?? "#2563eb",
+        imobiliariaNome: u.imobiliaria?.nomeFantasia ?? null,
+        entidadeId,
+        chave: `Direto:${entidadeId}`,
+      };
+    })
+    .sort((a, b) => {
+      if (priorizarCorretor) {
+        const aCor = a.perfilLabel === "Corretor" ? 0 : 1;
+        const bCor = b.perfilLabel === "Corretor" ? 0 : 1;
+        if (aCor !== bCor) return aCor - bCor;
+      } else {
+        const aLid = a.perfilLabel === "Gestor" || a.perfilLabel === "Coordenador" ? 0 : 1;
+        const bLid = b.perfilLabel === "Gestor" || b.perfilLabel === "Coordenador" ? 0 : 1;
+        if (aLid !== bLid) return aLid - bLid;
+      }
+      return a.nome.localeCompare(b.nome, "pt-BR");
+    });
+}
+
+/** Lista unificada de conversas (Chat Direto, Pré-cadastros, Repasses e Reservas) no escopo do usuário para a Central de Mensagens. */
 export async function listarConversasInbox(ctx: Contexto): Promise<ConversaInbox[]> {
-  const [preCadastros, repasses, reservas, mensagens] = await Promise.all([
+  const [preCadastros, repasses, reservas, mensagens, mensagensDiretas] = await Promise.all([
     prisma.preCadastro.findMany({
       where: escopoPreCadastro(ctx),
       select: {
@@ -434,11 +614,31 @@ export async function listarConversasInbox(ctx: Contexto): Promise<ConversaInbox
       take: 30,
     }),
     prisma.mensagem.findMany({
-      where: { empresaId: ctx.empresaId },
+      where: {
+        empresaId: ctx.empresaId,
+        entidade: { in: ["PreCadastro", "Reserva", "Repasse"] },
+      },
       select: {
         entidade: true,
         entidadeId: true,
         texto: true,
+        anexoTipo: true,
+        criadoEm: true,
+        autor: { select: { nome: true } },
+      },
+      orderBy: { criadoEm: "desc" },
+      take: 400,
+    }),
+    prisma.mensagem.findMany({
+      where: {
+        empresaId: ctx.empresaId,
+        entidade: "Direto",
+        entidadeId: { contains: ctx.usuarioId },
+      },
+      select: {
+        entidadeId: true,
+        texto: true,
+        anexoTipo: true,
         criadoEm: true,
         autor: { select: { nome: true } },
       },
@@ -450,15 +650,65 @@ export async function listarConversasInbox(ctx: Contexto): Promise<ConversaInbox
   const resumoPorChave = new Map<string, { texto: string; autor: string; data: Date; total: number }>();
   for (const m of mensagens) {
     const k = `${m.entidade}:${m.entidadeId}`;
+    const preview = m.texto || (m.anexoTipo?.startsWith("audio/") ? "🎤 Áudio" : "🖼️ Imagem");
     const cur = resumoPorChave.get(k);
     if (!cur) {
-      resumoPorChave.set(k, { texto: m.texto, autor: m.autor.nome, data: m.criadoEm, total: 1 });
+      resumoPorChave.set(k, { texto: preview, autor: m.autor.nome, data: m.criadoEm, total: 1 });
+    } else {
+      cur.total += 1;
+    }
+  }
+
+  // Agrupa mensagens diretas privadas em que o usuário é efetivamente participante
+  const resumoDireto = new Map<string, { outroId: string; texto: string; autor: string; data: Date; total: number }>();
+  for (const m of mensagensDiretas) {
+    const partes = extrairParticipantesDireto(m.entidadeId);
+    if (!partes || !partes.includes(ctx.usuarioId)) continue;
+    const outroId = partes[0] === ctx.usuarioId ? partes[1] : partes[0];
+    const preview = m.texto || (m.anexoTipo?.startsWith("audio/") ? "🎤 Áudio" : "🖼️ Imagem");
+    const cur = resumoDireto.get(m.entidadeId);
+    if (!cur) {
+      resumoDireto.set(m.entidadeId, { outroId, texto: preview, autor: m.autor.nome, data: m.criadoEm, total: 1 });
     } else {
       cur.total += 1;
     }
   }
 
   const conversas: ConversaInbox[] = [];
+
+  if (resumoDireto.size > 0) {
+    const outroIds = Array.from(new Set(Array.from(resumoDireto.values()).map((r) => r.outroId)));
+    const parceiros = await prisma.usuario.findMany({
+      where: { empresaId: ctx.empresaId, id: { in: outroIds } },
+      select: {
+        id: true,
+        nome: true,
+        imobiliaria: { select: { nomeFantasia: true } },
+        perfis: { select: { perfil: true } },
+      },
+    });
+    const mapParceiro = new Map(parceiros.map((u) => [u.id, u]));
+    for (const [entidadeId, info] of resumoDireto.entries()) {
+      const outro = mapParceiro.get(info.outroId);
+      if (!outro) continue;
+      const perfilLabel = rotuloPerfilDireto(outro.perfis);
+      conversas.push({
+        chave: `Direto:${entidadeId}`,
+        entidade: "Direto",
+        entidadeId,
+        cliente: outro.nome,
+        contexto: outro.imobiliaria?.nomeFantasia ? `Chat direto · ${outro.imobiliaria.nomeFantasia}` : "Chat direto com a equipe",
+        situacaoNome: perfilLabel,
+        situacaoCor: COR_PERFIL_DIRETO[perfilLabel] ?? "#2563eb",
+        correspondente: null,
+        corretor: perfilLabel === "Corretor" ? outro.nome : null,
+        ultimaMensagem: info.texto,
+        ultimoAutor: info.autor,
+        ultimaDataIso: info.data.toISOString(),
+        totalMensagens: info.total,
+      });
+    }
+  }
 
   for (const p of preCadastros) {
     const k = `PreCadastro:${p.id}`;

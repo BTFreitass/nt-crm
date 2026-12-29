@@ -178,11 +178,18 @@ export function VisualComparativosPro({
                   <p className="text-xs text-muted-foreground">
                     {resultado.modoAdesao === "DILUIDA_12" && resultado.adesaoValor > 0
                       ? `1ª–${resultado.mesesDiluida12}ª (diluída): ${formatarMoeda(resultado.parcelaDiluida12)}`
-                      : `Parcela inicial: ${formatarMoeda(resultado.parcelaInicial)}`}
+                      : resultado.modoAdesao === "DILUIDA_2" && resultado.adesaoValor > 0
+                        ? `1ª e 2ª (adesão 50/50): ${formatarMoeda(resultado.parcelaDiluida2)}`
+                        : `Parcela inicial: ${formatarMoeda(resultado.parcelaInicial)}`}
                   </p>
                   {resultado.adesaoValor > 0 && resultado.modoAdesao === "PRIMEIRA" && (
                     <p className="text-[11px] text-muted-foreground">
                       Diluída 1ª–{resultado.mesesDiluida12}ª: {formatarMoeda(resultado.parcelaDiluida12)}
+                    </p>
+                  )}
+                  {resultado.adesaoValor > 0 && resultado.modoAdesao === "DILUIDA_2" && (
+                    <p className="text-[11px] text-muted-foreground">
+                      3ª+ s/ adesão: {formatarMoeda(resultado.parcelaBaseReduzida)}
                     </p>
                   )}
                   {resultado.totalReajusteIncc > 0 && (

@@ -135,4 +135,39 @@ describe("calcularSimulacaoPro (parcela diluída em 12 meses)", () => {
     expect(rDiluida.totalPago).toBeCloseTo(154_200.8, 2);
     expect(Math.abs(rDiluida.tabelaMensal[199].totalPagoSemIncc - rDiluida.totalPago)).toBeLessThan(0.5);
   });
+
+  it("suporta adesão em 1ª e 2ª parcelas (aba 1ª e 2ª COM ADESAO · Embracon Select)", () => {
+    const r = calcularSimulacaoPro({
+      ...PARAMETROS_PRO_PADRAO,
+      modo: "NOVO",
+      valorCredito: 180_000,
+      qtdCotas: 1,
+      prazoMeses: 225,
+      assembleiasRealizadas: 75,
+      mesContemplacao: 6,
+      correcaoAnualPct: 0,
+      taxaAdmPct: 14,
+      fundoReservaPct: 2,
+      taxaAdesaoPct: 2,
+      modoAdesao: "DILUIDA_2",
+      seguroMensalPct: 0.061,
+      redutorParcelaPct: 25,
+      lanceEmbutidoPct: 25,
+      lanceProprioPct: 0,
+    });
+
+    expect(r.prazoEfetivo).toBe(150);
+    expect(r.taxaTotalPct).toBe(18);
+    expect(r.jurosTaxasValor).toBe(32_400);
+    expect(r.seguroMensal).toBeCloseTo(129.56, 2);
+    expect(r.parcelaDiluida2SemSeguro).toBeCloseTo(2_886, 2);
+    expect(r.parcelaDiluida2).toBeCloseTo(3_015.56, 2);
+    expect(r.parcelaBaseReduzidaSemSeguro).toBeCloseTo(1_086, 2);
+    expect(r.parcelaBaseReduzida).toBeCloseTo(1_215.56, 2);
+    expect(r.parcelaInicial).toBeCloseTo(3_015.56, 2);
+    expect(r.tabelaMensal[0].parcela).toBeCloseTo(3_015.56, 2);
+    expect(r.tabelaMensal[1].parcela).toBeCloseTo(3_015.56, 2);
+    expect(r.tabelaMensal[2].parcela).toBeCloseTo(1_215.56, 2);
+    expect(Math.abs(r.tabelaMensal[149].totalPagoSemIncc - r.totalPago)).toBeLessThan(0.5);
+  });
 });

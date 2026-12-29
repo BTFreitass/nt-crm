@@ -873,22 +873,40 @@ export function ApresentacaoPublicaSimulacao({
                   <div className="grid gap-3 rounded-xl border border-slate-200 bg-slate-50/50 p-4 sm:grid-cols-3">
                     <div
                       className={
-                        resultado.modoAdesao === "PRIMEIRA"
+                        resultado.modoAdesao === "PRIMEIRA" || resultado.modoAdesao === "DILUIDA_2"
                           ? "rounded-lg border bg-white p-3 shadow-xs"
                           : "rounded-lg p-3"
                       }
-                      style={resultado.modoAdesao === "PRIMEIRA" ? { borderColor: `${cor}66` } : undefined}
+                      style={
+                        resultado.modoAdesao === "PRIMEIRA" || resultado.modoAdesao === "DILUIDA_2"
+                          ? { borderColor: `${cor}66` }
+                          : undefined
+                      }
                     >
-                      <p className="text-xs text-slate-500">1ª parcela (adesão cheia)</p>
+                      <p className="text-xs text-slate-500">
+                        {resultado.modoAdesao === "DILUIDA_2"
+                          ? "1ª e 2ª parcelas (adesão 50/50)"
+                          : "1ª parcela (adesão cheia)"}
+                      </p>
                       <p
                         className="mt-0.5 text-xl font-extrabold tabular-nums"
-                        style={{ color: resultado.modoAdesao === "PRIMEIRA" ? cor : "#0f172a" }}
+                        style={{
+                          color:
+                            resultado.modoAdesao === "PRIMEIRA" || resultado.modoAdesao === "DILUIDA_2"
+                              ? cor
+                              : "#0f172a",
+                        }}
                       >
-                        {formatarMoeda(resultado.parcelaAdesaoCheia)}
+                        {formatarMoeda(
+                          resultado.modoAdesao === "DILUIDA_2"
+                            ? resultado.parcelaDiluida2
+                            : resultado.parcelaAdesaoCheia,
+                        )}
                       </p>
                       <p className="mt-0.5 text-[11px] text-slate-500">
-                        redutor {p.redutorParcelaPct}% + adesão {p.taxaAdesaoPct}% ({formatarMoeda(resultado.adesaoValor)})
-                        {resultado.seguroMensal > 0 ? ` · s/ seg: ${formatarMoeda(resultado.parcelaAdesaoCheiaSemSeguro)}` : ""}
+                        {resultado.modoAdesao === "DILUIDA_2"
+                          ? `3ª+ s/ adesão: ${formatarMoeda(resultado.parcelaBaseReduzida)}${resultado.seguroMensal > 0 ? ` · s/ seg: ${formatarMoeda(resultado.parcelaDiluida2SemSeguro)}` : ""}`
+                          : `redutor ${p.redutorParcelaPct}% + adesão ${p.taxaAdesaoPct}% (${formatarMoeda(resultado.adesaoValor)})${resultado.seguroMensal > 0 ? ` · s/ seg: ${formatarMoeda(resultado.parcelaAdesaoCheiaSemSeguro)}` : ""}`}
                       </p>
                     </div>
                     <div
@@ -1456,13 +1474,17 @@ export function ApresentacaoPublicaSimulacao({
                         <p className="mt-1 text-sm font-semibold" style={{ color: cor }}>
                           {resultado.modoAdesao === "DILUIDA_12" && resultado.adesaoValor > 0
                             ? `1ª a ${resultado.mesesDiluida12}ª ${formatarMoeda(of.parcelaDiluida12)}/mês`
-                            : `1ª parcela ${formatarMoeda(of.parcelaInicial)}/mês`}
+                            : resultado.modoAdesao === "DILUIDA_2" && resultado.adesaoValor > 0
+                              ? `1ª e 2ª ${formatarMoeda(of.parcelaInicial)}/mês`
+                              : `1ª parcela ${formatarMoeda(of.parcelaInicial)}/mês`}
                         </p>
                         {resultado.adesaoValor > 0 && p.modo !== "CONTEMPLADO" && (
                           <p className="mt-0.5 text-[11px] font-medium text-slate-500">
                             {resultado.modoAdesao === "DILUIDA_12"
                               ? `13ª+ s/ adesão: ${formatarMoeda(of.parcelaBaseReduzida)}/mês`
-                              : `ou diluída 1ª–${resultado.mesesDiluida12}ª: ${formatarMoeda(of.parcelaDiluida12)}/mês`}
+                              : resultado.modoAdesao === "DILUIDA_2"
+                                ? `3ª+ s/ adesão: ${formatarMoeda(of.parcelaBaseReduzida)}/mês`
+                                : `ou diluída 1ª–${resultado.mesesDiluida12}ª: ${formatarMoeda(of.parcelaDiluida12)}/mês`}
                           </p>
                         )}
                         <p className="mt-3 text-xs text-slate-500">

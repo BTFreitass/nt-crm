@@ -1,12 +1,29 @@
 import type { Metadata } from "next";
 import { exigirContexto } from "@/lib/auth";
-import { listarConversasInbox } from "@/modules/mensagens/mensagens.service";
+import { listarContatosChatDireto, listarConversasInbox } from "@/modules/mensagens/mensagens.service";
 import { CentralMensagens } from "@/components/mensagens/CentralMensagens";
 
 export const metadata: Metadata = { title: "Central de Mensagens · Imobiliária" };
 
-export default async function ImobiliariaMensagensPage() {
+export default async function ImobiliariaMensagensPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ chat?: string }>;
+}) {
   const ctx = await exigirContexto("IMOBILIARIA");
-  const conversas = await listarConversasInbox(ctx);
-  return <CentralMensagens perfil="IMOBILIARIA" base="/imobiliaria" usuarioId={ctx.usuarioId} conversas={conversas} />;
+  const [{ chat }, conversas, contatosDiretos] = await Promise.all([
+    searchParams,
+    listarConversasInbox(ctx),
+    listarContatosChatDireto(ctx),
+  ]);
+  return (
+    <CentralMensagens
+      perfil="IMOBILIARIA"
+      base="/imobiliaria"
+      usuarioId={ctx.usuarioId}
+      conversas={conversas}
+      contatosDiretos={contatosDiretos}
+      chatInicial={chat ?? null}
+    />
+  );
 }

@@ -143,7 +143,7 @@ export function PainelConsorcios({
       `• Embutido (${entradaNum.embutidoPct}%): ${formatarMoeda(res.embutidoValor)} | *Crédito Líquido Liberado: ${formatarMoeda(res.creditoLiberado)}*`,
       `• Prazo restante: ${entradaNum.prazoRestante} meses | Taxa total: ${res.taxaTotalPct}% (Adm ${entradaNum.taxaAdmPct}% + Adesão ${entradaNum.taxaAdesaoPct}% + FR ${entradaNum.fundoReservaPct}%)`,
       `• Parcela antes da contemplação (Red. ${entradaNum.reducaoParcelaPct}%): *${formatarMoeda(res.parcelaBaseSemSeguro)}/mês* (c/ seguro: ${formatarMoeda(res.parcelaBaseComSeguro)})`,
-      `• 1ª parcela${sim.modoAdesao === "DILUIDA_12" ? " (1ª a 12ª c/ adesão diluída)" : ""}: ${formatarMoeda(res.primeiraParcelaSemSeguro)} (c/ seguro: ${formatarMoeda(res.primeiraParcelaComSeguro)})`,
+      `• 1ª parcela${sim.modoAdesao === "DILUIDA_12" ? " (1ª a 12ª c/ adesão diluída)" : sim.modoAdesao === "DILUIDA_2" ? " (1ª e 2ª c/ adesão 50/50)" : ""}: ${formatarMoeda(res.primeiraParcelaSemSeguro)} (c/ seguro: ${formatarMoeda(res.primeiraParcelaComSeguro)})`,
       `*Após contemplação simulada no mês ${entradaNum.mesContemplacao} (${res.parcelasAposContemplacao}x restantes):*`,
       fixo25 ? `• Fixo ${entradaNum.embutidoPct}% (só embutido): ${formatarMoeda(fixo25.parcelaSemSeguro)}/mês (c/ seg. ${formatarMoeda(fixo25.parcelaComSeguro)})` : null,
       fixo50 ? `• Fixo 50% (próprio ${formatarMoeda(fixo50.lanceProprio)}): ${formatarMoeda(fixo50.parcelaSemSeguro)}/mês (c/ seg. ${formatarMoeda(fixo50.parcelaComSeguro)})` : null,
@@ -322,6 +322,7 @@ export function PainelConsorcios({
                     <Label className="text-xs">Cobrança da Adesão</Label>
                     <select className={sel} value={sim.modoAdesao} onChange={(e) => setSim({ ...sim, modoAdesao: e.target.value as ModoAdesao })}>
                       <option value="PRIMEIRA">Somente na 1ª parcela</option>
+                      <option value="DILUIDA_2">Na 1ª e 2ª parcelas (50% / 50%)</option>
                       <option value="DILUIDA_12">Diluída da 1ª à 12ª parcela</option>
                       <option value="SEM_ADESAO">Sem adesão</option>
                     </select>
@@ -423,7 +424,11 @@ export function PainelConsorcios({
                     </div>
                     <div className="rounded-lg border p-3">
                       <p className="text-[11px] text-muted-foreground">
-                        {sim.modoAdesao === "DILUIDA_12" ? "1ª a 12ª Parcela" : "1ª Parcela"}
+                        {sim.modoAdesao === "DILUIDA_12"
+                          ? "1ª a 12ª Parcela"
+                          : sim.modoAdesao === "DILUIDA_2"
+                            ? "1ª e 2ª Parcelas"
+                            : "1ª Parcela"}
                       </p>
                       <p className="text-lg font-bold tabular-nums">{formatarMoeda(res.primeiraParcelaSemSeguro)}</p>
                       <p className="text-[11px] text-muted-foreground">Com seguro: {formatarMoeda(res.primeiraParcelaComSeguro)}</p>

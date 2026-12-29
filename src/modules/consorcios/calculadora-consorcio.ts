@@ -1,4 +1,4 @@
-export type ModoAdesao = "PRIMEIRA" | "DILUIDA_12" | "SEM_ADESAO";
+export type ModoAdesao = "PRIMEIRA" | "DILUIDA_2" | "DILUIDA_12" | "SEM_ADESAO";
 
 export interface EntradaSimulacaoConsorcio {
   valorCarta: number;
@@ -85,8 +85,28 @@ export interface PresetConsorcio {
   entrada: EntradaSimulacaoConsorcio;
 }
 
-/** Presets extraídos diretamente dos blocos da planilha real da Virtus. */
+/** Presets extraídos diretamente das 8 abas da planilha real da Virtus. */
 export const PRESETS_CONSORCIO_VIRTUS: PresetConsorcio[] = [
+  {
+    id: "acesso-vantagem-60",
+    nome: "Acesso Vantagem (60m · Red. 50%)",
+    detalhe: "Carta R$ 60 mil · Taxa 18,5% · Adesão 0,5%",
+    administradora: "Embracon",
+    entrada: {
+      valorCarta: 60_000,
+      taxaAdmPct: 18.5,
+      taxaAdesaoPct: 0.5,
+      modoAdesao: "PRIMEIRA",
+      fundoReservaPct: 3,
+      seguroMensalPct: 0.061,
+      assembleiasRealizadas: 60,
+      prazoRestante: 60,
+      reducaoParcelaPct: 50,
+      embutidoPct: 25,
+      lanceLivreProprio: 15_000,
+      mesContemplacao: 6,
+    },
+  },
   {
     id: "menor-taxa-60",
     nome: "Menor Taxa (60m · Red. 25%)",
@@ -128,6 +148,26 @@ export const PRESETS_CONSORCIO_VIRTUS: PresetConsorcio[] = [
     },
   },
   {
+    id: "reposicao-500k",
+    nome: "Reposição 3.0 (36m · Red. 25%)",
+    detalhe: "Carta R$ 500 mil · Taxa 12% · 40 ass. realizadas",
+    administradora: "Embracon",
+    entrada: {
+      valorCarta: 500_000,
+      taxaAdmPct: 12,
+      taxaAdesaoPct: 1,
+      modoAdesao: "PRIMEIRA",
+      fundoReservaPct: 3,
+      seguroMensalPct: 0.061,
+      assembleiasRealizadas: 40,
+      prazoRestante: 36,
+      reducaoParcelaPct: 25,
+      embutidoPct: 25,
+      lanceLivreProprio: 0,
+      mesContemplacao: 1,
+    },
+  },
+  {
     id: "imovel-200-50red",
     nome: "Imóvel 50% Red. (200m)",
     detalhe: "Carta R$ 130 mil · Adesão diluída 1ª-12ª",
@@ -144,19 +184,19 @@ export const PRESETS_CONSORCIO_VIRTUS: PresetConsorcio[] = [
       reducaoParcelaPct: 50,
       embutidoPct: 25,
       lanceLivreProprio: 32_500,
-      mesContemplacao: 6,
+      mesContemplacao: 1,
     },
   },
   {
     id: "embracon-select",
-    nome: "Embracon Select (150m)",
-    detalhe: "Carta R$ 180 mil · Taxa 14% · Adesão 2%",
+    nome: "Embracon Select (150m · 1ª e 2ª)",
+    detalhe: "Carta R$ 180 mil · Taxa 14% · Adesão 2% (1ª e 2ª)",
     administradora: "Embracon",
     entrada: {
       valorCarta: 180_000,
       taxaAdmPct: 14,
       taxaAdesaoPct: 2,
-      modoAdesao: "PRIMEIRA",
+      modoAdesao: "DILUIDA_2",
       fundoReservaPct: 2,
       seguroMensalPct: 0.061,
       assembleiasRealizadas: 75,
@@ -164,12 +204,12 @@ export const PRESETS_CONSORCIO_VIRTUS: PresetConsorcio[] = [
       reducaoParcelaPct: 25,
       embutidoPct: 25,
       lanceLivreProprio: 45_000,
-      mesContemplacao: 6,
+      mesContemplacao: 2,
     },
   },
   {
     id: "acima-300k",
-    nome: "Acima de R$ 300 mil (120m)",
+    nome: "Pesados / Acima R$ 300k (120m)",
     detalhe: "Carta R$ 450 mil · Taxa 11% · Red. 35%",
     administradora: "Embracon",
     entrada: {
@@ -189,7 +229,7 @@ export const PRESETS_CONSORCIO_VIRTUS: PresetConsorcio[] = [
   },
   {
     id: "sem-adesao-60",
-    nome: "Sem Adesão (60m · Red. 25%)",
+    nome: "Sem Adesão / Normal (60m · Red. 25%)",
     detalhe: "Carta R$ 50 mil · Taxa 21% · 0% adesão",
     administradora: "Embracon",
     entrada: {
@@ -245,21 +285,30 @@ export function simularConsorcioVirtus(e: EntradaSimulacaoConsorcio): ResultadoS
   const parcelaBaseComSeguro = parcelaBaseSemSeguro + seguroMensalReais;
 
   const acrescimoPrimeira =
-    e.modoAdesao === "PRIMEIRA" ? adesaoReais : e.modoAdesao === "DILUIDA_12" ? adesaoReais / 12 : 0;
+    e.modoAdesao === "PRIMEIRA"
+      ? adesaoReais
+      : e.modoAdesao === "DILUIDA_2"
+        ? adesaoReais / 2
+        : e.modoAdesao === "DILUIDA_12"
+          ? adesaoReais / 12
+          : 0;
   const primeiraParcelaSemSeguro = parcelaBaseSemSeguro + acrescimoPrimeira;
   const primeiraParcelaComSeguro = primeiraParcelaSemSeguro + seguroMensalReais;
 
   const mesCont = Math.min(prazo - 1, Math.max(1, Math.round(e.mesContemplacao)));
-  const parcelasAteContemplacao = Math.max(0, mesCont - 1);
+  // Conforme todas as abas da planilha: paga 1ª + (mesCont - 1) demais = mesCont parcelas até contemplação
+  const parcelasAteContemplacao = mesCont;
   const parcelasAposContemplacao = Math.max(1, prazo - mesCont);
 
   // Total amortizado antes da contemplação (parcelas pagas + adesão proporcional)
   const adesaoPagaAteCont =
     e.modoAdesao === "PRIMEIRA"
       ? adesaoReais
-      : e.modoAdesao === "DILUIDA_12"
-        ? (adesaoReais / 12) * Math.min(12, mesCont)
-        : 0;
+      : e.modoAdesao === "DILUIDA_2"
+        ? (adesaoReais / 2) * Math.min(2, mesCont)
+        : e.modoAdesao === "DILUIDA_12"
+          ? (adesaoReais / 12) * Math.min(12, mesCont)
+          : 0;
   const totalPagoAteContemplacao = parcelaBaseSemSeguro * parcelasAteContemplacao + adesaoPagaAteCont;
   const saldoBasePosContemplacao = Math.max(0, valorTotalComTaxas - totalPagoAteContemplacao);
 
@@ -289,10 +338,12 @@ export function simularConsorcioVirtus(e: EntradaSimulacaoConsorcio): ResultadoS
   };
 
   const lanceFixo25 = embutidoValor;
-  const lanceFixo50Proprio = carta * 0.25;
+  const lanceFixo50Proprio = embutidoValor;
   const lanceLivreProprio = Math.max(0, e.lanceLivreProprio);
-  // Lance máximo sugerido (~60% da carta ou teto do saldo)
-  const lanceMaxTotal = Math.min(saldoBasePosContemplacao * 0.85, carta * 0.6);
+  // Fórmula da planilha (Reposição 3.0 / Select): (prazoRestante - 1) * (100 / prazoTotalGrupo)
+  const prazoTotalGrupo = Math.max(prazo, Math.max(0, Math.round(e.assembleiasRealizadas)) + prazo);
+  const lanceMaxPct = Math.min(99, ((prazo - 1) * 100) / prazoTotalGrupo);
+  const lanceMaxTotal = Math.min(saldoBasePosContemplacao, Math.max(embutidoValor, carta * (lanceMaxPct / 100)));
   const lanceMaxProprio = Math.max(0, lanceMaxTotal - embutidoValor);
 
   const cenarios: CenarioPosContemplacao[] = [
@@ -306,8 +357,8 @@ export function simularConsorcioVirtus(e: EntradaSimulacaoConsorcio): ResultadoS
     ),
     montarCenario(
       "FIXO_50",
-      "Fixo 50% (25% Emb. + 25% Próprio)",
-      "Combina lance embutido com 25% de recurso próprio",
+      `Fixo ${embutidoPct * 2}% (${embutidoPct}% Emb. + ${embutidoPct}% Próprio)`,
+      `Combina lance embutido com ${embutidoPct}% de recurso próprio`,
       embutidoValor,
       lanceFixo50Proprio,
     ),
@@ -321,11 +372,14 @@ export function simularConsorcioVirtus(e: EntradaSimulacaoConsorcio): ResultadoS
     montarCenario(
       "MAXIMO",
       "Lance Máximo",
-      "Alta probabilidade de contemplação imediata",
+      `Teto do grupo (${lanceMaxPct.toFixed(1)}% da carta) · alta chance de contemplação`,
       embutidoValor,
       lanceMaxProprio,
     ),
   ];
+
+  const parcelasComAdesaoQtd =
+    e.modoAdesao === "DILUIDA_12" ? 12 : e.modoAdesao === "DILUIDA_2" ? 2 : e.modoAdesao === "PRIMEIRA" ? 1 : 0;
 
   return {
     valorCarta: r2(carta),
@@ -340,7 +394,7 @@ export function simularConsorcioVirtus(e: EntradaSimulacaoConsorcio): ResultadoS
     parcelaBaseComSeguro: r2(parcelaBaseComSeguro),
     primeiraParcelaSemSeguro: r2(primeiraParcelaSemSeguro),
     primeiraParcelaComSeguro: r2(primeiraParcelaComSeguro),
-    demaisParcelasQtd: Math.max(0, prazo - (e.modoAdesao === "DILUIDA_12" ? 12 : 1)),
+    demaisParcelasQtd: Math.max(0, prazo - parcelasComAdesaoQtd),
     parcelasAteContemplacao,
     totalPagoAteContemplacao: r2(totalPagoAteContemplacao),
     parcelasAposContemplacao,

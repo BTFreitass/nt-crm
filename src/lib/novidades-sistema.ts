@@ -20,6 +20,26 @@ export type AtualizacaoSistema = {
  */
 export const ATUALIZACOES_SISTEMA: AtualizacaoSistema[] = [
   {
+    id: "2026-12-29-chat-direto-equipe-e-planilha-consorcio-8-abas",
+    data: "29/12/2026",
+    titulo: "Chat Direto com Corretores e Auditoria Completa das 8 Tabelas de Consórcio",
+    resumo: "Agora você pode conversar diretamente 1-para-1 com qualquer corretor ou membro da equipe pela Central de Mensagens sem abrir ficha de cliente, e todas as 8 abas da planilha de consórcio foram revisadas e alinhadas.",
+    itens: [
+      {
+        tipo: "acrescentado",
+        texto: "Central de Mensagens: novo Chat Direto privado 1-para-1 com corretores e membros da equipe (texto, áudio, imagens/prints, respostas rápidas e notificação com link direto).",
+      },
+      {
+        tipo: "acrescentado",
+        texto: "Consórcio: novo modo de adesão em 1ª e 2ª parcelas (50%/50%, como na tabela Embracon Select) e todos os 8 presets completos da planilha (incluindo Acesso Vantagem e Reposição 3.0).",
+      },
+      {
+        tipo: "corrigido",
+        texto: "Calculadora de Consórcio: corrigida a contagem de parcelas amortizadas até a contemplação, o cálculo de Lance Máximo pela fórmula real do grupo ((prazo − 1) / total do grupo) e a proteção de quitação total quando o lance excede o saldo devedor.",
+      },
+    ],
+  },
+  {
     id: "2026-12-29-consorcio-parcela-diluida-12",
     data: "29/12/2026",
     titulo: "Parcela com Adesão Diluída em 12 Meses no Consórcio Pro",

@@ -280,14 +280,20 @@ export function ListaSimulacoesPro({
                       </div>
                       <div>
                         <span className="block text-[10px] uppercase text-muted-foreground">
-                          {calc.modoAdesao === "DILUIDA_12" && mostraAdesao ? "1ª–12ª (Diluída)" : "Parcela Inicial"}
+                          {calc.modoAdesao === "DILUIDA_12" && mostraAdesao
+                            ? "1ª–12ª (Diluída)"
+                            : calc.modoAdesao === "DILUIDA_2" && mostraAdesao
+                              ? "1ª e 2ª (50/50)"
+                              : "Parcela Inicial"}
                         </span>
                         <span className="text-sm font-bold text-primary tabular-nums">{formatarMoeda(calc.parcelaInicial)}</span>
                         {mostraAdesao && (
                           <span className="block text-[10px] text-muted-foreground tabular-nums">
                             {calc.modoAdesao === "DILUIDA_12"
                               ? `13ª+: ${formatarMoeda(calc.parcelaBaseReduzida)}`
-                              : `Diluída 12x: ${formatarMoeda(calc.parcelaDiluida12)}`}
+                              : calc.modoAdesao === "DILUIDA_2"
+                                ? `3ª+: ${formatarMoeda(calc.parcelaBaseReduzida)}`
+                                : `Diluída 12x: ${formatarMoeda(calc.parcelaDiluida12)}`}
                           </span>
                         )}
                       </div>
