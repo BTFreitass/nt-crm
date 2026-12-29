@@ -24,7 +24,7 @@ import {
   excluirSimulacaoAction,
 } from "@/app/actions/consorcio-pro";
 import { formatarDataHora, formatarMoeda, linkWhatsApp } from "@/lib/format";
-import { TIPOS_BEM_CONSORCIO, type ParametrosSimulacaoPro, type TipoBemConsorcio } from "@/modules/consorcios/motor-pro";
+import { calcularSimulacaoPro, TIPOS_BEM_CONSORCIO, type ParametrosSimulacaoPro, type TipoBemConsorcio } from "@/modules/consorcios/motor-pro";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -244,6 +244,8 @@ export function ListaSimulacoesPro({
         <div className="grid gap-3">
           {filtradas.map((s) => {
             const st = STATUS_BADGE[s.status] ?? STATUS_BADGE.RASCUNHO;
+            const calc = calcularSimulacaoPro(s.parametros);
+            const mostraAdesao = calc.adesaoValor > 0 && s.modo !== "CONTEMPLADO";
             const wa = linkWhatsApp(
               s.clienteTelefone,
               `Olá ${s.clienteNome.split(" ")[0]}! Preparei sua apresentação interativa de consórcio (${s.administradora} · ${formatarMoeda(s.valorCredito)}). Acesse aqui: ${urlPublica(s.tokenPublico)}`,
@@ -277,8 +279,17 @@ export function ListaSimulacoesPro({
                         <span className="text-sm font-bold tabular-nums">{formatarMoeda(s.valorCredito)}</span>
                       </div>
                       <div>
-                        <span className="block text-[10px] uppercase text-muted-foreground">Parcela Inicial</span>
-                        <span className="text-sm font-bold text-primary tabular-nums">{formatarMoeda(s.parcelaInicial)}</span>
+                        <span className="block text-[10px] uppercase text-muted-foreground">
+                          {calc.modoAdesao === "DILUIDA_12" && mostraAdesao ? "1ª–12ª (Diluída)" : "Parcela Inicial"}
+                        </span>
+                        <span className="text-sm font-bold text-primary tabular-nums">{formatarMoeda(calc.parcelaInicial)}</span>
+                        {mostraAdesao && (
+                          <span className="block text-[10px] text-muted-foreground tabular-nums">
+                            {calc.modoAdesao === "DILUIDA_12"
+                              ? `13ª+: ${formatarMoeda(calc.parcelaBaseReduzida)}`
+                              : `Diluída 12x: ${formatarMoeda(calc.parcelaDiluida12)}`}
+                          </span>
+                        )}
                       </div>
                       <div>
                         <span className="block text-[10px] uppercase text-muted-foreground">Crédito Líquido</span>

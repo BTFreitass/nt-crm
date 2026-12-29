@@ -44,7 +44,7 @@ export function VisualComparativosPro({
   );
   const maxValorGrafico = Math.max(
     1,
-    ...pontos.map((p) => Math.max(p.creditoAtualizado, p.totalPagoAcumulado, p.saldoDevedor)),
+    ...pontos.map((p) => Math.max(p.creditoAtualizado, comIncc ? p.totalPagoAcumulado : p.totalPagoSemIncc, p.saldoDevedor)),
   );
   const svgW = 640;
   const svgH = 210;
@@ -101,7 +101,7 @@ export function VisualComparativosPro({
                 <div className="rounded-lg border p-3">
                   <p className="text-muted-foreground">Aluguel + Consórcio (mês)</p>
                   <p className="text-base font-bold">
-                    {formatarMoeda(resultado.creditoLiquido * (parametros.aluguelMensalPct / 100) + resultado.parcelaInicial)}
+                    {formatarMoeda(resultado.creditoLiquido * (parametros.aluguelMensalPct / 100) + (resultado.modoAdesao === "DILUIDA_12" ? resultado.parcelaDiluida12 : resultado.parcelaBaseReduzida))}
                   </p>
                 </div>
                 <div className="rounded-lg border p-3">
@@ -417,6 +417,15 @@ export function VisualComparativosPro({
               </CardDescription>
             </div>
             <div className="flex gap-1 rounded-md border bg-muted/40 p-0.5 text-xs">
+              {resultado.totalReajusteIncc > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setComIncc((v) => !v)}
+                  className="rounded bg-amber-500/15 px-2.5 py-1 font-medium text-amber-700 dark:text-amber-300"
+                >
+                  {comIncc ? "Com INCC" : "Sem INCC"}
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => setAbaTabela("tabela")}
@@ -463,7 +472,7 @@ export function VisualComparativosPro({
                   fill="none"
                   stroke="#3b82f6"
                   strokeWidth="2.5"
-                  points={pontos.map((p, i) => pt(p.totalPagoAcumulado, i)).join(" ")}
+                  points={pontos.map((p, i) => pt(comIncc ? p.totalPagoAcumulado : p.totalPagoSemIncc, i)).join(" ")}
                 />
                 <polyline
                   fill="none"
@@ -518,12 +527,12 @@ export function VisualComparativosPro({
                             )}
                           </div>
                         </td>
-                        <td className="px-3 py-1.5 text-right tabular-nums">{formatarMoeda(l.parcela)}</td>
+                        <td className="px-3 py-1.5 text-right tabular-nums">{formatarMoeda(comIncc ? l.parcela : l.parcelaSemIncc)}</td>
                         <td className="px-3 py-1.5 text-right tabular-nums">
                           {l.embutido > 0 ? formatarMoeda(l.embutido) : "—"}
                         </td>
                         <td className="px-3 py-1.5 text-right tabular-nums">{formatarMoeda(l.creditoAtualizado)}</td>
-                        <td className="px-3 py-1.5 text-right tabular-nums">{formatarMoeda(l.totalPagoAcumulado)}</td>
+                        <td className="px-3 py-1.5 text-right tabular-nums">{formatarMoeda(comIncc ? l.totalPagoAcumulado : l.totalPagoSemIncc)}</td>
                         <td className="px-3 py-1.5 text-right tabular-nums">{formatarMoeda(l.saldoDevedor)}</td>
                       </tr>
                     ))}

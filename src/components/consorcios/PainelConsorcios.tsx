@@ -427,6 +427,12 @@ export function PainelConsorcios({
                       </p>
                       <p className="text-lg font-bold tabular-nums">{formatarMoeda(res.primeiraParcelaSemSeguro)}</p>
                       <p className="text-[11px] text-muted-foreground">Com seguro: {formatarMoeda(res.primeiraParcelaComSeguro)}</p>
+                      {sim.modoAdesao === "PRIMEIRA" && res.adesaoReais > 0 && (
+                        <p className="text-[10px] text-muted-foreground">
+                          Diluída 1ª–12ª: {formatarMoeda(res.parcelaBaseSemSeguro + res.adesaoReais / 12)} (c/ seg:{" "}
+                          {formatarMoeda(res.parcelaBaseComSeguro + res.adesaoReais / 12)})
+                        </p>
+                      )}
                     </div>
                     <div className="rounded-lg border p-3">
                       <p className="text-[11px] text-muted-foreground">

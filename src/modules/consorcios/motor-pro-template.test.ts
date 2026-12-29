@@ -82,17 +82,17 @@ describe("calcularSimulacaoPro (parcela diluída em 12 meses)", () => {
     expect(r.parcelaInicial).toBeCloseTo(r.parcelaBaseReduzida, 2);
   });
 
-  it("separa total pago em valores de hoje do total projetado com INCC e preserva parcela reduzida no mês 1", () => {
-    const cenario = {
+  it("bate centavo por centavo com a planilha IMÓVEL 50% RED MENOR PARCELA (R$ 130.000 · juros R$ 36.400)", () => {
+    const cenarioPlanilha = {
       ...PARAMETROS_PRO_PADRAO,
       modo: "NOVO" as const,
       valorCredito: 130_000,
       qtdCotas: 1,
       prazoMeses: 200,
-      assembleiasRealizadas: 1,
+      assembleiasRealizadas: 0,
       mesContemplacao: 1,
-      taxaAdmPct: 22,
-      fundoReservaPct: 3,
+      taxaAdmPct: 24.8,
+      fundoReservaPct: 2,
       taxaAdesaoPct: 1.2,
       modoAdesao: "PRIMEIRA" as const,
       seguroMensalPct: 0.061,
@@ -100,16 +100,39 @@ describe("calcularSimulacaoPro (parcela diluída em 12 meses)", () => {
       lanceEmbutidoPct: 25,
       lanceProprioPct: 0,
     };
-    const r = calcularSimulacaoPro({ ...cenario, correcaoAnualPct: 6 });
-    expect(r.parcelaInicial).toBeCloseTo(r.parcelaAdesaoCheia, 2);
-    expect(r.parcelaAdesaoCheia - r.parcelaDiluida12).toBeCloseTo(1_430, 2);
-    expect(r.totalPago).toBeCloseTo(147_340.7, 2);
-    expect(r.totalTaxas).toBeCloseTo(49_840.7, 2);
-    expect(r.totalPagoComIncc).toBeGreaterThan(220_000);
-    expect(r.totalReajusteIncc).toBeCloseTo(r.totalPagoComIncc - r.totalPago, 2);
 
-    const rSem = calcularSimulacaoPro({ ...cenario, correcaoAnualPct: 0 });
-    expect(rSem.totalPagoComIncc).toBeCloseTo(rSem.totalPago, 2);
-    expect(rSem.totalReajusteIncc).toBe(0);
+    const rFixo25 = calcularSimulacaoPro({ ...cenarioPlanilha, correcaoAnualPct: 6 });
+    expect(rFixo25.taxaTotalPct).toBe(28);
+    expect(rFixo25.jurosTaxasValor).toBe(36_400);
+    expect(rFixo25.seguroMensal).toBeCloseTo(101.5, 2);
+    expect(rFixo25.parcelaBaseReduzidaSemSeguro).toBeCloseTo(492.7, 2);
+    expect(rFixo25.parcelaBaseReduzida).toBeCloseTo(594.2, 2);
+    expect(rFixo25.parcelaAdesaoCheiaSemSeguro).toBeCloseTo(2_052.7, 2);
+    expect(rFixo25.parcelaAdesaoCheia).toBeCloseTo(2_154.2, 2);
+    expect(rFixo25.parcelaInicial).toBeCloseTo(2_154.2, 2);
+    expect(rFixo25.parcelaDiluida12SemSeguro).toBeCloseTo(622.7, 2);
+    expect(rFixo25.parcelaDiluida12).toBeCloseTo(724.2, 2);
+    expect(rFixo25.parcelaPosContemplacaoSemSeguro).toBeCloseTo(662.55, 2);
+    expect(rFixo25.parcelaPosContemplacao).toBeCloseTo(764.05, 2);
+    expect(rFixo25.totalPago).toBeCloseTo(154_200.8, 2);
+    expect(rFixo25.totalPagoComIncc).toBeGreaterThan(rFixo25.totalPago);
+    expect(rFixo25.totalReajusteIncc).toBeCloseTo(rFixo25.totalPagoComIncc - rFixo25.totalPago, 2);
+    const ultima = rFixo25.tabelaMensal[rFixo25.tabelaMensal.length - 1];
+    expect(Math.abs(ultima.totalPagoSemIncc - rFixo25.totalPago)).toBeLessThan(0.5);
+    expect(Math.abs(ultima.totalPagoAcumulado - rFixo25.totalPagoComIncc)).toBeLessThan(0.5);
+
+    const rFixo50 = calcularSimulacaoPro({ ...cenarioPlanilha, correcaoAnualPct: 0, lanceProprioPct: 25 });
+    expect(rFixo50.parcelaPosContemplacaoSemSeguro).toBeCloseTo(499.23, 2);
+    expect(rFixo50.parcelaPosContemplacao).toBeCloseTo(600.74, 2);
+    expect(rFixo50.totalPagoComIncc).toBeCloseTo(rFixo50.totalPago, 2);
+    expect(rFixo50.totalReajusteIncc).toBe(0);
+
+    const rDiluida = calcularSimulacaoPro({ ...cenarioPlanilha, correcaoAnualPct: 0, modoAdesao: "DILUIDA_12", mesContemplacao: 15 });
+    expect(rDiluida.parcelaInicial).toBeCloseTo(724.2, 2);
+    expect(rDiluida.tabelaMensal[0].parcela).toBeCloseTo(724.2, 2);
+    expect(rDiluida.tabelaMensal[11].parcela).toBeCloseTo(724.2, 2);
+    expect(rDiluida.tabelaMensal[12].parcela).toBeCloseTo(594.2, 2);
+    expect(rDiluida.totalPago).toBeCloseTo(154_200.8, 2);
+    expect(Math.abs(rDiluida.tabelaMensal[199].totalPagoSemIncc - rDiluida.totalPago)).toBeLessThan(0.5);
   });
 });

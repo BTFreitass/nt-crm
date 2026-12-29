@@ -238,7 +238,7 @@ export function ApresentacaoPublicaSimulacao({
   const economiaFin = finTotal - consorcioTotalComparativo;
   const economiaPct = finTotal > 0 ? (economiaFin / finTotal) * 100 : 0;
 
-  const cetSemIncc = p.prazoMeses > 0 ? ((p.taxaAdmPct + p.fundoReservaPct) / (p.prazoMeses / 12)) : 0;
+  const cetSemIncc = p.prazoMeses > 0 ? resultado.taxaTotalPct / (p.prazoMeses / 12) : 0;
   const cetComInccVal = cetSemIncc + p.correcaoAnualPct;
 
   // Custo de oportunidade (entrada aplicada em renda fixa)
@@ -301,7 +301,13 @@ export function ApresentacaoPublicaSimulacao({
     const mes = Math.max(1, Math.round(((idx + 1) / 24) * Math.max(p.financiamentoPrazoMeses, resultado.prazoEfetivo)));
     const finAcum = fin.entrada + (finTotal - fin.entrada) * Math.min(1, mes / Math.max(1, p.financiamentoPrazoMeses));
     const consLinha = resultado.tabelaMensal[Math.min(mes - 1, resultado.tabelaMensal.length - 1)];
-    const consAcum = consLinha ? consLinha.totalPagoAcumulado : resultado.totalPago;
+    const consAcum = consLinha
+      ? cetComIncc
+        ? consLinha.totalPagoAcumulado
+        : consLinha.totalPagoSemIncc
+      : cetComIncc
+        ? resultado.totalPagoComIncc
+        : resultado.totalPago;
     return { mes, finAcum, consAcum };
   });
   const maxCum = Math.max(1, ...pontosCumulativo.map((x) => Math.max(x.finAcum, x.consAcum)));
@@ -882,6 +888,7 @@ export function ApresentacaoPublicaSimulacao({
                       </p>
                       <p className="mt-0.5 text-[11px] text-slate-500">
                         redutor {p.redutorParcelaPct}% + adesão {p.taxaAdesaoPct}% ({formatarMoeda(resultado.adesaoValor)})
+                        {resultado.seguroMensal > 0 ? ` · s/ seg: ${formatarMoeda(resultado.parcelaAdesaoCheiaSemSeguro)}` : ""}
                       </p>
                     </div>
                     <div
@@ -902,8 +909,8 @@ export function ApresentacaoPublicaSimulacao({
                         {formatarMoeda(resultado.parcelaDiluida12)}
                       </p>
                       <p className="mt-0.5 text-[11px] text-slate-500">
-                        +{formatarMoeda(resultado.adesaoDiluidaMensal)}/mês · {resultado.mesesAposDiluida12}x seguintes:{" "}
-                        {formatarMoeda(resultado.parcelaBaseReduzida)}
+                        {resultado.seguroMensal > 0 ? `s/ seg: ${formatarMoeda(resultado.parcelaDiluida12SemSeguro)} · ` : `+${formatarMoeda(resultado.adesaoDiluidaMensal)}/mês · `}
+                        {resultado.mesesAposDiluida12}x seguintes: {formatarMoeda(resultado.parcelaBaseReduzida)}
                       </p>
                     </div>
                     <div className="rounded-lg p-3">
@@ -911,7 +918,11 @@ export function ApresentacaoPublicaSimulacao({
                       <p className="mt-0.5 text-xl font-extrabold tabular-nums text-slate-900">
                         {formatarMoeda(resultado.parcelaPosContemplacao)}
                       </p>
-                      <p className="mt-0.5 text-[11px] text-slate-500">após contemplação estimada</p>
+                      <p className="mt-0.5 text-[11px] text-slate-500">
+                        {resultado.seguroMensal > 0
+                          ? `s/ seg: ${formatarMoeda(resultado.parcelaPosContemplacaoSemSeguro)}`
+                          : "após contemplação estimada"}
+                      </p>
                     </div>
                   </div>
                 ) : (
@@ -1211,6 +1222,18 @@ export function ApresentacaoPublicaSimulacao({
                           <span className="text-slate-500">Taxas totais</span>
                           <p className="font-bold text-slate-900">{formatarMoeda(resultado.totalTaxas)}</p>
                         </div>
+                        {resultado.adesaoValor > 0 && p.modo !== "CONTEMPLADO" && (
+                          <div className="col-span-2">
+                            <span className="text-slate-500">
+                              {resultado.modoAdesao === "DILUIDA_12" ? "13ª parcela em diante" : `Diluída 1ª–${resultado.mesesDiluida12}ª`}
+                            </span>
+                            <p className="font-bold text-slate-900">
+                              {formatarMoeda(
+                                resultado.modoAdesao === "DILUIDA_12" ? resultado.parcelaBaseReduzida : resultado.parcelaDiluida12,
+                              )}
+                            </p>
+                          </div>
+                        )}
                       </div>
                       <div className="mt-4 border-t pt-3">
                         <span className="text-xs text-slate-500">
@@ -1247,7 +1270,8 @@ export function ApresentacaoPublicaSimulacao({
                 <div className="space-y-3 rounded-2xl border border-slate-200 bg-slate-50/60 p-5">
                   <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                     <span className="font-bold text-slate-800">
-                      Evolução Cumulativa: Total Pago ({tabelaFin} {p.financiamentoPrazoMeses}m vs Consórcio {resultado.prazoEfetivo}m)
+                      Evolução Cumulativa: Total Pago ({tabelaFin} {p.financiamentoPrazoMeses}m vs Consórcio {resultado.prazoEfetivo}m ·{" "}
+                      {cetComIncc ? `c/ INCC ${p.correcaoAnualPct}%` : "valores de hoje · sem INCC"})
                     </span>
                     <div className="flex items-center gap-4">
                       <span className="inline-flex items-center gap-1.5 text-red-600 font-semibold">
@@ -1564,6 +1588,21 @@ export function ApresentacaoPublicaSimulacao({
             <div className="flex items-center justify-between border-b px-5 py-4">
               <div className="flex items-center gap-3">
                 <h3 className="text-base font-bold text-slate-900">Tabela e Gráfico</h3>
+                {resultado.totalReajusteIncc > 0 && (
+                  <div className="inline-flex rounded-lg border bg-slate-100 p-0.5 text-xs">
+                    {([false, true] as const).map((v) => (
+                      <button
+                        key={String(v)}
+                        type="button"
+                        onClick={() => setCetComIncc(v)}
+                        className="rounded-md px-2.5 py-1 font-semibold"
+                        style={cetComIncc === v ? { backgroundColor: cor, color: "#fff" } : { color: "#475569" }}
+                      >
+                        {v ? "Com INCC" : "Sem INCC"}
+                      </button>
+                    ))}
+                  </div>
+                )}
                 <div className="inline-flex rounded-lg border bg-slate-100 p-0.5 text-xs">
                   <button
                     type="button"
@@ -1628,9 +1667,9 @@ export function ApresentacaoPublicaSimulacao({
                               <span className="ml-1.5 rounded bg-amber-500 px-1.5 py-0.5 text-[10px] text-white">Reajuste</span>
                             )}
                           </td>
-                          <td className="py-2 pr-3 text-right">{formatarMoeda(l.parcela)}</td>
+                          <td className="py-2 pr-3 text-right">{formatarMoeda(cetComIncc ? l.parcela : l.parcelaSemIncc)}</td>
                           <td className="py-2 pr-3 text-right">{formatarMoeda(l.creditoAtualizado)}</td>
-                          <td className="py-2 pr-3 text-right">{formatarMoeda(l.totalPagoAcumulado)}</td>
+                          <td className="py-2 pr-3 text-right">{formatarMoeda(cetComIncc ? l.totalPagoAcumulado : l.totalPagoSemIncc)}</td>
                           <td className="py-2 text-right">{formatarMoeda(l.saldoDevedor)}</td>
                         </tr>
                       );
@@ -1644,12 +1683,12 @@ export function ApresentacaoPublicaSimulacao({
                   </p>
                   <svg viewBox="0 0 640 240" className="h-60 w-full">
                     {(() => {
-                      const maxP = Math.max(1, ...resultado.tabelaMensal.map((x) => x.parcela));
+                      const maxP = Math.max(1, ...resultado.tabelaMensal.map((x) => (cetComIncc ? x.parcela : x.parcelaSemIncc)));
                       const pts = resultado.tabelaMensal
                         .filter((_, idx) => idx % Math.max(1, Math.floor(resultado.tabelaMensal.length / 48)) === 0)
                         .map(
                           (x, idx, arr) =>
-                            `${24 + (idx / Math.max(1, arr.length - 1)) * 592},${215 - (x.parcela / maxP) * 190}`,
+                            `${24 + (idx / Math.max(1, arr.length - 1)) * 592},${215 - ((cetComIncc ? x.parcela : x.parcelaSemIncc) / maxP) * 190}`,
                         )
                         .join(" ");
                       return <polyline fill="none" stroke={cor} strokeWidth="3" points={pts} />;

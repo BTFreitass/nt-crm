@@ -507,6 +507,14 @@ export function SimuladorConsorcioPro({
                 <Label className="text-xs">Seguro de Vida Mensal (%)</Label>
                 <Input type="number" step="0.005" value={p.seguroMensalPct} onChange={(e) => setCampo("seguroMensalPct", Number(e.target.value))} />
               </div>
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border bg-muted/30 px-3 py-2 text-xs sm:col-span-2">
+                <span>
+                  Taxa total (juros): <strong className="tabular-nums">{resultado.taxaTotalPct.toFixed(1)}% ({formatarMoeda(resultado.jurosTaxasValor)})</strong>
+                </span>
+                <span>
+                  Seguro/mês: <strong className="tabular-nums">{formatarMoeda(resultado.seguroMensal)}</strong>
+                </span>
+              </div>
 
               <div className="grid gap-1 sm:col-span-2">
                 <div className="flex items-center justify-between">

@@ -35,7 +35,7 @@ export const ATUALIZACOES_SISTEMA: AtualizacaoSistema[] = [
       },
       {
         tipo: "corrigido",
-        texto: "Total pago do Consórcio agora é mostrado em valores de hoje (sem INCC) para comparar de forma justa com o financiamento, com alternador 'Com INCC' para ver a projeção com correção. Também corrigida a 1ª parcela quando a contemplação é no mês 1 (voltou a usar a parcela reduzida).",
+        texto: "Motor do Consórcio Pro alinhado 100% às fórmulas da planilha (taxa total incluindo adesão, redutor somente sobre fundo comum + fundo de reserva mantendo taxa adm integral, seguro sobre o total com taxas, total pago Sem/Com INCC sincronizado em todos os quadros, listas, tabelas e gráficos e 1ª parcela reduzida no mês 1).",
       },
       {
         tipo: "corrigido",
