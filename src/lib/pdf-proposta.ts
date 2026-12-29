@@ -145,6 +145,10 @@ export function imprimirPropostaConsorcioPdf(dados: {
   prazoMeses: number;
   parcelaInicial: number;
   parcelaPosContemplacao: number;
+  modoAdesao?: "PRIMEIRA" | "DILUIDA_12" | "SEM_ADESAO";
+  adesaoValor?: number;
+  parcelaDiluida12?: number;
+  parcelaBaseReduzida?: number;
   lanceTotal: number;
   taxaAdmPct: number;
 }): boolean {
@@ -192,12 +196,21 @@ export function imprimirPropostaConsorcioPdf(dados: {
       <p>Cliente: <strong>${cliente}</strong> · Prazo de <strong>${dados.prazoMeses} meses</strong> · Taxa adm. ${dados.taxaAdmPct.toFixed(2)}%</p>
     </div>
     <div class="body">
-      <div class="grid">
+      <div class="grid"${(dados.adesaoValor ?? 0) > 0 ? ' style="grid-template-columns: repeat(3, 1fr);"' : ""}>
         <div class="card destaque">
-          <div class="label">Parcela Inicial Estimada</div>
+          <div class="label">${dados.modoAdesao === "DILUIDA_12" && (dados.adesaoValor ?? 0) > 0 ? "1ª a 12ª Parcela (Diluída)" : "Parcela Inicial Estimada"}</div>
           <div class="val">${formatarMoeda(dados.parcelaInicial)}/mês</div>
           <div class="sub">Sem juros bancários · Planejamento inteligente</div>
         </div>
+        ${
+          (dados.adesaoValor ?? 0) > 0 && dados.parcelaDiluida12
+            ? `<div class="card">
+          <div class="label">${dados.modoAdesao === "DILUIDA_12" ? "13ª+ Sem Adesão" : "Opção Diluída (1ª a 12ª)"}</div>
+          <div class="val">${formatarMoeda(dados.modoAdesao === "DILUIDA_12" ? (dados.parcelaBaseReduzida ?? dados.parcelaInicial) : dados.parcelaDiluida12)}/mês</div>
+          <div class="sub">Adesão total: ${formatarMoeda(dados.adesaoValor ?? 0)}</div>
+        </div>`
+            : ""
+        }
         <div class="card">
           <div class="label">Parcela Pós-Contemplação</div>
           <div class="val">${formatarMoeda(dados.parcelaPosContemplacao)}/mês</div>

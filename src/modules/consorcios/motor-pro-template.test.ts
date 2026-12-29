@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { mesclarTemplateApresentacao, PARAMETROS_PRO_PADRAO } from "./motor-pro";
+import { calcularSimulacaoPro, mesclarTemplateApresentacao, PARAMETROS_PRO_PADRAO } from "./motor-pro";
 
 describe("mesclarTemplateApresentacao", () => {
   it("retorna a base quando o template é inválido", () => {
@@ -28,5 +28,57 @@ describe("mesclarTemplateApresentacao", () => {
     expect(r.slidesExtras).toHaveLength(1);
     expect(r.valorCredito).toBe(PARAMETROS_PRO_PADRAO.valorCredito);
     expect(r.prazoMeses).toBe(PARAMETROS_PRO_PADRAO.prazoMeses);
+  });
+});
+
+describe("calcularSimulacaoPro (parcela diluída em 12 meses)", () => {
+  const base = {
+    ...PARAMETROS_PRO_PADRAO,
+    modo: "NOVO" as const,
+    valorCredito: 130_000,
+    qtdCotas: 1,
+    prazoMeses: 200,
+    assembleiasRealizadas: 0,
+    mesContemplacao: 15,
+    correcaoAnualPct: 0,
+    taxaAdmPct: 24.8,
+    fundoReservaPct: 2,
+    taxaAdesaoPct: 1.2,
+    seguroMensalPct: 0.061,
+    redutorParcelaPct: 50,
+  };
+
+  it("dilui a adesão nas 12 primeiras parcelas quando modoAdesao = DILUIDA_12", () => {
+    const r = calcularSimulacaoPro({ ...base, modoAdesao: "DILUIDA_12" });
+    expect(r.modoAdesao).toBe("DILUIDA_12");
+    expect(r.adesaoValor).toBe(1_560);
+    expect(r.adesaoDiluidaMensal).toBe(130);
+    expect(r.mesesDiluida12).toBe(12);
+    expect(r.mesesAposDiluida12).toBe(188);
+    expect(r.parcelaDiluida12 - r.parcelaBaseReduzida).toBeCloseTo(130, 2);
+    expect(r.parcelaAdesaoCheia - r.parcelaBaseReduzida).toBeCloseTo(1_560, 2);
+    expect(r.parcelaInicial).toBeCloseTo(r.parcelaDiluida12, 2);
+    expect(r.tabelaMensal[0].parcela).toBeCloseTo(r.parcelaDiluida12, 2);
+    expect(r.tabelaMensal[11].parcela).toBeCloseTo(r.parcelaDiluida12, 2);
+    expect(r.tabelaMensal[12].parcela).toBeCloseTo(r.parcelaBaseReduzida, 2);
+    expect(r.ofertaTripla[1].parcelaDiluida12).toBeCloseTo(r.parcelaDiluida12, 2);
+  });
+
+  it("calcula parcela diluída mesmo quando modoAdesao = PRIMEIRA (para exibição no resumo)", () => {
+    const r = calcularSimulacaoPro({ ...base, modoAdesao: "PRIMEIRA" });
+    expect(r.modoAdesao).toBe("PRIMEIRA");
+    expect(r.adesaoValor).toBe(1_560);
+    expect(r.parcelaInicial).toBeCloseTo(r.parcelaAdesaoCheia, 2);
+    expect(r.parcelaDiluida12 - r.parcelaBaseReduzida).toBeCloseTo(130, 2);
+    expect(r.tabelaMensal[0].parcela).toBeCloseTo(r.parcelaAdesaoCheia, 2);
+    expect(r.tabelaMensal[1].parcela).toBeCloseTo(r.parcelaBaseReduzida, 2);
+  });
+
+  it("zera adesão quando modoAdesao = SEM_ADESAO", () => {
+    const r = calcularSimulacaoPro({ ...base, modoAdesao: "SEM_ADESAO" });
+    expect(r.modoAdesao).toBe("SEM_ADESAO");
+    expect(r.adesaoValor).toBe(0);
+    expect(r.parcelaDiluida12).toBeCloseTo(r.parcelaBaseReduzida, 2);
+    expect(r.parcelaInicial).toBeCloseTo(r.parcelaBaseReduzida, 2);
   });
 });

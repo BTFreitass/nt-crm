@@ -223,7 +223,7 @@ export function ApresentacaoPublicaSimulacao({
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [modalConsentAberto, modalTabelaAberto, slides.length]);
-  const mesContemp = Math.min(p.mesContemplacao, resultado.tabelaMensal.length);
+  const mesContemp = Math.max(1, Math.min(Math.round(p.mesContemplacao || 1), Math.max(1, resultado.tabelaMensal.length)));
   const linhaContemp = resultado.tabelaMensal[Math.max(0, mesContemp - 1)];
   const creditoAtualizadoContemp = linhaContemp?.creditoAtualizado ?? resultado.creditoTotal;
   const valorizacaoContemp = Math.max(0, creditoAtualizadoContemp - resultado.creditoTotal);
@@ -862,20 +862,73 @@ export function ApresentacaoPublicaSimulacao({
                   </div>
                 </div>
 
-                <div className="grid gap-3 rounded-xl border border-slate-200 bg-slate-50/50 p-4 sm:grid-cols-2">
-                  <div>
-                    <p className="text-xs text-slate-500">Parcela inicial (com redutor {p.redutorParcelaPct}%)</p>
-                    <p className="text-xl font-extrabold tabular-nums" style={{ color: cor }}>
-                      {formatarMoeda(resultado.parcelaInicial)}
-                    </p>
+                {p.modo !== "CONTEMPLADO" && resultado.adesaoValor > 0 ? (
+                  <div className="grid gap-3 rounded-xl border border-slate-200 bg-slate-50/50 p-4 sm:grid-cols-3">
+                    <div
+                      className={
+                        resultado.modoAdesao === "PRIMEIRA"
+                          ? "rounded-lg border bg-white p-3 shadow-xs"
+                          : "rounded-lg p-3"
+                      }
+                      style={resultado.modoAdesao === "PRIMEIRA" ? { borderColor: `${cor}66` } : undefined}
+                    >
+                      <p className="text-xs text-slate-500">1ª parcela (adesão cheia)</p>
+                      <p
+                        className="mt-0.5 text-xl font-extrabold tabular-nums"
+                        style={{ color: resultado.modoAdesao === "PRIMEIRA" ? cor : "#0f172a" }}
+                      >
+                        {formatarMoeda(resultado.parcelaAdesaoCheia)}
+                      </p>
+                      <p className="mt-0.5 text-[11px] text-slate-500">
+                        redutor {p.redutorParcelaPct}% + adesão {p.taxaAdesaoPct}% ({formatarMoeda(resultado.adesaoValor)})
+                      </p>
+                    </div>
+                    <div
+                      className={
+                        resultado.modoAdesao === "DILUIDA_12"
+                          ? "rounded-lg border-2 bg-white p-3 shadow-xs"
+                          : "rounded-lg border border-dashed border-slate-300 bg-white/70 p-3"
+                      }
+                      style={resultado.modoAdesao === "DILUIDA_12" ? { borderColor: cor } : undefined}
+                    >
+                      <p className="text-xs text-slate-500">
+                        Parcela diluída (1ª a {resultado.mesesDiluida12}ª)
+                      </p>
+                      <p
+                        className="mt-0.5 text-xl font-extrabold tabular-nums"
+                        style={{ color: cor }}
+                      >
+                        {formatarMoeda(resultado.parcelaDiluida12)}
+                      </p>
+                      <p className="mt-0.5 text-[11px] text-slate-500">
+                        +{formatarMoeda(resultado.adesaoDiluidaMensal)}/mês · {resultado.mesesAposDiluida12}x seguintes:{" "}
+                        {formatarMoeda(resultado.parcelaBaseReduzida)}
+                      </p>
+                    </div>
+                    <div className="rounded-lg p-3">
+                      <p className="text-xs text-slate-500">Parcela pós-contemplação ({parcelasRestantesPos}x)</p>
+                      <p className="mt-0.5 text-xl font-extrabold tabular-nums text-slate-900">
+                        {formatarMoeda(resultado.parcelaPosContemplacao)}
+                      </p>
+                      <p className="mt-0.5 text-[11px] text-slate-500">após contemplação estimada</p>
+                    </div>
                   </div>
-                  <div>
-                    <p className="text-xs text-slate-500">Parcela pós-contemplação ({parcelasRestantesPos}x)</p>
-                    <p className="text-xl font-extrabold tabular-nums text-slate-900">
-                      {formatarMoeda(resultado.parcelaPosContemplacao)}
-                    </p>
+                ) : (
+                  <div className="grid gap-3 rounded-xl border border-slate-200 bg-slate-50/50 p-4 sm:grid-cols-2">
+                    <div>
+                      <p className="text-xs text-slate-500">Parcela inicial (com redutor {p.redutorParcelaPct}%)</p>
+                      <p className="text-xl font-extrabold tabular-nums" style={{ color: cor }}>
+                        {formatarMoeda(resultado.parcelaInicial)}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-xs text-slate-500">Parcela pós-contemplação ({parcelasRestantesPos}x)</p>
+                      <p className="text-xl font-extrabold tabular-nums text-slate-900">
+                        {formatarMoeda(resultado.parcelaPosContemplacao)}
+                      </p>
+                    </div>
                   </div>
-                </div>
+                )}
               </div>
 
               <button
@@ -970,7 +1023,14 @@ export function ApresentacaoPublicaSimulacao({
                     <ul className="mt-4 space-y-2 text-xs">
                       <li className="flex items-center gap-2 text-emerald-700"><CheckCircle2 className="size-4 shrink-0" /> Sem juros (apenas taxa adm)</li>
                       <li className="flex items-center gap-2 text-emerald-700"><CheckCircle2 className="size-4 shrink-0" /> Sem entrada obrigatória</li>
-                      <li className="flex items-center gap-2 text-emerald-700"><CheckCircle2 className="size-4 shrink-0" /> Parcelas reduzidas ({formatarMoeda(resultado.parcelaInicial)})</li>
+                      <li className="flex items-center gap-2 text-emerald-700">
+                        <CheckCircle2 className="size-4 shrink-0" />{" "}
+                        {resultado.modoAdesao === "DILUIDA_12" && resultado.adesaoValor > 0
+                          ? `Parcelas 1ª–${resultado.mesesDiluida12}ª diluídas (${formatarMoeda(resultado.parcelaDiluida12)})`
+                          : resultado.adesaoValor > 0
+                            ? `Reduzidas (${formatarMoeda(resultado.parcelaInicial)} · diluída 12x: ${formatarMoeda(resultado.parcelaDiluida12)})`
+                            : `Parcelas reduzidas (${formatarMoeda(resultado.parcelaInicial)})`}
+                      </li>
                       <li className="flex items-center gap-2 text-emerald-700"><CheckCircle2 className="size-4 shrink-0" /> Baixa burocracia e poder à vista</li>
                     </ul>
                   </div>
@@ -1135,7 +1195,11 @@ export function ApresentacaoPublicaSimulacao({
                           <p className="font-bold text-emerald-600">R$ 0,00</p>
                         </div>
                         <div>
-                          <span className="text-slate-500">1ª parcela</span>
+                          <span className="text-slate-500">
+                            {resultado.modoAdesao === "DILUIDA_12" && resultado.adesaoValor > 0
+                              ? `1ª a ${resultado.mesesDiluida12}ª parcela`
+                              : "1ª parcela"}
+                          </span>
                           <p className="font-bold text-slate-900">{formatarMoeda(resultado.parcelaInicial)}</p>
                         </div>
                         <div>
@@ -1354,8 +1418,17 @@ export function ApresentacaoPublicaSimulacao({
                           {formatarMoeda(of.creditoTotal)}
                         </p>
                         <p className="mt-1 text-sm font-semibold" style={{ color: cor }}>
-                          1ª parcela {formatarMoeda(of.parcelaInicial)}/mês
+                          {resultado.modoAdesao === "DILUIDA_12" && resultado.adesaoValor > 0
+                            ? `1ª a ${resultado.mesesDiluida12}ª ${formatarMoeda(of.parcelaDiluida12)}/mês`
+                            : `1ª parcela ${formatarMoeda(of.parcelaInicial)}/mês`}
                         </p>
+                        {resultado.adesaoValor > 0 && p.modo !== "CONTEMPLADO" && (
+                          <p className="mt-0.5 text-[11px] font-medium text-slate-500">
+                            {resultado.modoAdesao === "DILUIDA_12"
+                              ? `13ª+ s/ adesão: ${formatarMoeda(of.parcelaBaseReduzida)}/mês`
+                              : `ou diluída 1ª–${resultado.mesesDiluida12}ª: ${formatarMoeda(of.parcelaDiluida12)}/mês`}
+                          </p>
+                        )}
                         <p className="mt-3 text-xs text-slate-500">
                           {of.nivel === "Essencial"
                             ? "Comece com tranquilidade e parcela leve."

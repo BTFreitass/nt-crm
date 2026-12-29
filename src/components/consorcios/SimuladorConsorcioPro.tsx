@@ -22,6 +22,7 @@ import { salvarTemplateApresentacaoAction } from "@/app/actions/consorcio-extras
 import { formatarMoeda, linkWhatsApp } from "@/lib/format";
 import { imprimirPropostaConsorcioPdf } from "@/lib/pdf-proposta";
 import { Printer } from "lucide-react";
+import type { ModoAdesao } from "@/modules/consorcios/calculadora-consorcio";
 import {
   ADMINISTRADORAS_CONSORCIO,
   calcularSimulacaoPro,
@@ -216,6 +217,10 @@ export function SimuladorConsorcioPro({
                 prazoMeses: p.prazoMeses,
                 parcelaInicial: resultado.parcelaInicial,
                 parcelaPosContemplacao: resultado.parcelaPosContemplacao,
+                modoAdesao: resultado.modoAdesao,
+                adesaoValor: resultado.adesaoValor,
+                parcelaDiluida12: resultado.parcelaDiluida12,
+                parcelaBaseReduzida: resultado.parcelaBaseReduzida,
                 lanceTotal: resultado.lanceTotalValor,
                 taxaAdmPct: p.taxaAdmPct,
               });
@@ -238,8 +243,19 @@ export function SimuladorConsorcioPro({
           <span className="text-lg font-extrabold tabular-nums">{formatarMoeda(resultado.creditoTotal)}</span>
         </div>
         <div>
-          <span className="block text-[10px] font-medium uppercase text-muted-foreground">Parcela Inicial</span>
+          <span className="block text-[10px] font-medium uppercase text-muted-foreground">
+            {resultado.modoAdesao === "DILUIDA_12" && resultado.adesaoValor > 0
+              ? `Parcela (1ª a ${resultado.mesesDiluida12}ª)`
+              : "Parcela Inicial"}
+          </span>
           <span className="text-lg font-extrabold text-primary tabular-nums">{formatarMoeda(resultado.parcelaInicial)}</span>
+          {resultado.adesaoValor > 0 && p.modo !== "CONTEMPLADO" && (
+            <span className="block text-[10px] text-muted-foreground tabular-nums">
+              {resultado.modoAdesao === "DILUIDA_12"
+                ? `13ª+ s/ adesão: ${formatarMoeda(resultado.parcelaBaseReduzida)}`
+                : `Diluída 1ª–${resultado.mesesDiluida12}ª: ${formatarMoeda(resultado.parcelaDiluida12)}`}
+            </span>
+          )}
         </div>
         <div>
           <span className="block text-[10px] font-medium uppercase text-muted-foreground">Pós-Contemplação</span>
@@ -476,6 +492,18 @@ export function SimuladorConsorcioPro({
                 <Input type="number" step="0.1" value={p.taxaAdesaoPct} onChange={(e) => setCampo("taxaAdesaoPct", Number(e.target.value))} />
               </div>
               <div className="grid gap-1">
+                <Label className="text-xs">Cobrança da Adesão</Label>
+                <select
+                  className={sel}
+                  value={p.modoAdesao ?? "PRIMEIRA"}
+                  onChange={(e) => setCampo("modoAdesao", e.target.value as ModoAdesao)}
+                >
+                  <option value="PRIMEIRA">Na 1ª parcela (cheia)</option>
+                  <option value="DILUIDA_12">Diluída em 12 meses (1ª à 12ª)</option>
+                  <option value="SEM_ADESAO">Sem adesão (0%)</option>
+                </select>
+              </div>
+              <div className="grid gap-1 sm:col-span-2">
                 <Label className="text-xs">Seguro de Vida Mensal (%)</Label>
                 <Input type="number" step="0.005" value={p.seguroMensalPct} onChange={(e) => setCampo("seguroMensalPct", Number(e.target.value))} />
               </div>

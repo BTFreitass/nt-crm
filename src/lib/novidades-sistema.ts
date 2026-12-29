@@ -20,6 +20,26 @@ export type AtualizacaoSistema = {
  */
 export const ATUALIZACOES_SISTEMA: AtualizacaoSistema[] = [
   {
+    id: "2026-12-29-consorcio-parcela-diluida-12",
+    data: "29/12/2026",
+    titulo: "Parcela com Adesão Diluída em 12 Meses no Consórcio Pro",
+    resumo: "O Simulador Pro, o Resumo da Operação da apresentação ao cliente, os comparativos, a Oferta Tripla e o PDF timbrado agora exibem e calculam a adesão diluída da 1ª à 12ª parcela.",
+    itens: [
+      {
+        tipo: "acrescentado",
+        texto: "Consórcio Pro: novo seletor 'Cobrança da Adesão' (na 1ª parcela cheia, diluída da 1ª à 12ª ou sem adesão) no Simulador Pro.",
+      },
+      {
+        tipo: "acrescentado",
+        texto: "Resumo da Operação, Oferta Tripla, Comparativos e PDF timbrado agora exibem a parcela diluída (1ª a 12ª) e o valor das parcelas seguintes sem adesão sempre que houver taxa de adesão.",
+      },
+      {
+        tipo: "corrigido",
+        texto: "Apresentação pública: corrigido o mês de contemplação exibido como 'Mês 0' quando o campo é preenchido com 0.",
+      },
+    ],
+  },
+  {
     id: "2026-12-27-auditoria-seguranca-abnt",
     data: "27/12/2026",
     titulo: "Blindagem de Segurança, Correções de Bugs e Conformidade ABNT / LGPD",

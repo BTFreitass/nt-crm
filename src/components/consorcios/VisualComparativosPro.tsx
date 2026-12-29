@@ -145,7 +145,16 @@ export function VisualComparativosPro({
                   <p className="text-lg font-bold text-emerald-700 dark:text-emerald-300 tabular-nums">
                     {formatarMoeda(resultado.totalPago)}
                   </p>
-                  <p className="text-xs text-muted-foreground">Parcela inicial: {formatarMoeda(resultado.parcelaInicial)}</p>
+                  <p className="text-xs text-muted-foreground">
+                    {resultado.modoAdesao === "DILUIDA_12" && resultado.adesaoValor > 0
+                      ? `1ª–${resultado.mesesDiluida12}ª (diluída): ${formatarMoeda(resultado.parcelaDiluida12)}`
+                      : `Parcela inicial: ${formatarMoeda(resultado.parcelaInicial)}`}
+                  </p>
+                  {resultado.adesaoValor > 0 && resultado.modoAdesao === "PRIMEIRA" && (
+                    <p className="text-[11px] text-muted-foreground">
+                      Diluída 1ª–{resultado.mesesDiluida12}ª: {formatarMoeda(resultado.parcelaDiluida12)}
+                    </p>
+                  )}
                 </div>
                 <div className="rounded-lg border border-red-500/30 bg-red-500/5 p-3">
                   <p className="text-[11px] font-medium text-muted-foreground">Financiamento ({tabelaFin})</p>
@@ -319,8 +328,17 @@ export function VisualComparativosPro({
                   </div>
                   <div className="grid grid-cols-2 gap-2 border-t pt-2 text-xs">
                     <div>
-                      <span className="block text-muted-foreground">Parcela inicial</span>
+                      <span className="block text-muted-foreground">
+                        {resultado.modoAdesao === "DILUIDA_12" && resultado.adesaoValor > 0
+                          ? `1ª–${resultado.mesesDiluida12}ª (diluída)`
+                          : "Parcela inicial"}
+                      </span>
                       <strong className="text-primary tabular-nums">{formatarMoeda(of.parcelaInicial)}</strong>
+                      {resultado.adesaoValor > 0 && resultado.modoAdesao === "PRIMEIRA" && (
+                        <span className="block text-[10px] text-muted-foreground">
+                          12x: {formatarMoeda(of.parcelaDiluida12)}
+                        </span>
+                      )}
                     </div>
                     <div>
                       <span className="block text-muted-foreground">Crédito líquido</span>
