@@ -102,8 +102,8 @@ type PeriodoChegada = "TODOS" | "HOJE" | "7D" | "30D" | "MAIS_30D";
 type AlertaFiltro = "TODOS" | "VENCIDOS" | "PARADOS_24H" | "PARADOS_48H" | "DOCS_RECUSADOS";
 
 const OPCOES_ORDENACAO: Array<{ valor: OrdenacaoKanban; rotulo: string }> = [
-  { valor: "CHEGADA_RECENTE", rotulo: "Mais recentes (chegada)" },
-  { valor: "CHEGADA_ANTIGA", rotulo: "Ordem de chegada (mais antigos)" },
+  { valor: "CHEGADA_ANTIGA", rotulo: "Ordem de chegada (mais antigos primeiro)" },
+  { valor: "CHEGADA_RECENTE", rotulo: "Mais recentes primeiro" },
   { valor: "ULTIMA_ATUALIZACAO", rotulo: "Última movimentação" },
   { valor: "MAIOR_TEMPO_PARADO", rotulo: "Mais tempo parado" },
   { valor: "MAIOR_VALOR", rotulo: "Maior valor (R$)" },
@@ -555,7 +555,7 @@ export function QuadroKanban({
   }
   const [mesFiltro, setMesFiltro] = useState<string>("TODOS");
   const [agruparPorMes, setAgruparPorMes] = useState<boolean>(true);
-  const [ordenacao, setOrdenacao] = useState<OrdenacaoKanban>("CHEGADA_RECENTE");
+  const [ordenacao, setOrdenacao] = useState<OrdenacaoKanban>("CHEGADA_ANTIGA");
   const [buscaRapida, setBuscaRapida] = useState<string>("");
   const [periodoFiltro, setPeriodoFiltro] = useState<PeriodoChegada>("TODOS");
   const [alertaFiltro, setAlertaFiltro] = useState<AlertaFiltro>("TODOS");
@@ -682,12 +682,12 @@ export function QuadroKanban({
           const parsed = JSON.parse(salvo) as {
             tamanhos?: Record<string, TamanhoColuna>;
             alturaLivre?: boolean;
-            ordenacao?: OrdenacaoKanban;
+            ordenacaoV2?: OrdenacaoKanban;
           };
           if (parsed.tamanhos) setTamanhos(parsed.tamanhos);
           if (typeof parsed.alturaLivre === "boolean") setAlturaLivre(parsed.alturaLivre);
-          if (parsed.ordenacao && OPCOES_ORDENACAO.some((o) => o.valor === parsed.ordenacao)) {
-            setOrdenacao(parsed.ordenacao);
+          if (parsed.ordenacaoV2 && OPCOES_ORDENACAO.some((o) => o.valor === parsed.ordenacaoV2)) {
+            setOrdenacao(parsed.ordenacaoV2);
           }
         }
       } catch {
@@ -708,7 +708,7 @@ export function QuadroKanban({
     try {
       localStorage.setItem(
         chaveTamanhos,
-        JSON.stringify({ tamanhos: proxTamanhos, alturaLivre: proxLivre, ordenacao: proxOrdem }),
+        JSON.stringify({ tamanhos: proxTamanhos, alturaLivre: proxLivre, ordenacaoV2: proxOrdem }),
       );
     } catch {
       // ignora erro de storage

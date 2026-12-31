@@ -73,7 +73,7 @@ export function PainelConsorcios({
   const [filtroAdmin, setFiltroAdmin] = useState("TODAS");
   const [filtroStatus, setFiltroStatus] = useState("TODOS");
   const [buscaKanban, setBuscaKanban] = useState("");
-  const [ordemKanban, setOrdemKanban] = useState<"RECENTES" | "ANTIGOS" | "MAIOR_CARTA" | "MENOR_CARTA" | "AZ">("RECENTES");
+  const [ordemKanban, setOrdemKanban] = useState<"ANTIGOS" | "RECENTES" | "MAIOR_CARTA" | "MENOR_CARTA" | "AZ">("ANTIGOS");
   const [excluindoCota, setExcluindoCota] = useState<CotaUI | null>(null);
   const [lanceCota, setLanceCota] = useState<CotaUI | null>(null);
 
@@ -657,8 +657,8 @@ export function PainelConsorcios({
                 onChange={(e) => setOrdemKanban(e.target.value as typeof ordemKanban)}
                 className="h-6 bg-transparent text-[11px] font-medium text-foreground focus:outline-none"
               >
-                <option value="RECENTES" className="bg-background text-foreground">Mais recentes (chegada)</option>
-                <option value="ANTIGOS" className="bg-background text-foreground">Ordem de chegada (mais antigos)</option>
+                <option value="ANTIGOS" className="bg-background text-foreground">Ordem de chegada (mais antigos primeiro)</option>
+                <option value="RECENTES" className="bg-background text-foreground">Mais recentes primeiro</option>
                 <option value="MAIOR_CARTA" className="bg-background text-foreground">Maior carta (R$)</option>
                 <option value="MENOR_CARTA" className="bg-background text-foreground">Menor carta (R$)</option>
                 <option value="AZ" className="bg-background text-foreground">Nome (A → Z)</option>
