@@ -10,7 +10,6 @@ import type { Perfil } from "@/generated/prisma/enums";
 import { prisma } from "@/lib/prisma";
 import { extrairIpHeaders, verificarRateLimitPersistente } from "@/lib/protecao-ip";
 import { verificarCredenciais } from "@/modules/auth/auth.service";
-import { PAINEIS } from "@/lib/paineis";
 import type { Contexto } from "@/lib/scope";
 
 const credenciaisSchema = z.object({
@@ -175,8 +174,4 @@ export async function contextoAtual(): Promise<Contexto | null> {
     correspondenteId: u.correspondenteId,
     superAdmin: Boolean(u.superAdmin),
   };
-}
-
-export function rotaDoPerfil(perfil: Perfil) {
-  return PAINEIS[perfil].rota;
 }

@@ -20,6 +20,22 @@ export type AtualizacaoSistema = {
  */
 export const ATUALIZACOES_SISTEMA: AtualizacaoSistema[] = [
   {
+    id: "2026-12-30-auditoria-onda5-limpeza-performance-testes",
+    data: "30/12/2026",
+    titulo: "Auditoria Onda 5: Limpeza, Performance, Polling Adaptativo e Testes",
+    resumo: "Conclusão das 5 ondas da auditoria completa: remoção de arquivos e pacotes não utilizados, polling adaptativo no Kanban, atualização dos textos de ajuda e ampliação da suíte automatizada.",
+    itens: [
+      {
+        tipo: "modificado",
+        texto: "Performance e limpeza: removidos 5 componentes sem uso, 4 pacotes npm ociosos (21 sub-dependências) e 5 funções mortas; Kanban em tempo real agora usa backoff adaptativo (10s → 20s → 30s), reduzindo chamadas ao banco em até 70%.",
+      },
+      {
+        tipo: "acrescentado",
+        texto: "Qualidade e documentação: ajuda contextual atualizada para refletir cadastro rápido, chat direto 1-para-1, assinatura segura e contraste WCAG; cobertura automatizada ampliada para financiamento, visitas, vitrine e metas.",
+      },
+    ],
+  },
+  {
     id: "2026-12-30-auditoria-onda4-sidebar-mobile-ux",
     data: "30/12/2026",
     titulo: "Auditoria Onda 4: Sidebar Recolhível, Mobile, Contraste e Cadastro Rápido",

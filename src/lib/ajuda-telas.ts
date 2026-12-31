@@ -23,15 +23,15 @@ const AJUDA_POR_SUFIXO: Array<{ teste: (path: string) => boolean; ajuda: AjudaTe
     teste: (p) => p.endsWith("/configuracoes/identidade"),
     ajuda: {
       titulo: "Identidade Visual (White-Label)",
-      resumo: "Personalize a logo, o nome comercial e a cor principal da sua empresa em todos os painéis, Propostas e Vitrine Pública.",
+      resumo: "Personalize a logo, o nome comercial e a cor principal da sua empresa com contraste automático acessível (WCAG) em painéis, modais, propostas e Vitrine Pública.",
     },
   },
   {
     teste: (p) => p.endsWith("/mensagens"),
     ajuda: {
-      titulo: "Central de Mensagens (Gestor ↔ Correspondente ↔ Corretor)",
-      resumo: "Todas as conversas de Pré-cadastros, Repasses e Reservas reunidas em uma única caixa estilo WhatsApp Web.",
-      dica: "Use as respostas rápidas em 1 clique abaixo do chat ou aperte Enter para enviar com notificação imediata.",
+      titulo: "Central de Mensagens e Chat Direto da Equipe",
+      resumo: "Converse em tempo real por Pré-cadastro, Repasse, Reserva ou em Chat Direto 1-para-1 com corretores, gestores e correspondentes — com áudio e prints.",
+      dica: "Use o botão 'Falar com corretor / equipe' para iniciar um chat privado sem precisar abrir ficha de cliente.",
     },
   },
   {
@@ -46,7 +46,7 @@ const AJUDA_POR_SUFIXO: Array<{ teste: (path: string) => boolean; ajuda: AjudaTe
     teste: (p) => p.endsWith("/assinaturas"),
     ajuda: {
       titulo: "Assinatura Eletrônica Nativa",
-      resumo: "Gere links seguros para clientes assinarem propostas e contratos pelo celular com auditoria de IP, data e SHA-256.",
+      resumo: "Gere links com expiração de 15 dias e confirmação obrigatória de CPF para clientes assinarem propostas e autorizações pelo celular, com auditoria de IP, SHA-256 e revogação.",
     },
   },
   {
@@ -111,8 +111,8 @@ const AJUDA_POR_SUFIXO: Array<{ teste: (path: string) => boolean; ajuda: AjudaTe
   {
     teste: (p) => p.includes("/leads/novo"),
     ajuda: {
-      titulo: "Novo Lead",
-      resumo: "Cadastre um cliente interessado manualmente e vincule ao empreendimento e corretor responsável.",
+      titulo: "Novo Lead (Cadastro Rápido)",
+      resumo: "Cadastre rapidamente um interessado informando Nome, Telefone, Origem e Empreendimento. Os dados bancários completos só são exigidos ao abrir um Pré-cadastro.",
       dica: "Se informar a renda familiar, o Match Inteligente já calcula os imóveis ideais automaticamente.",
     },
   },

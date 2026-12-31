@@ -278,10 +278,6 @@ export const PRESETS_MODULOS_PERFIL: PresetModulosPerfil[] = [
   },
 ];
 
-export function obterPresetModulos(id: string): PresetModulosPerfil | undefined {
-  return PRESETS_MODULOS_PERFIL.find((p) => p.id === id);
-}
-
 /** Retorna o ID do preset que coincide exatamente com a lista de módulos desativados (ou null). */
 export function detectarPresetAtivo(desativados: readonly string[]): string | null {
   const atual = new Set(desativados.filter((k) => CHAVES_MODULO_VALIDAS.has(k)));

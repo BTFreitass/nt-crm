@@ -18,7 +18,6 @@ function supabase() {
   return url && chave ? { url: url.replace(/\/$/, ""), chave } : null;
 }
 
-export const modoArmazenamento = () => (supabase() ? "supabase" : "local");
 const PASTA_LOCAL = path.join(process.cwd(), ".uploads");
 
 let bucketGarantido = false;

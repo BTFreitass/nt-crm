@@ -679,46 +679,72 @@ export function QuadroKanban({
     pausadoTempoRealRef.current = Boolean(ativo || chatAberto || modalColuna || excluindoCard || cancela || salvandoColuna);
   }, [ativo, chatAberto, modalColuna, excluindoCard, cancela, salvandoColuna]);
 
-  // Atualização em tempo real: verifica a cada 6s se houve movimentação/novo card na empresa e atualiza sem precisar de F5
+  // Atualização em tempo real com backoff adaptativo (10s ativo -> 20s -> 30s sem alterações; volta a 10s no foco/mudança)
   useEffect(() => {
     if (!aoVivo) return;
     let cancelado = false;
+    let timerId: number | null = null;
+    let ciclosSemMudanca = 0;
+
+    function agendarProximo() {
+      if (cancelado) return;
+      const atraso = ciclosSemMudanca >= 4 ? 30_000 : ciclosSemMudanca >= 2 ? 20_000 : 10_000;
+      timerId = window.setTimeout(() => void checarVersao(false), atraso);
+    }
 
     async function checarVersao(inicializacao: boolean) {
-      if (cancelado || document.visibilityState !== "visible") return;
-      if (!inicializacao && (pausadoTempoRealRef.current || Date.now() - ultimaAcaoLocalRef.current < 4000)) return;
+      if (cancelado) return;
+      if (document.visibilityState !== "visible") {
+        agendarProximo();
+        return;
+      }
+      if (!inicializacao && (pausadoTempoRealRef.current || Date.now() - ultimaAcaoLocalRef.current < 4000)) {
+        agendarProximo();
+        return;
+      }
       try {
         const res = await fetch(`/api/kanban/versao?entidade=${entidade}`, { cache: "no-store" });
-        if (!res.ok || cancelado) return;
-        const { versao } = (await res.json()) as { versao?: string };
-        if (!versao) return;
-        if (versaoRef.current === null || inicializacao) {
-          versaoRef.current = versao;
+        if (!res.ok || cancelado) {
+          agendarProximo();
           return;
         }
-        if (versao !== versaoRef.current) {
+        const { versao } = (await res.json()) as { versao?: string };
+        if (!versao) {
+          agendarProximo();
+          return;
+        }
+        if (versaoRef.current === null || inicializacao) {
           versaoRef.current = versao;
+        } else if (versao !== versaoRef.current) {
+          versaoRef.current = versao;
+          ciclosSemMudanca = 0;
           router.refresh();
           setAtualizouAgora(true);
           window.setTimeout(() => {
             if (!cancelado) setAtualizouAgora(false);
           }, 2500);
+        } else {
+          ciclosSemMudanca = Math.min(10, ciclosSemMudanca + 1);
         }
       } catch {
         // silencia erros transitórios de rede
       }
+      agendarProximo();
     }
 
     void checarVersao(true);
-    const timer = window.setInterval(() => void checarVersao(false), 6_000);
     const aoVoltar = () => {
-      if (document.visibilityState === "visible") void checarVersao(false);
+      if (document.visibilityState === "visible") {
+        ciclosSemMudanca = 0;
+        if (timerId !== null) window.clearTimeout(timerId);
+        void checarVersao(false);
+      }
     };
     document.addEventListener("visibilitychange", aoVoltar);
     window.addEventListener("focus", aoVoltar);
     return () => {
       cancelado = true;
-      window.clearInterval(timer);
+      if (timerId !== null) window.clearTimeout(timerId);
       document.removeEventListener("visibilitychange", aoVoltar);
       window.removeEventListener("focus", aoVoltar);
     };

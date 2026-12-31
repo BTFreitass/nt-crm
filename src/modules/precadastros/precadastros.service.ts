@@ -340,15 +340,6 @@ export async function atualizarClientePreCadastro(ctx: Contexto, id: string, dad
   });
 }
 
-/** Pré-cadastros aprovados do cliente (para vincular à reserva). */
-export async function preCadastrosAprovadosDaPessoa(ctx: Contexto, pessoaId: string) {
-  return prisma.preCadastro.findMany({
-    where: { AND: [escopoPreCadastro(ctx), { pessoaId, situacao: { finaliza: true } }] },
-    select: { id: true, valorFinanciamento: true, banco: true, criadoEm: true },
-    orderBy: { criadoEm: "desc" },
-  });
-}
-
 /** Registra ou atualiza observações/pendências na aba de Documentação do pré-cadastro. */
 export async function atualizarObservacoesDocumentacao(ctx: Contexto, id: string, texto: string) {
   const pc = await prisma.preCadastro.findFirst({
