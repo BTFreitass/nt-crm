@@ -5,34 +5,40 @@ import { prisma } from "@/lib/prisma";
 import { criptografarSegredo, descriptografarSegredo } from "@/lib/cripto";
 import { enviarEmail } from "@/lib/email";
 import { ErroNegocio } from "@/lib/result";
+import { ehSenhaProibida, exigirSenhaNaoProibida } from "./senhas.regras";
 import { gerarCodigosBackup, gerarSegredoTotp, hashCodigoBackup, montarOtpAuthUri, verificarCodigoTotp } from "./totp";
 
 export async function hashSenha(senha: string) {
   return bcrypt.hash(senha, 10);
 }
 
-/** Senhas padrão conhecidas (seed/demonstração): quem entra com uma delas é obrigado a trocar. */
-const SENHAS_PADRAO = new Set(["ntcrm123"]);
 /** Tentativas erradas seguidas antes do bloqueio temporário. */
 export const LIMITE_FALHAS_LOGIN = 5;
 export const MINUTOS_BLOQUEIO_LOGIN = 15;
 
-async function registrarFalhaLogin(usuarioId: string, falhasAtuais: number) {
-  const falhas = falhasAtuais + 1;
-  const bloquear = falhas >= LIMITE_FALHAS_LOGIN;
-  await prisma.usuario.update({
+/** 3.3: Incremento atômico no banco para que tentativas simultâneas não se sobreponham. */
+async function registrarFalhaLogin(usuarioId: string) {
+  const atualizado = await prisma.usuario.update({
     where: { id: usuarioId },
-    data: bloquear
-      ? { falhasLogin: 0, bloqueadoAte: new Date(Date.now() + MINUTOS_BLOQUEIO_LOGIN * 60_000) }
-      : { falhasLogin: falhas },
+    data: { falhasLogin: { increment: 1 } },
+    select: { falhasLogin: true },
   });
+  if (atualizado.falhasLogin >= LIMITE_FALHAS_LOGIN) {
+    await prisma.usuario.updateMany({
+      where: { id: usuarioId, falhasLogin: { gte: LIMITE_FALHAS_LOGIN } },
+      data: {
+        falhasLogin: 0,
+        bloqueadoAte: new Date(Date.now() + MINUTOS_BLOQUEIO_LOGIN * 60_000),
+      },
+    });
+  }
 }
 
 /** Hash fictício para comparação em tempo constante quando o usuário não existe (evita enumeração por timing). */
 const DUMMY_BCRYPT_HASH = "$2b$10$CwTycUXWue0Thq9StjUM0uJ8uQ7hM5e8qG2P8m4n9R6xL1vK2sW6S";
 
 /**
- * Valida e-mail/senha (e 2FA quando ativo). Retorna o usuário com perfis, `{ bloqueado }` ou null.
+ * Valida e-mail/senha (e 2FA quando ativo). Retorna o usuário com perfis, `{ bloqueado }`, `{ senhaPadraoBloqueada }` ou null.
  *
  * O login confere as credenciais duas vezes (loginAction para decidir o próximo passo e o
  * authorize() do Auth.js). Por isso o código de recuperação do 2FA só é consumido quando
@@ -55,12 +61,18 @@ export async function verificarCredenciais(
   }
   if (usuario.bloqueadoAte && usuario.bloqueadoAte > new Date()) {
     await bcrypt.compare(senha, DUMMY_BCRYPT_HASH);
-    return { bloqueado: true as const, exigeTotp: false as const };
+    return { bloqueado: true as const, exigeTotp: false as const, senhaPadraoBloqueada: false as const };
   }
   const confere = await bcrypt.compare(senha, usuario.senhaHash);
   if (!confere) {
-    await registrarFalhaLogin(usuario.id, usuario.falhasLogin);
+    await registrarFalhaLogin(usuario.id);
     return null;
+  }
+
+  // 3.2: Em produção, recusa login com senha padrão conhecida (sem abrir sessão para troca obrigatória).
+  const ehProibida = ehSenhaProibida(senha);
+  if (ehProibida && process.env.NODE_ENV === "production") {
+    return { bloqueado: false as const, exigeTotp: false as const, senhaPadraoBloqueada: true as const };
   }
 
   if (usuario.totpAtivo && usuario.totpSecret) {
@@ -68,13 +80,13 @@ export async function verificarCredenciais(
     if (!segredoTotp) return null;
     const codigo = codigoTotp?.trim() ?? "";
     if (!codigo) {
-      return { exigeTotp: true as const };
+      return { exigeTotp: true as const, bloqueado: false as const, senhaPadraoBloqueada: false as const };
     }
     const okTotp = verificarCodigoTotp(segredoTotp, codigo);
     if (!okTotp) {
       const h = hashCodigoBackup(codigo);
       if (!usuario.totpBackupHashes.includes(h)) {
-        await registrarFalhaLogin(usuario.id, usuario.falhasLogin);
+        await registrarFalhaLogin(usuario.id);
         return null;
       }
       if (consumir) {
@@ -88,7 +100,7 @@ export async function verificarCredenciais(
 
   // PERMITIR_SENHA_PADRAO=1 é estritamente ignorado em produção (SEG-01).
   const permitirPadrao = process.env.NODE_ENV !== "production" && process.env.PERMITIR_SENHA_PADRAO === "1";
-  const usaSenhaPadrao = SENHAS_PADRAO.has(senha) && !permitirPadrao;
+  const usaSenhaPadrao = ehProibida && !permitirPadrao;
   if (usuario.falhasLogin > 0 || usuario.bloqueadoAte || (usaSenhaPadrao && !usuario.deveTrocarSenha)) {
     await prisma.usuario.update({
       where: { id: usuario.id },
@@ -99,6 +111,7 @@ export async function verificarCredenciais(
   return {
     exigeTotp: false as const,
     bloqueado: false as const,
+    senhaPadraoBloqueada: false as const,
     id: usuario.id,
     nome: usuario.nome,
     email: usuario.email,
@@ -138,6 +151,7 @@ export async function solicitarRecuperacao(email: string, baseUrl: string) {
 }
 
 export async function redefinirSenha(token: string, novaSenha: string) {
+  exigirSenhaNaoProibida(novaSenha);
   const registro = await prisma.tokenSenha.findUnique({ where: { tokenHash: hashToken(token) } });
   if (!registro || registro.usadoEm || registro.expiraEm < new Date()) {
     throw new ErroNegocio("Link inválido ou expirado. Solicite um novo.");

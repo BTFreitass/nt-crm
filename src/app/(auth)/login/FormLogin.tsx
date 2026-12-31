@@ -15,7 +15,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 
-export function FormLogin({ voltar }: { voltar?: string }) {
+export function FormLogin({ voltar, senhaAlterada }: { voltar?: string; senhaAlterada?: boolean }) {
   const router = useRouter();
   const [erro, setErro] = useState<string | null>(null);
   const [pedir2fa, setPedir2fa] = useState(false);
@@ -51,6 +51,11 @@ export function FormLogin({ voltar }: { voltar?: string }) {
       </CardHeader>
       <CardContent>
         <form onSubmit={enviar} className="grid gap-4" noValidate>
+          {senhaAlterada && !erro && (
+            <Alert>
+              <AlertDescription>Senha alterada. Entre novamente.</AlertDescription>
+            </Alert>
+          )}
           {erro && (
             <Alert variant="destructive">
               <AlertDescription>{erro}</AlertDescription>

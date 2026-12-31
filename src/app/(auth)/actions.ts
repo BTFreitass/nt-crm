@@ -3,7 +3,7 @@
 import { headers } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { AuthError } from "next-auth";
-import { auth, ROTA_TROCAR_SENHA, signIn, unstable_update } from "@/lib/auth";
+import { auth, ROTA_TROCAR_SENHA, signIn, signOut } from "@/lib/auth";
 import { PAINEIS } from "@/lib/paineis";
 import { loginSchema, recuperarSchema, redefinirSchema } from "@/modules/auth/auth.schema";
 import {
@@ -67,6 +67,18 @@ export async function loginAction(
     });
     // Mensagem uniforme para não enumerar contas existentes/bloqueadas (SEG-14).
     return falha("E-mail ou senha incorretos.");
+  }
+  if (usuario.senhaPadraoBloqueada) {
+    await registrarLogSistema({
+      usuarioNome: parsed.data.email,
+      nivel: "WARN",
+      categoria: "SEGURANCA",
+      modulo: "Auth",
+      acao: "login_senha_padrao_bloqueada",
+      mensagem: `Tentativa de login com senha padrão bloqueada em produção (${parsed.data.email})`,
+      rota: "/login",
+    });
+    return falha('Esta senha padrão foi desativada por segurança. Use "Esqueci minha senha" ou procure o gestor para receber uma nova senha.');
   }
   if (usuario.exigeTotp) return { ok: true, data: { exigeTotp: true } };
   try {
@@ -202,7 +214,7 @@ export async function redefinirSenhaAction(dados: unknown): Promise<Resultado<un
   });
 }
 
-/** Troca de senha obrigatória (primeiro acesso, senha padrão ou senha definida pelo gestor). */
+/** Troca de senha obrigatória (primeiro acesso, senha padrão ou senha definida pelo gestor). Encerra sessão e envia ao login (3.1). */
 export async function trocarSenhaObrigatoriaAction(dados: unknown): Promise<Resultado<{ destino: string }>> {
   return executar(async () => {
     const session = await auth();
@@ -210,14 +222,12 @@ export async function trocarSenhaObrigatoriaAction(dados: unknown): Promise<Resu
     if (!u?.id) throw new ErroNegocio("Sessão expirada. Entre novamente.");
     const perfil = u.perfilAtivo ?? u.perfis[0];
     if (!perfil) throw new ErroNegocio("Seu usuário ainda não tem nenhum perfil de acesso.");
-    const { versaoSessao } = await trocarSenha(
+    await trocarSenha(
       { usuarioId: u.id, empresaId: u.empresaId, perfil, imobiliariaId: u.imobiliariaId, correspondenteId: u.correspondenteId },
       dados,
     );
-    await unstable_update({ versaoSessao } as never);
+    await signOut({ redirect: false });
     revalidatePath("/", "layout");
-    if (u.superAdmin) return { destino: "/super-admin" };
-    if (u.perfis.length > 1) return { destino: "/escolher-painel" };
-    return { destino: PAINEIS[perfil].rota };
+    return { destino: "/login?senhaAlterada=1" };
   });
 }

@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { ErroNegocio } from "@/lib/result";
 import { escopoUsuario, type Contexto } from "@/lib/scope";
 import { registrarDiferencas, registrarHistorico } from "@/modules/historico/historico.service";
+import { exigirSenhaNaoProibida, gerarSenhaAleatoria } from "@/modules/auth/senhas.regras";
 import { exigirLimitePlano } from "@/modules/saas/planos.service";
 import { trocarSenhaSchema, usuarioSchema } from "./usuarios.schema";
 
@@ -54,8 +55,12 @@ export async function opcoesCadastroUsuario(ctx: Contexto) {
   return { imobiliarias, correspondentes };
 }
 
-/** Cria ou edita usuário. Gestor: qualquer perfil da empresa. Imobiliária: só corretores da própria imobiliária. */
-export async function salvarUsuario(ctx: Contexto, id: string | null, dados: unknown) {
+/** Cria ou edita usuário, retornando o ID e, quando gerada automaticamente, a senha aleatória individual. */
+export async function salvarUsuarioComSenha(
+  ctx: Contexto,
+  id: string | null,
+  dados: unknown,
+): Promise<{ id: string; senhaGerada?: string }> {
   if (!podeGerenciarUsuarios(ctx)) throw new ErroNegocio("Sem permissão para cadastrar usuários.");
   const d = usuarioSchema.parse(dados);
 
@@ -80,7 +85,17 @@ export async function salvarUsuario(ctx: Contexto, id: string | null, dados: unk
   }
   if (d.perfis.includes("IMOBILIARIA") && !d.imobiliariaId) throw new ErroNegocio("Usuário de imobiliária precisa estar ligado a uma imobiliária.");
   if (d.perfis.includes("CORRESPONDENTE") && !d.correspondenteId) throw new ErroNegocio("Usuário correspondente precisa estar ligado a uma empresa correspondente.");
-  if (!id && !d.senha) throw new ErroNegocio("Defina uma senha inicial.");
+
+  // 3.2: Na criação sem senha manual (ou quando solicitado reset aleatório), gera senha individual forte.
+  let senhaGerada: string | undefined;
+  let senhaFinal = d.senha;
+  if (d.gerarSenhaAleatoria || (!id && !senhaFinal)) {
+    senhaGerada = gerarSenhaAleatoria();
+    senhaFinal = senhaGerada;
+  }
+  if (senhaFinal) {
+    exigirSenhaNaoProibida(senhaFinal);
+  }
 
   const emailEmUso = await prisma.usuario.findFirst({ where: { email: d.email, NOT: id ? { id } : undefined } });
   if (emailEmUso) throw new ErroNegocio("Este e-mail já está em uso por outro usuário.");
@@ -95,11 +110,17 @@ export async function salvarUsuario(ctx: Contexto, id: string | null, dados: unk
     ativo: d.ativo,
   };
 
-  return prisma.$transaction(async (tx) => {
+  const usuarioId = await prisma.$transaction(async (tx) => {
     if (!id) {
       if (d.ativo) await exigirLimitePlano(ctx.empresaId, "usuarios", tx);
       const u = await tx.usuario.create({
-        data: { ...base, empresaId: ctx.empresaId, senhaHash: await bcrypt.hash(d.senha!, 10), deveTrocarSenha: true, perfis: { create: d.perfis.map((perfil) => ({ perfil })) } },
+        data: {
+          ...base,
+          empresaId: ctx.empresaId,
+          senhaHash: await bcrypt.hash(senhaFinal!, 10),
+          deveTrocarSenha: true,
+          perfis: { create: d.perfis.map((perfil) => ({ perfil })) },
+        },
       });
       await registrarHistorico(tx, ctx, "Usuario", u.id, "criado", null, `${u.nome} (${d.perfis.join(", ")})`);
       return u.id;
@@ -121,12 +142,12 @@ export async function salvarUsuario(ctx: Contexto, id: string | null, dados: unk
     const perfisDepois = [...d.perfis].sort().join(", ");
     const mudouPerfis = perfisAntes !== perfisDepois;
     const mudouVinculo = (atual.imobiliariaId ?? null) !== (base.imobiliariaId ?? null) || (atual.correspondenteId ?? null) !== (base.correspondenteId ?? null);
-    const revogarSessoes = Boolean(d.senha) || mudouPerfis || mudouVinculo || (atual.ativo && !d.ativo);
+    const revogarSessoes = Boolean(senhaFinal) || mudouPerfis || mudouVinculo || (atual.ativo && !d.ativo);
 
     await registrarDiferencas(tx, ctx, "Usuario", id, { ...atual, perfis: perfisAntes }, { ...base, perfis: perfisDepois });
-    const novaSenha = d.senha
+    const novaSenha = senhaFinal
       ? {
-          senhaHash: await bcrypt.hash(d.senha, 10),
+          senhaHash: await bcrypt.hash(senhaFinal, 10),
           // Senha definida por outra pessoa: o dono da conta troca no próximo acesso
           deveTrocarSenha: id !== ctx.usuarioId,
           falhasLogin: 0,
@@ -141,22 +162,61 @@ export async function salvarUsuario(ctx: Contexto, id: string | null, dados: unk
         ...(revogarSessoes ? { versaoSessao: { increment: 1 } } : {}),
       },
     });
-    if (d.senha) await registrarHistorico(tx, ctx, "Usuario", id, "senha", null, "redefinida");
+    if (senhaFinal) await registrarHistorico(tx, ctx, "Usuario", id, "senha", null, "redefinida");
     await tx.usuarioPerfil.deleteMany({ where: { usuarioId: id } });
     await tx.usuarioPerfil.createMany({ data: d.perfis.map((perfil) => ({ usuarioId: id, perfil })) });
     return id;
   });
+
+  return { id: usuarioId, ...(senhaGerada ? { senhaGerada } : {}) };
 }
 
-/** Senhas que não podem ser escolhidas (padrão de demonstração, públicas no repositório). */
-const SENHAS_PROIBIDAS = new Set(["ntcrm123", "12345678", "senha123"]);
+/** Cria ou edita usuário. Gestor: qualquer perfil da empresa. Imobiliária: só corretores da própria imobiliária. */
+export async function salvarUsuario(ctx: Contexto, id: string | null, dados: unknown) {
+  const r = await salvarUsuarioComSenha(ctx, id, dados);
+  return r.id;
+}
+
+/** Redefine a senha de um usuário gerando uma senha aleatória individual (Etapa 3.2). */
+export async function redefinirSenhaAleatoriaUsuario(ctx: Contexto, id: string): Promise<{ senhaGerada: string }> {
+  if (!podeGerenciarUsuarios(ctx)) throw new ErroNegocio("Sem permissão para redefinir senhas.");
+  if (id === ctx.usuarioId) throw new ErroNegocio("Use a tela de perfil para trocar sua própria senha.");
+  const atual = await prisma.usuario.findFirst({
+    where: { ...escopoUsuario(ctx), id },
+    include: { perfis: true },
+  });
+  if (!atual) throw new ErroNegocio("Usuário não encontrado ou sem permissão.");
+  if (atual.superAdmin) throw new ErroNegocio("Somente o próprio Super-Admin pode alterar esta conta.");
+  if ((ctx.perfil === "IMOBILIARIA" || ctx.perfil === "COORDENADOR") && atual.perfis.some((p) => p.perfil !== "CORRETOR")) {
+    throw new ErroNegocio("Você só pode redefinir a senha de corretores da sua equipe.");
+  }
+  if (ctx.perfil === "CORRESPONDENTE" && atual.perfis.some((p) => p.perfil !== "CORRESPONDENTE")) {
+    throw new ErroNegocio("Você só pode redefinir a senha de membros da equipe do correspondente.");
+  }
+  const senhaGerada = gerarSenhaAleatoria();
+  const senhaHash = await bcrypt.hash(senhaGerada, 10);
+  await prisma.$transaction(async (tx) => {
+    await tx.usuario.update({
+      where: { id },
+      data: {
+        senhaHash,
+        deveTrocarSenha: true,
+        falhasLogin: 0,
+        bloqueadoAte: null,
+        versaoSessao: { increment: 1 },
+      },
+    });
+    await registrarHistorico(tx, ctx, "Usuario", id, "senha", null, "redefinida com senha aleatória individual");
+  });
+  return { senhaGerada };
+}
 
 export async function trocarSenha(ctx: Contexto, dados: unknown): Promise<{ versaoSessao: number }> {
   const d = trocarSenhaSchema.parse(dados);
   const u = await prisma.usuario.findUniqueOrThrow({ where: { id: ctx.usuarioId } });
   if (!(await bcrypt.compare(d.atual, u.senhaHash))) throw new ErroNegocio("Senha atual incorreta.");
   if (d.nova === d.atual) throw new ErroNegocio("A nova senha precisa ser diferente da atual.");
-  if (SENHAS_PROIBIDAS.has(d.nova.toLowerCase())) throw new ErroNegocio("Escolha uma senha diferente da senha padrão do sistema.");
+  exigirSenhaNaoProibida(d.nova);
   return prisma.$transaction(async (tx) => {
     const atualizado = await tx.usuario.update({
       where: { id: u.id },

@@ -15,6 +15,7 @@ export const usuarioSchema = z.object({
   perfis: z.array(z.enum(PERFIS_CADASTRAVEIS)).min(1, "Escolha pelo menos um perfil."),
   ativo: z.boolean().default(true),
   senha: z.preprocess((v) => (v === "" ? undefined : v), z.string().min(8, "A senha precisa ter pelo menos 8 caracteres.").optional()),
+  gerarSenhaAleatoria: z.boolean().optional(),
 });
 
 export const trocarSenhaSchema = z

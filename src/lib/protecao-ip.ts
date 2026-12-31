@@ -45,12 +45,21 @@ export async function extrairIpHeaders(): Promise<string> {
 
 /**
  * Rate limit persistente em banco (compartilhado entre instâncias serverless da Vercel),
- * com fallback automático em memória se o banco estiver momentaneamente indisponível.
+ * com incremento atômico via SQL (3.3), banimento restrito ao escopo e opção `banirIp: false`
+ * (para webhooks e registro de erros responderem 429 sem banir o IP).
+ * Usa fallback automático em memória se o banco estiver momentaneamente indisponível.
  */
 export async function verificarRateLimitPersistente(
   chave: string,
   ip: string,
-  opts: { limite: number; janelaMs: number; strikesParaBloqueio?: number; bloqueioMs?: number },
+  opts: {
+    limite: number;
+    janelaMs: number;
+    strikesParaBloqueio?: number;
+    bloqueioMs?: number;
+    escopo?: string;
+    banirIp?: boolean;
+  },
 ): Promise<ResultadoRateLimit> {
   if (ip !== "desconhecido" && ipNaBlocklistEstatica(ip)) {
     return { permitido: false, bloqueado: true, restante: 0, retryAfterSegundos: 3600, motivo: "blocklist" };
@@ -58,12 +67,15 @@ export async function verificarRateLimitPersistente(
 
   const agoraMs = Date.now();
   const agora = new Date(agoraMs);
+  const novaJanela = new Date(agoraMs + opts.janelaMs);
   const limiteStrikes = opts.strikesParaBloqueio ?? 3;
   const bloqueioMs = opts.bloqueioMs ?? JANELA_BLOQUEIO_PADRAO_MS;
-  const chaveIp = ip !== "desconhecido" ? `ipban:${ip}` : null;
+  const escopo = opts.escopo ?? (chave.split(":")[0] || "geral");
+  const banirIp = opts.banirIp !== false;
+  const chaveIp = banirIp && ip !== "desconhecido" ? `ipban:${escopo}:${ip}` : null;
 
   try {
-    // 1. Confere bloqueio global de IP
+    // 1. Confere bloqueio de IP restrito ao escopo atual
     if (chaveIp) {
       const ban = await prisma.rateLimitRegistro.findUnique({ where: { chave: chaveIp } });
       if (ban?.bloqueadoAte && ban.bloqueadoAte.getTime() > agoraMs) {
@@ -77,35 +89,63 @@ export async function verificarRateLimitPersistente(
       }
     }
 
-    // 2. Verifica/incrementa contador da chave
-    const atual = await prisma.rateLimitRegistro.findUnique({ where: { chave } });
-    if (!atual || atual.janelaAte.getTime() <= agoraMs) {
-      const novaJanela = new Date(agoraMs + opts.janelaMs);
-      await prisma.rateLimitRegistro.upsert({
-        where: { chave },
-        create: { chave, contador: 1, janelaAte: novaJanela, strikes: 0 },
-        update: { contador: 1, janelaAte: novaJanela, bloqueadoAte: null },
-      });
-      return { permitido: true, bloqueado: false, restante: Math.max(0, opts.limite - 1), retryAfterSegundos: 0 };
+    // 2. Incremento atômico no PostgreSQL (evita corrida entre requisições simultâneas)
+    const [reg] = await prisma.$queryRaw<{ contador: number; janelaAte: Date }[]>`
+      INSERT INTO "RateLimitRegistro" ("chave", "contador", "janelaAte", "strikes", "atualizadoEm")
+      VALUES (${chave}, 1, ${novaJanela}, 0, ${agora})
+      ON CONFLICT ("chave") DO UPDATE SET
+        "contador" = CASE
+          WHEN "RateLimitRegistro"."janelaAte" <= ${agora} THEN 1
+          ELSE "RateLimitRegistro"."contador" + 1
+        END,
+        "janelaAte" = CASE
+          WHEN "RateLimitRegistro"."janelaAte" <= ${agora} THEN ${novaJanela}
+          ELSE "RateLimitRegistro"."janelaAte"
+        END,
+        "bloqueadoAte" = CASE
+          WHEN "RateLimitRegistro"."janelaAte" <= ${agora} THEN NULL
+          ELSE "RateLimitRegistro"."bloqueadoAte"
+        END,
+        "atualizadoEm" = ${agora}
+      RETURNING "contador", "janelaAte"
+    `;
+
+    const contadorAtual = Number(reg?.contador ?? 1);
+    const janelaAteAtual = reg?.janelaAte ? new Date(reg.janelaAte) : novaJanela;
+
+    if (contadorAtual <= opts.limite) {
+      return {
+        permitido: true,
+        bloqueado: false,
+        restante: Math.max(0, opts.limite - contadorAtual),
+        retryAfterSegundos: 0,
+      };
     }
 
-    if (atual.contador < opts.limite) {
-      const prox = atual.contador + 1;
-      await prisma.rateLimitRegistro.update({ where: { chave }, data: { contador: prox } });
-      return { permitido: true, bloqueado: false, restante: Math.max(0, opts.limite - prox), retryAfterSegundos: 0 };
-    }
-
-    // 3. Limite excedido: contabiliza strike no IP
+    // 3. Limite excedido: contabiliza strike atômico apenas no escopo (quando banirIp !== false)
     if (chaveIp) {
-      const banAtual = await prisma.rateLimitRegistro.findUnique({ where: { chave: chaveIp } });
-      const janelaStrikeValida = banAtual && banAtual.janelaAte.getTime() > agoraMs;
-      const novosStrikes = janelaStrikeValida ? banAtual.strikes + 1 : 1;
+      const strikeAte = new Date(agoraMs + 10 * 60_000);
+      const [st] = await prisma.$queryRaw<{ strikes: number }[]>`
+        INSERT INTO "RateLimitRegistro" ("chave", "contador", "janelaAte", "strikes", "atualizadoEm")
+        VALUES (${chaveIp}, 0, ${strikeAte}, 1, ${agora})
+        ON CONFLICT ("chave") DO UPDATE SET
+          "strikes" = CASE
+            WHEN "RateLimitRegistro"."janelaAte" <= ${agora} THEN 1
+            ELSE "RateLimitRegistro"."strikes" + 1
+          END,
+          "janelaAte" = CASE
+            WHEN "RateLimitRegistro"."janelaAte" <= ${agora} THEN ${strikeAte}
+            ELSE "RateLimitRegistro"."janelaAte"
+          END,
+          "atualizadoEm" = ${agora}
+        RETURNING "strikes"
+      `;
+      const novosStrikes = Number(st?.strikes ?? 1);
       if (novosStrikes >= limiteStrikes) {
         const bloqueadoAte = new Date(agoraMs + bloqueioMs);
-        await prisma.rateLimitRegistro.upsert({
+        await prisma.rateLimitRegistro.update({
           where: { chave: chaveIp },
-          create: { chave: chaveIp, contador: 0, janelaAte: bloqueadoAte, strikes: 0, bloqueadoAte },
-          update: { strikes: 0, janelaAte: bloqueadoAte, bloqueadoAte },
+          data: { strikes: 0, janelaAte: bloqueadoAte, bloqueadoAte },
         });
         return {
           permitido: false,
@@ -115,24 +155,18 @@ export async function verificarRateLimitPersistente(
           motivo: "ip_bloqueado",
         };
       }
-      const strikeAte = new Date(agoraMs + 10 * 60_000);
-      await prisma.rateLimitRegistro.upsert({
-        where: { chave: chaveIp },
-        create: { chave: chaveIp, contador: 0, janelaAte: strikeAte, strikes: novosStrikes },
-        update: { strikes: novosStrikes, janelaAte: janelaStrikeValida ? banAtual.janelaAte : strikeAte },
-      });
     }
 
     return {
       permitido: false,
       bloqueado: false,
       restante: 0,
-      retryAfterSegundos: Math.max(1, Math.ceil((atual.janelaAte.getTime() - agora.getTime()) / 1000)),
+      retryAfterSegundos: Math.max(1, Math.ceil((janelaAteAtual.getTime() - agora.getTime()) / 1000)),
       motivo: "rate_limit",
     };
   } catch {
     // Fallback em memória se o banco estiver indisponível
-    return rateLimiterGlobal.verificar(chave, ip, opts);
+    return rateLimiterGlobal.verificar(chave, ip, { ...opts, escopo, banirIp });
   }
 }
 
@@ -178,6 +212,7 @@ type OpcoesProtecao = {
   strikesParaBloqueio?: number;
   bloqueioMs?: number;
   chaveExtra?: string;
+  banirIp?: boolean;
 };
 
 /** Protege endpoints HTTP contra abuso/spam com rate limit persistente e bloqueio temporário de IP. */
@@ -190,6 +225,8 @@ export async function protegerApiPorIp(req: Request, opts: OpcoesProtecao): Prom
     janelaMs: opts.janelaMs,
     strikesParaBloqueio: opts.strikesParaBloqueio,
     bloqueioMs: opts.bloqueioMs,
+    escopo: opts.escopo,
+    banirIp: opts.banirIp,
   });
   if (r.permitido) return null;
   void registrarBloqueio(ip, opts.escopo, opts.rota, r);
@@ -220,6 +257,8 @@ export async function exigirLimiteIpAction(opts: OpcoesProtecao & { mensagem?: s
     janelaMs: opts.janelaMs,
     strikesParaBloqueio: opts.strikesParaBloqueio,
     bloqueioMs: opts.bloqueioMs,
+    escopo: opts.escopo,
+    banirIp: opts.banirIp,
   });
   if (r.permitido) return;
   await registrarBloqueio(ip, opts.escopo, opts.rota, r);

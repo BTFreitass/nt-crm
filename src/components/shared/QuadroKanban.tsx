@@ -785,6 +785,12 @@ export function QuadroKanban({
       }
       try {
         const res = await fetch(`/api/kanban/versao?entidade=${entidade}`, { cache: "no-store" });
+        if (res.status === 401) {
+          cancelado = true;
+          if (timerId !== null) window.clearTimeout(timerId);
+          router.replace("/login");
+          return;
+        }
         if (!res.ok || cancelado) {
           agendarProximo();
           return;

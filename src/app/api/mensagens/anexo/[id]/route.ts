@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import type { Perfil } from "@/generated/prisma/enums";
-import { auth } from "@/lib/auth";
+import { exigirSessaoApi } from "@/lib/api-auth";
 import { prisma } from "@/lib/prisma";
 import { ErroNegocio } from "@/lib/result";
 import { abrirArquivo, TIPOS_EXIBICAO_SEGURA } from "@/lib/storage";
@@ -13,11 +13,9 @@ export async function GET(
   _req: Request,
   { params }: { params: Promise<{ id: string }> },
 ) {
-  const session = await auth();
-  const user = session?.user;
-  if (!user?.id) {
-    return NextResponse.json({ erro: "Não autenticado." }, { status: 401 });
-  }
+  const authRes = await exigirSessaoApi();
+  if (!authRes.ok) return authRes.response;
+  const user = authRes.user;
 
   const { id } = await params;
   const msg = await prisma.mensagem.findUnique({

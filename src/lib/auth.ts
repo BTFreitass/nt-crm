@@ -39,7 +39,7 @@ const nextAuth = NextAuth({
         const u = await verificarCredenciais(parsed.data.email, parsed.data.senha, parsed.data.codigoTotp, {
           consumirCodigoRecuperacao: true,
         });
-        if (!u || u.exigeTotp || u.bloqueado) return null;
+        if (!u || u.exigeTotp || u.bloqueado || u.senhaPadraoBloqueada) return null;
         return {
           id: u.id,
           name: u.nome,

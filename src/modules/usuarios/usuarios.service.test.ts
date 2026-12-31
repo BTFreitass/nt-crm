@@ -29,20 +29,20 @@ describe("usuários", () => {
 
   it("não aceita e-mail repetido", async () => {
     await expect(
-      salvarUsuario(c.ctx.gestorA, null, { nome: "Outro Nome", email: `novo-${sufixo}@teste.com`, perfis: ["PDV"], senha: "12345678" }),
+      salvarUsuario(c.ctx.gestorA, null, { nome: "Outro Nome", email: `novo-${sufixo}@teste.com`, perfis: ["PDV"], senha: "SenhaValida#2" }),
     ).rejects.toThrow("já está em uso");
   });
 
   it("imobiliária só cadastra corretores e sempre na própria imobiliária", async () => {
     await expect(
-      salvarUsuario(c.ctx.gerenteX, null, { nome: "Quer Ser Gestor", email: `g-${sufixo}@teste.com`, perfis: ["GESTOR"], senha: "12345678" }),
+      salvarUsuario(c.ctx.gerenteX, null, { nome: "Quer Ser Gestor", email: `g-${sufixo}@teste.com`, perfis: ["GESTOR"], senha: "SenhaValida#3" }),
     ).rejects.toThrow("apenas corretores");
     const id = await salvarUsuario(c.ctx.gerenteX, null, {
       nome: "Corretor da Equipe",
       email: `eq-${sufixo}@teste.com`,
       perfis: ["CORRETOR"],
       imobiliariaId: c.usuarios.corretor3.imobiliariaId, // tenta outra imobiliária
-      senha: "12345678",
+      senha: "SenhaValida#4",
     });
     expect((await prisma.usuario.findUniqueOrThrow({ where: { id } })).imobiliariaId).toBe(c.usuarios.gerenteX.imobiliariaId);
     const lista = await listarUsuarios(c.ctx.gerenteX);

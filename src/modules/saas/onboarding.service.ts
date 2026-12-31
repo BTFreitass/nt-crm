@@ -5,6 +5,7 @@ import type { Processo, TipoEmpresa } from "@/generated/prisma/enums";
 import { prisma } from "@/lib/prisma";
 import { ErroNegocio } from "@/lib/result";
 import { hashSenha } from "@/modules/auth/auth.service";
+import { exigirSenhaNaoProibida } from "@/modules/auth/senhas.regras";
 import { MODELO_CONTRATO_PADRAO, PADROES } from "@/modules/workflow/padroes";
 import { notificarLideranca } from "@/modules/notificacoes/notificacoes.service";
 import { obterDefinicaoPlano } from "./planos.regras";
@@ -38,6 +39,7 @@ function gerarSlugBase(nome: string): string {
  */
 export async function cadastrarNovaEmpresa(dados: unknown) {
   const d = onboardingSchema.parse(dados);
+  exigirSenhaNaoProibida(d.senha);
   const email = d.email.toLowerCase();
 
   const existente = await prisma.usuario.findUnique({ where: { email }, select: { id: true } });

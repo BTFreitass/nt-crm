@@ -21,8 +21,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ tok
     chaveExtra: token.slice(0, 12),
     limite: 60,
     janelaMs: 60_000,
-    strikesParaBloqueio: 4,
-    bloqueioMs: 15 * 60_000,
+    banirIp: false,
   });
   if (bloqueio) return bloqueio;
   let body: unknown;

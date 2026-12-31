@@ -12,6 +12,17 @@ export const authConfig = {
   trustHost: true,
   secret: segredoAuth(),
   providers: [],
+  // 3.5: registra apenas o tipo/código do erro, nunca dados pessoais da sessão/JWT nos logs.
+  logger: {
+    error(error) {
+      const nome = error instanceof Error ? error.name : "AuthError";
+      console.error("[auth]", nome);
+    },
+    warn(code) {
+      console.warn("[auth]", code);
+    },
+    debug() {},
+  },
   callbacks: {
     jwt({ token, user, trigger, session }) {
       if (user) {
@@ -25,13 +36,11 @@ export const authConfig = {
         token.perfilAtivo = user.perfis.length === 1 ? user.perfis[0] : null;
       }
       if (trigger === "update") {
+        // 3.1: somente perfilAtivo pode ser atualizado pelo cliente (versaoSessao nunca é aceita do navegador).
         if (session?.perfilAtivo) {
           const pedido = session.perfilAtivo as Perfil;
           const perfis = token.perfis ?? [];
           if (perfis.includes(pedido) || Boolean(token.superAdmin)) token.perfilAtivo = pedido;
-        }
-        if (typeof session?.versaoSessao === "number") {
-          token.versaoSessao = session.versaoSessao;
         }
       }
       return token;

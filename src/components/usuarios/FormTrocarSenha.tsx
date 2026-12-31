@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useRef, useTransition } from "react";
 import { toast } from "sonner";
 import type { Perfil } from "@/generated/prisma/enums";
@@ -9,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
 export function FormTrocarSenha({ perfil }: { perfil: Perfil }) {
+  const router = useRouter();
   const ref = useRef<HTMLFormElement>(null);
   const [pendente, startTransition] = useTransition();
   return (
@@ -19,8 +21,10 @@ export function FormTrocarSenha({ perfil }: { perfil: Perfil }) {
         startTransition(async () => {
           const r = await trocarSenhaAction(perfil, { atual: fd.get("atual"), nova: fd.get("nova"), confirmacao: fd.get("confirmacao") });
           if (!r.ok) return void toast.error(r.erro);
-          toast.success("Senha alterada.");
+          toast.success("Senha alterada. Entre novamente.");
           ref.current?.reset();
+          router.replace(r.data.destino);
+          router.refresh();
         })
       }
     >

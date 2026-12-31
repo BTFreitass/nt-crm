@@ -1,19 +1,20 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { auth } from "@/lib/auth";
 import type { Perfil } from "@/generated/prisma/enums";
+import { exigirSessaoApi } from "@/lib/api-auth";
 import { abrirArquivo, TIPOS_EXIBICAO_SEGURA } from "@/lib/storage";
 import { ErroNegocio } from "@/lib/erro-negocio";
 import { registrarLogSistema } from "@/modules/auditoria/auditoria.service";
 import { documentoParaDownload } from "@/modules/documentos/documentos.service";
 
-/** Download de documento: confere sessão e escopo; redireciona para URL assinada (Supabase) ou serve o arquivo local. */
+/** Download de documento: confere sessão (via exigirSessaoApi, respeitando troca de senha obrigatória) e escopo. */
 export async function GET(req: NextRequest, { params }: RouteContext<"/api/documentos/[id]">) {
   const { id } = await params;
-  const session = await auth();
-  const u = session?.user;
-  if (!u?.id) return NextResponse.json({ erro: "Faça login." }, { status: 401 });
+  const authRes = await exigirSessaoApi();
+  if (!authRes.ok) return authRes.response;
+  const u = authRes.user;
   const ehSuperAdmin = Boolean(u.superAdmin);
-  const perfilSolicitado = (req.nextUrl.searchParams.get("perfil") as Perfil | null) ?? u.perfilAtivo ?? u.perfis[0];
+  const perfilQuery = req.nextUrl.searchParams.get("perfil") as Perfil | null;
+  const perfilSolicitado = perfilQuery ?? u.perfilAtivo ?? authRes.ctx.perfil;
   if (!perfilSolicitado || (!u.perfis.includes(perfilSolicitado) && !ehSuperAdmin)) {
     return NextResponse.json({ erro: "Sem permissão." }, { status: 403 });
   }
@@ -22,11 +23,8 @@ export async function GET(req: NextRequest, { params }: RouteContext<"/api/docum
   try {
     const d = await documentoParaDownload(
       {
-        usuarioId: u.id,
-        empresaId: u.empresaId,
+        ...authRes.ctx,
         perfil: perfilEfetivo,
-        imobiliariaId: u.imobiliariaId,
-        correspondenteId: u.correspondenteId,
       },
       id,
     );

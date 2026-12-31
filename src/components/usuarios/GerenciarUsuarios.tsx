@@ -2,10 +2,10 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Loader2, Pencil, Plus, Trash2, UserCheck, UserX } from "lucide-react";
+import { Copy, KeyRound, Loader2, Pencil, Plus, Trash2, UserCheck, UserX } from "lucide-react";
 import { toast } from "sonner";
 import type { Perfil } from "@/generated/prisma/enums";
-import { alternarAtivoUsuarioAction, excluirUsuarioAction, salvarUsuarioAction } from "@/app/actions/usuarios";
+import { alternarAtivoUsuarioAction, excluirUsuarioAction, redefinirSenhaAleatoriaAction, salvarUsuarioAction } from "@/app/actions/usuarios";
 import { formatarTelefone } from "@/lib/format";
 import { PAINEIS } from "@/lib/paineis";
 import { Badge } from "@/components/ui/badge";
@@ -49,6 +49,7 @@ export function GerenciarUsuarios({
   const router = useRouter();
   const [f, setF] = useState<Form | null>(null);
   const [excluindo, setExcluindo] = useState<UsuarioLinha | null>(null);
+  const [senhaExibida, setSenhaExibida] = useState<{ nome: string; email: string; senha: string } | null>(null);
   const [pendente, startTransition] = useTransition();
   const soCorretor = perfilAtual === "IMOBILIARIA" || perfilAtual === "COORDENADOR";
   const soCorrespondente = perfilAtual === "CORRESPONDENTE";
@@ -94,8 +95,23 @@ export function GerenciarUsuarios({
       const { id, ...dados } = f;
       const r = await salvarUsuarioAction(perfilAtual, id || null, dados);
       if (!r.ok) return void toast.error(r.erro);
-      toast.success(id ? "Usuário atualizado." : "Usuário criado. Passe o e-mail e a senha inicial para a pessoa.");
+      if (r.data.senhaGerada) {
+        setSenhaExibida({ nome: f.nome, email: f.email, senha: r.data.senhaGerada });
+        toast.success(id ? "Usuário atualizado com nova senha aleatória." : "Usuário criado com senha aleatória individual.");
+      } else {
+        toast.success(id ? "Usuário atualizado." : "Usuário criado. Passe o e-mail e a senha inicial para a pessoa.");
+      }
       setF(null);
+      router.refresh();
+    });
+  }
+
+  function gerarResetSenha(u: UsuarioLinha) {
+    startTransition(async () => {
+      const r = await redefinirSenhaAleatoriaAction(perfilAtual, u.id);
+      if (!r.ok) return void toast.error(r.erro);
+      setSenhaExibida({ nome: u.nome, email: u.email, senha: r.data.senhaGerada });
+      toast.success(`Nova senha aleatória gerada para ${u.nome}.`);
       router.refresh();
     });
   }
@@ -153,6 +169,16 @@ export function GerenciarUsuarios({
                         onClick={() => setF({ ...u, telefone: u.telefone ?? "", creci: u.creci ?? "", senha: "" })}
                       >
                         <Pencil className="size-4" />
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        disabled={pendente}
+                        title="Gerar nova senha aleatória individual"
+                        aria-label={`Redefinir senha de ${u.nome}`}
+                        onClick={() => gerarResetSenha(u)}
+                      >
+                        <KeyRound className="size-4 text-sky-500" />
                       </Button>
                       <Button
                         variant="ghost"
@@ -288,8 +314,17 @@ export function GerenciarUsuarios({
                 </>
               )}
               <div className="grid gap-1.5">
-                <Label htmlFor="u-senha">{f.id ? "Nova senha (deixe em branco para manter)" : "Senha inicial"}</Label>
-                <Input id="u-senha" type="text" autoComplete="new-password" value={f.senha} onChange={(e) => setF({ ...f, senha: e.target.value })} placeholder="mínimo 8 caracteres" />
+                <Label htmlFor="u-senha">
+                  {f.id ? "Nova senha (deixe em branco para manter)" : "Senha inicial (deixe em branco para gerar aleatória)"}
+                </Label>
+                <Input
+                  id="u-senha"
+                  type="text"
+                  autoComplete="new-password"
+                  value={f.senha}
+                  onChange={(e) => setF({ ...f, senha: e.target.value })}
+                  placeholder={f.id ? "mínimo 8 caracteres" : "deixe vazio para gerar senha forte automática"}
+                />
               </div>
               <label className="flex items-center gap-2 text-sm">
                 <Switch checked={f.ativo} onCheckedChange={(v) => setF({ ...f, ativo: v })} /> Ativo (pode entrar no sistema)
@@ -300,6 +335,38 @@ export function GerenciarUsuarios({
             <Button onClick={salvar} disabled={pendente}>
               Salvar
             </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={!!senhaExibida} onOpenChange={(o) => !o && setSenhaExibida(null)}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Senha inicial gerada</DialogTitle>
+          </DialogHeader>
+          {senhaExibida && (
+            <div className="grid gap-3 text-sm">
+              <p className="text-muted-foreground">
+                Envie estas credenciais para <strong className="text-foreground">{senhaExibida.nome}</strong> ({senhaExibida.email}). A pessoa será obrigada a trocar a senha no próximo acesso.
+              </p>
+              <div className="flex items-center justify-between rounded-md border bg-muted/40 px-3 py-2 font-mono text-base">
+                <span>{senhaExibida.senha}</span>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    void navigator.clipboard?.writeText(senhaExibida.senha);
+                    toast.success("Senha copiada.");
+                  }}
+                >
+                  <Copy className="size-3.5" /> Copiar
+                </Button>
+              </div>
+            </div>
+          )}
+          <DialogFooter>
+            <Button onClick={() => setSenhaExibida(null)}>Fechar</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

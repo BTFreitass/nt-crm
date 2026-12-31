@@ -32,7 +32,7 @@ describe("rate-limit", () => {
     expect(aposJanela.permitido).toBe(true);
   });
 
-  it("bloqueia IP automaticamente após strikes repetidos e libera ao expirar", () => {
+  it("bloqueia IP automaticamente apenas no mesmo escopo após strikes repetidos e libera ao expirar", () => {
     const rl = criarControladorRateLimit();
     const base = 2_000_000;
     const opts = { limite: 1, janelaMs: 60_000, strikesParaBloqueio: 2, bloqueioMs: 30_000, agora: base };
@@ -46,10 +46,16 @@ describe("rate-limit", () => {
     expect(strike2.bloqueado).toBe(true);
     expect(strike2.motivo).toBe("ip_bloqueado");
 
-    const durante = rl.verificar("outra:rota", "198.51.100.2", { ...opts, agora: base + 5_000 });
-    expect(durante.bloqueado).toBe(true);
+    // Mesmo escopo segue bloqueado durante a janela de banimento
+    const mesmoEscopo = rl.verificar("w:2", "198.51.100.2", { ...opts, agora: base + 5_000 });
+    expect(mesmoEscopo.bloqueado).toBe(true);
 
-    const depois = rl.verificar("outra:rota", "198.51.100.2", { ...opts, agora: base + 35_000 });
+    // Outro escopo não é afetado pelo banimento de "w"
+    const outroEscopo = rl.verificar("outra:rota", "198.51.100.2", { ...opts, agora: base + 5_000 });
+    expect(outroEscopo.permitido).toBe(true);
+
+    // Mesmo escopo libera após expirar o banimento
+    const depois = rl.verificar("w:2", "198.51.100.2", { ...opts, agora: base + 35_000 });
     expect(depois.permitido).toBe(true);
   });
 });

@@ -12,8 +12,7 @@ export async function POST(req: Request) {
     rota: "/api/logs/erro",
     limite: 20,
     janelaMs: 60_000,
-    strikesParaBloqueio: 3,
-    bloqueioMs: 15 * 60_000,
+    banirIp: false,
   });
   if (bloqueio) return bloqueio;
   try {

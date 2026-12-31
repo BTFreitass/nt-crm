@@ -2,13 +2,34 @@
 
 import { revalidatePath } from "next/cache";
 import type { Perfil } from "@/generated/prisma/enums";
-import { exigirContexto, unstable_update } from "@/lib/auth";
+import { exigirContexto, signOut } from "@/lib/auth";
 import { executar, type Resultado } from "@/lib/result";
-import { alternarAtivoUsuario, excluirUsuario, salvarUsuario, trocarSenha } from "@/modules/usuarios/usuarios.service";
+import {
+  alternarAtivoUsuario,
+  excluirUsuario,
+  redefinirSenhaAleatoriaUsuario,
+  salvarUsuarioComSenha,
+  trocarSenha,
+} from "@/modules/usuarios/usuarios.service";
 
-export async function salvarUsuarioAction(perfil: Perfil, id: string | null, dados: unknown): Promise<Resultado<string>> {
+export async function salvarUsuarioAction(
+  perfil: Perfil,
+  id: string | null,
+  dados: unknown,
+): Promise<Resultado<{ id: string; senhaGerada?: string }>> {
   return executar(async () => {
-    const r = await salvarUsuario(await exigirContexto(perfil), id, dados);
+    const r = await salvarUsuarioComSenha(await exigirContexto(perfil), id, dados);
+    revalidatePath("/", "layout");
+    return r;
+  });
+}
+
+export async function redefinirSenhaAleatoriaAction(
+  perfil: Perfil,
+  id: string,
+): Promise<Resultado<{ senhaGerada: string }>> {
+  return executar(async () => {
+    const r = await redefinirSenhaAleatoriaUsuario(await exigirContexto(perfil), id);
     revalidatePath("/", "layout");
     return r;
   });
@@ -30,10 +51,11 @@ export async function excluirUsuarioAction(perfil: Perfil, id: string): Promise<
   });
 }
 
-export async function trocarSenhaAction(perfil: Perfil, dados: unknown): Promise<Resultado<undefined>> {
+/** 3.1: Após trocar a senha, encerra a sessão atual (sem usar unstable_update) e redireciona para o login. */
+export async function trocarSenhaAction(perfil: Perfil, dados: unknown): Promise<Resultado<{ destino: string }>> {
   return executar(async () => {
-    const { versaoSessao } = await trocarSenha(await exigirContexto(perfil), dados);
-    await unstable_update({ versaoSessao } as never);
-    return undefined;
+    await trocarSenha(await exigirContexto(perfil), dados);
+    await signOut({ redirect: false });
+    return { destino: "/login?senhaAlterada=1" };
   });
 }
