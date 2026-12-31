@@ -12,8 +12,13 @@ export default defineConfig({
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
   webServer: {
     command: `npm run start -- -p ${PORT}`,
-    // Os usuários de demonstração usam a senha padrão; aqui ela é aceita sem exigir troca.
-    env: { PERMITIR_SENHA_PADRAO: "1" },
+    // Nunca afrouxa a regra de produção de senha padrão; use SEED_SENHA / E2E_SENHA nos testes.
+    env: {
+      AUTH_SECRET: process.env.AUTH_SECRET || "e2e-local-secret-32-chars-minimum-ok",
+      AUTH_TRUST_HOST: "true",
+      AUTH_URL: `http://localhost:${PORT}`,
+      NEXTAUTH_URL: `http://localhost:${PORT}`,
+    },
     url: `http://localhost:${PORT}/login`,
     reuseExistingServer: true,
     timeout: 120_000,

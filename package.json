@@ -15,7 +15,7 @@
     "db:deploy": "prisma migrate deploy",
     "db:seed": "prisma db seed",
     "postinstall": "prisma generate",
-    "vercel-build": "prisma generate && prisma migrate deploy && next build",
+    "vercel-build": "node scripts/vercel-build.mjs",
     "db:seed:recriar": "prisma db seed -- --recriar",
     "db:test:start": "prisma dev start ntcrm-test",
     "db:test:stop": "prisma dev stop ntcrm-test",

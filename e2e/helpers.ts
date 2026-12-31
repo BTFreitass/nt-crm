@@ -1,6 +1,6 @@
 import { expect, type Page } from "@playwright/test";
 
-export const SENHA = process.env.E2E_SENHA || "ntcrm123";
+export const SENHA = process.env.E2E_SENHA || process.env.SEED_SENHA || "E2eTeste#2026";
 
 let contadorIpTeste = 1;
 
