@@ -122,6 +122,9 @@ export async function KanbanLeads({
               tags: l.tags ?? [],
               mesChave: mes.chave,
               mesRotulo: mes.rotulo,
+              criadoEmMs: l.criadoEm.getTime(),
+              atualizadoEmMs: l.atualizadoEm.getTime(),
+              score: l.score,
             };
           }),
         }))}

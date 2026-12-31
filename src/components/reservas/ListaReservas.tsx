@@ -128,6 +128,8 @@ async function Tabela({ ctx, base, filtro }: { ctx: Ctx; base: string; filtro: R
   );
 }
 
+const MESES_CURTOS = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"];
+
 async function Quadro({ ctx, base, perfil, filtro }: { ctx: Ctx; base: string; perfil: Perfil; filtro: Record<string, string | undefined> }) {
   const colunas = await quadroReservas(ctx, filtro);
   const agora = agoraMs();
@@ -152,6 +154,11 @@ async function Quadro({ ctx, base, perfil, filtro }: { ctx: Ctx; base: string; p
           responsavel: x.corretor.nome,
           dias: diasDesde(x.criadoEm),
           vencido: x.ativa && !x.aprovada && x.validadeAte.getTime() < agora,
+          valorImovel: Number(x.valorTotal) || null,
+          mesChave: `${x.criadoEm.getFullYear()}-${String(x.criadoEm.getMonth() + 1).padStart(2, "0")}`,
+          mesRotulo: `${MESES_CURTOS[x.criadoEm.getMonth()]}/${x.criadoEm.getFullYear()}`,
+          criadoEmMs: x.criadoEm.getTime(),
+          atualizadoEmMs: x.atualizadoEm.getTime(),
         })),
       }))}
     />

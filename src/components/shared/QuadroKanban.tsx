@@ -21,6 +21,7 @@ import {
   AlarmClock,
   ArrowLeft,
   ArrowRight,
+  ArrowUpDown,
   Calendar,
   FileWarning,
   GripVertical,
@@ -34,6 +35,7 @@ import {
   Pencil,
   Plus,
   RotateCcw,
+  Search,
   SlidersHorizontal,
   Trash2,
 } from "lucide-react";
@@ -78,7 +80,62 @@ export type CardKanban = {
   mesChave?: string;
   /** Rótulo legível do mês, ex.: "Dez/2026". */
   mesRotulo?: string;
+  /** Timestamp exato de criação/chegada (ms) para ordenação por ordem de chegada ou mais recentes. */
+  criadoEmMs?: number;
+  /** Timestamp exato da última atualização/movimentação (ms). */
+  atualizadoEmMs?: number;
+  /** Pontuação / temperatura (ex.: score do lead). */
+  score?: number;
 };
+
+type OrdenacaoKanban =
+  | "CHEGADA_RECENTE"
+  | "CHEGADA_ANTIGA"
+  | "ULTIMA_ATUALIZACAO"
+  | "MAIOR_TEMPO_PARADO"
+  | "MAIOR_VALOR"
+  | "MENOR_VALOR"
+  | "ALFABETICA_AZ"
+  | "ALFABETICA_ZA";
+
+type PeriodoChegada = "TODOS" | "HOJE" | "7D" | "30D" | "MAIS_30D";
+type AlertaFiltro = "TODOS" | "VENCIDOS" | "PARADOS_24H" | "PARADOS_48H" | "DOCS_RECUSADOS";
+
+const OPCOES_ORDENACAO: Array<{ valor: OrdenacaoKanban; rotulo: string }> = [
+  { valor: "CHEGADA_RECENTE", rotulo: "Mais recentes (chegada)" },
+  { valor: "CHEGADA_ANTIGA", rotulo: "Ordem de chegada (mais antigos)" },
+  { valor: "ULTIMA_ATUALIZACAO", rotulo: "Última movimentação" },
+  { valor: "MAIOR_TEMPO_PARADO", rotulo: "Mais tempo parado" },
+  { valor: "MAIOR_VALOR", rotulo: "Maior valor (R$)" },
+  { valor: "MENOR_VALOR", rotulo: "Menor valor (R$)" },
+  { valor: "ALFABETICA_AZ", rotulo: "Nome (A → Z)" },
+  { valor: "ALFABETICA_ZA", rotulo: "Nome (Z → A)" },
+];
+
+function compararCardsKanban(a: CardKanban, b: CardKanban, ordem: OrdenacaoKanban): number {
+  const cA = a.criadoEmMs ?? 0;
+  const cB = b.criadoEmMs ?? 0;
+  const uA = a.atualizadoEmMs ?? cA;
+  const uB = b.atualizadoEmMs ?? cB;
+  switch (ordem) {
+    case "CHEGADA_RECENTE":
+      return cB - cA || a.dias - b.dias;
+    case "CHEGADA_ANTIGA":
+      return cA - cB || b.dias - a.dias;
+    case "ULTIMA_ATUALIZACAO":
+      return uB - uA || cB - cA;
+    case "MAIOR_TEMPO_PARADO":
+      return b.dias - a.dias || uA - uB;
+    case "MAIOR_VALOR":
+      return (b.valorImovel ?? -1) - (a.valorImovel ?? -1) || cB - cA;
+    case "MENOR_VALOR":
+      return (a.valorImovel ?? Number.MAX_SAFE_INTEGER) - (b.valorImovel ?? Number.MAX_SAFE_INTEGER) || cB - cA;
+    case "ALFABETICA_AZ":
+      return a.titulo.localeCompare(b.titulo, "pt-BR");
+    case "ALFABETICA_ZA":
+      return b.titulo.localeCompare(a.titulo, "pt-BR");
+  }
+}
 export type ColunaKanban = {
   id: string;
   nome: string;
@@ -498,6 +555,10 @@ export function QuadroKanban({
   }
   const [mesFiltro, setMesFiltro] = useState<string>("TODOS");
   const [agruparPorMes, setAgruparPorMes] = useState<boolean>(true);
+  const [ordenacao, setOrdenacao] = useState<OrdenacaoKanban>("CHEGADA_RECENTE");
+  const [buscaRapida, setBuscaRapida] = useState<string>("");
+  const [periodoFiltro, setPeriodoFiltro] = useState<PeriodoChegada>("TODOS");
+  const [alertaFiltro, setAlertaFiltro] = useState<AlertaFiltro>("TODOS");
   const chaveTamanhos = `ntcrm_kanban_tamanhos_${entidade}`;
   const [tamanhos, setTamanhos] = useState<Record<string, TamanhoColuna>>({});
   const [alturaLivre, setAlturaLivre] = useState<boolean>(true);
@@ -618,9 +679,16 @@ export function QuadroKanban({
       try {
         const salvo = localStorage.getItem(chaveTamanhos);
         if (salvo) {
-          const parsed = JSON.parse(salvo) as { tamanhos?: Record<string, TamanhoColuna>; alturaLivre?: boolean };
+          const parsed = JSON.parse(salvo) as {
+            tamanhos?: Record<string, TamanhoColuna>;
+            alturaLivre?: boolean;
+            ordenacao?: OrdenacaoKanban;
+          };
           if (parsed.tamanhos) setTamanhos(parsed.tamanhos);
           if (typeof parsed.alturaLivre === "boolean") setAlturaLivre(parsed.alturaLivre);
+          if (parsed.ordenacao && OPCOES_ORDENACAO.some((o) => o.valor === parsed.ordenacao)) {
+            setOrdenacao(parsed.ordenacao);
+          }
         }
       } catch {
         // ignora erro de storage
@@ -629,11 +697,19 @@ export function QuadroKanban({
     return () => window.cancelAnimationFrame(id);
   }, [chaveTamanhos]);
 
-  function salvarPreferencias(proxTamanhos: Record<string, TamanhoColuna>, proxLivre: boolean) {
+  function salvarPreferencias(
+    proxTamanhos: Record<string, TamanhoColuna>,
+    proxLivre: boolean,
+    proxOrdem: OrdenacaoKanban = ordenacao,
+  ) {
     setTamanhos(proxTamanhos);
     setAlturaLivre(proxLivre);
+    setOrdenacao(proxOrdem);
     try {
-      localStorage.setItem(chaveTamanhos, JSON.stringify({ tamanhos: proxTamanhos, alturaLivre: proxLivre }));
+      localStorage.setItem(
+        chaveTamanhos,
+        JSON.stringify({ tamanhos: proxTamanhos, alturaLivre: proxLivre, ordenacao: proxOrdem }),
+      );
     } catch {
       // ignora erro de storage
     }
@@ -851,14 +927,41 @@ export function QuadroKanban({
     return Array.from(set).sort((a, b) => a.localeCompare(b, "pt-BR"));
   }, [colunas]);
 
-  const temFiltroAtivo =
-    mesFiltro !== "TODOS" || corretorFiltro !== "TODOS" || empFiltro !== "TODOS" || tagFiltro !== "TODOS" || soParados;
+  const temDocsRecusadosNoQuadro = useMemo(
+    () => colunas.some((c) => c.itens.some((it) => (it.docsRecusados ?? 0) > 0)),
+    [colunas],
+  );
 
-  const passaFiltrosBase = (it: CardKanban) => {
+  const qtdFiltrosAtivos =
+    (mesFiltro !== "TODOS" ? 1 : 0) +
+    (corretorFiltro !== "TODOS" ? 1 : 0) +
+    (empFiltro !== "TODOS" ? 1 : 0) +
+    (tagFiltro !== "TODOS" ? 1 : 0) +
+    (periodoFiltro !== "TODOS" ? 1 : 0) +
+    (alertaFiltro !== "TODOS" ? 1 : 0) +
+    (buscaRapida.trim() ? 1 : 0) +
+    (soParados ? 1 : 0);
+
+  const temFiltroAtivo = qtdFiltrosAtivos > 0;
+
+  const passaFiltrosBase = (it: CardKanban, colunaFinal = false) => {
     if (tagFiltro !== "TODOS" && !(it.tags ?? []).includes(tagFiltro)) return false;
     if (mesFiltro !== "TODOS" && it.mesChave !== mesFiltro) return false;
     if (corretorFiltro !== "TODOS" && (it.responsavel?.trim() ?? "") !== corretorFiltro) return false;
     if (empFiltro !== "TODOS" && (it.linhas[0]?.trim() ?? "") !== empFiltro) return false;
+    if (periodoFiltro === "HOJE" && it.dias > 0) return false;
+    if (periodoFiltro === "7D" && it.dias > 7) return false;
+    if (periodoFiltro === "30D" && it.dias > 30) return false;
+    if (periodoFiltro === "MAIS_30D" && it.dias <= 30) return false;
+    if (alertaFiltro === "VENCIDOS" && !it.vencido) return false;
+    if (alertaFiltro === "PARADOS_24H" && (colunaFinal || it.dias < 1)) return false;
+    if (alertaFiltro === "PARADOS_48H" && (colunaFinal || it.dias < 2)) return false;
+    if (alertaFiltro === "DOCS_RECUSADOS" && !(it.docsRecusados && it.docsRecusados > 0)) return false;
+    if (buscaRapida.trim()) {
+      const q = buscaRapida.trim().toLowerCase();
+      const texto = [it.titulo, ...it.linhas, it.responsavel ?? "", ...(it.tags ?? [])].join(" ").toLowerCase();
+      if (!texto.includes(q)) return false;
+    }
     return true;
   };
 
@@ -948,16 +1051,16 @@ export function QuadroKanban({
     let parados24h = 0;
     let parados48h = 0;
     const semFiltroCard =
-      mesFiltro === "TODOS" && corretorFiltro === "TODOS" && empFiltro === "TODOS" && tagFiltro === "TODOS";
+      mesFiltro === "TODOS" &&
+      corretorFiltro === "TODOS" &&
+      empFiltro === "TODOS" &&
+      tagFiltro === "TODOS" &&
+      periodoFiltro === "TODOS" &&
+      alertaFiltro === "TODOS" &&
+      !buscaRapida.trim();
     for (const c of colunas) {
       const final = ehColunaFinal(c);
-      const lista = c.itens.filter((it) => {
-        if (mesFiltro !== "TODOS" && it.mesChave !== mesFiltro) return false;
-        if (corretorFiltro !== "TODOS" && (it.responsavel?.trim() ?? "") !== corretorFiltro) return false;
-        if (empFiltro !== "TODOS" && (it.linhas[0]?.trim() ?? "") !== empFiltro) return false;
-        if (tagFiltro !== "TODOS" && !(it.tags ?? []).includes(tagFiltro)) return false;
-        return true;
-      });
+      const lista = c.itens.filter((it) => passaFiltrosBase(it, final));
       qtd += semFiltroCard ? c.total : lista.length;
       for (const it of lista) {
         valor += it.valorImovel ?? 0;
@@ -971,7 +1074,8 @@ export function QuadroKanban({
       }
     }
     return { qtd, valor, vencidos, parados24h, parados48h };
-  }, [colunas, mesFiltro, corretorFiltro, empFiltro, tagFiltro]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [colunas, mesFiltro, corretorFiltro, empFiltro, tagFiltro, periodoFiltro, alertaFiltro, buscaRapida]);
 
   return (
     <>
@@ -1072,24 +1176,35 @@ export function QuadroKanban({
             {alturaLivre ? <Maximize2 className="size-3" /> : <Minimize2 className="size-3" />}
             <span className="hidden sm:inline">{alturaLivre ? "Expandido" : "Compacto"}</span>
           </button>
-          {(mesesDisponiveis.length > 0 ||
-            corretoresDisponiveis.length > 1 ||
-            empreendimentosDisponiveis.length > 1 ||
-            tagsDisponiveis.length > 0) && (
-            <button
-              type="button"
-              onClick={() => setMostrarFiltros((v) => !v)}
-              className={cn(
-                "inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-medium transition-colors",
-                mostrarFiltros || temFiltroAtivo
-                  ? "border-primary/40 bg-primary/10 text-primary"
-                  : "text-muted-foreground hover:text-foreground",
-              )}
+          <label className="inline-flex items-center gap-1 rounded-md border bg-background px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
+            <ArrowUpDown className="size-3 shrink-0 text-primary" />
+            <span className="hidden md:inline">Ordenar:</span>
+            <select
+              aria-label="Ordenar cards do Kanban"
+              value={ordenacao}
+              onChange={(e) => salvarPreferencias(tamanhos, alturaLivre, e.target.value as OrdenacaoKanban)}
+              className="h-6 bg-transparent text-[11px] font-medium text-foreground focus:outline-none"
             >
-              <Calendar className="size-3" />
-              Filtros{temFiltroAtivo ? " •" : ""}
-            </button>
-          )}
+              {OPCOES_ORDENACAO.map((op) => (
+                <option key={op.valor} value={op.valor} className="bg-background text-foreground">
+                  {op.rotulo}
+                </option>
+              ))}
+            </select>
+          </label>
+          <button
+            type="button"
+            onClick={() => setMostrarFiltros((v) => !v)}
+            className={cn(
+              "inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-medium transition-colors",
+              mostrarFiltros || temFiltroAtivo
+                ? "border-primary/40 bg-primary/10 text-primary"
+                : "text-muted-foreground hover:text-foreground",
+            )}
+          >
+            <Calendar className="size-3" />
+            Filtros{qtdFiltrosAtivos > 0 ? ` (${qtdFiltrosAtivos})` : ""}
+          </button>
           {Object.keys(tamanhos).length > 0 && (
             <button
               type="button"
@@ -1104,13 +1219,47 @@ export function QuadroKanban({
         </div>
       </div>
 
-      {(mostrarFiltros || temFiltroAtivo) &&
-        (mesesDisponiveis.length > 0 ||
-          corretoresDisponiveis.length > 1 ||
-          empreendimentosDisponiveis.length > 1 ||
-          tagsDisponiveis.length > 0) && (
+      {(mostrarFiltros || temFiltroAtivo) && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-card px-3 py-2 text-xs">
           <div className="flex flex-wrap items-center gap-2">
+            <div className="relative min-w-44 flex-1 sm:max-w-56">
+              <Search className="pointer-events-none absolute left-2 top-1.5 size-3.5 text-muted-foreground" />
+              <input
+                type="search"
+                aria-label="Filtrar rápido no quadro"
+                value={buscaRapida}
+                onChange={(e) => setBuscaRapida(e.target.value)}
+                placeholder="Buscar no quadro…"
+                className="h-7 w-full rounded-md border bg-background pl-7 pr-2 text-xs focus:outline-none focus:ring-1 focus:ring-primary"
+              />
+            </div>
+
+            <select
+              aria-label="Filtrar por período de chegada"
+              value={periodoFiltro}
+              onChange={(e) => setPeriodoFiltro(e.target.value as PeriodoChegada)}
+              className="h-7 rounded-md border bg-background px-2 text-xs"
+            >
+              <option value="TODOS">Chegada: Qualquer data</option>
+              <option value="HOJE">Chegou hoje</option>
+              <option value="7D">Últimos 7 dias</option>
+              <option value="30D">Últimos 30 dias</option>
+              <option value="MAIS_30D">Mais antigos (+30 dias)</option>
+            </select>
+
+            <select
+              aria-label="Filtrar por alerta ou pendência"
+              value={alertaFiltro}
+              onChange={(e) => setAlertaFiltro(e.target.value as AlertaFiltro)}
+              className="h-7 rounded-md border bg-background px-2 text-xs"
+            >
+              <option value="TODOS">Alertas: Todos</option>
+              <option value="VENCIDOS">Prazo vencido (SLA)</option>
+              <option value="PARADOS_24H">Parados há +24h</option>
+              <option value="PARADOS_48H">Parados há +48h</option>
+              {temDocsRecusadosNoQuadro && <option value="DOCS_RECUSADOS">Com doc. recusado</option>}
+            </select>
+
             {mesesDisponiveis.length > 0 && (
               <div className="flex flex-wrap items-center gap-1.5">
                 <span className="inline-flex items-center gap-1 font-medium text-muted-foreground">
@@ -1198,6 +1347,9 @@ export function QuadroKanban({
                   setCorretorFiltro("TODOS");
                   setEmpFiltro("TODOS");
                   setTagFiltro("TODOS");
+                  setPeriodoFiltro("TODOS");
+                  setAlertaFiltro("TODOS");
+                  setBuscaRapida("");
                   setSoParados(false);
                 }}
                 className="rounded-md border border-destructive/40 bg-destructive/10 px-2 py-0.5 text-[11px] font-medium text-destructive hover:bg-destructive/20"
@@ -1248,17 +1400,18 @@ export function QuadroKanban({
           {colunas.map((c, idx) => {
             const final = ehColunaFinal(c);
             const bloqueadaCorretor = colunaBloqueadaParaCorretor(c);
-            const itensBase = c.itens.filter(passaFiltrosBase);
-            const itensFiltrados = soParados
-              ? final
-                ? []
-                : itensBase.filter((it) => it.dias >= 1)
-              : itensBase;
+            const itensBase = c.itens.filter((it) => passaFiltrosBase(it, final));
+            const itensFiltrados = (
+              soParados ? (final ? [] : itensBase.filter((it) => it.dias >= 1)) : itensBase
+            )
+              .slice()
+              .sort((a, b) => compararCardsKanban(a, b, ordenacao));
             const somaValor = itensFiltrados.reduce((acc, it) => acc + (it.valorImovel ?? 0), 0);
             const qtdVisivel = !temFiltroAtivo ? c.total : itensFiltrados.length;
 
             // Agrupa por mês quando ativado e há metadados de mês nos cards
             const deveAgrupar = agruparPorMes && mesFiltro === "TODOS" && itensFiltrados.some((i) => i.mesChave);
+            const mesesDesc = ordenacao === "CHEGADA_RECENTE" || ordenacao === "ULTIMA_ATUALIZACAO";
             const grupos = deveAgrupar
               ? Array.from(
                   itensFiltrados.reduce((map, it) => {
@@ -1268,7 +1421,7 @@ export function QuadroKanban({
                     map.set(k, arr);
                     return map;
                   }, new Map<string, { rotulo: string; itens: CardKanban[] }>()),
-                ).sort((a, b) => a[0].localeCompare(b[0]))
+                ).sort((a, b) => (mesesDesc ? b[0].localeCompare(a[0]) : a[0].localeCompare(b[0])))
               : null;
 
             return (

@@ -209,6 +209,8 @@ async function Quadro({ ctx, base, perfil, filtro }: { ctx: Awaited<ReturnType<t
             tags: p.etiquetas ?? [],
             mesChave,
             mesRotulo,
+            criadoEmMs: p.criadoEm.getTime(),
+            atualizadoEmMs: p.atualizadoEm.getTime(),
           };
         }),
       }))}

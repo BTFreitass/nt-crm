@@ -171,6 +171,8 @@ async function Quadro({ ctx, base, perfil, filtro }: { ctx: Ctx; base: string; p
             parcelaEstimada,
             mesChave,
             mesRotulo,
+            criadoEmMs: x.criadoEm.getTime(),
+            atualizadoEmMs: x.atualizadoEm.getTime(),
           };
         }),
       }))}

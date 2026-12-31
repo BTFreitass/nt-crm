@@ -20,6 +20,22 @@ export type AtualizacaoSistema = {
  */
 export const ATUALIZACOES_SISTEMA: AtualizacaoSistema[] = [
   {
+    id: "2026-12-31-kanban-ordenacao-filtros-chegada",
+    data: "31/12/2026",
+    titulo: "Novos filtros e ordenação em todos os quadros Kanban",
+    resumo: "Agora você pode ordenar cards por ordem de chegada (mais antigos), mais recentes, última movimentação, tempo parado, valor ou nome (A→Z), além de filtrar por período de chegada, alertas e busca rápida instantânea.",
+    itens: [
+      {
+        tipo: "acrescentado",
+        texto: "Ordenação nos quadros Kanban (Leads, Pré-cadastros, Reservas, Repasses, Comissões e Consórcios): escolha entre Mais recentes, Ordem de chegada (mais antigos), Última movimentação, Mais tempo parado, Maior/Menor valor e Ordem alfabética, com preferência salva automaticamente.",
+      },
+      {
+        tipo: "acrescentado",
+        texto: "Filtros rápidos no Kanban: busca instantânea sem recarregar a tela, filtro por período de chegada (Hoje, 7d, 30d, +30d) e filtro por alertas (SLA vencido, parados +24h/+48h ou com documento recusado).",
+      },
+    ],
+  },
+  {
     id: "2026-12-31-auditoria-fechamento-100pct-ux-e2e",
     data: "31/12/2026",
     titulo: "Auditoria 100% Concluída: White-Label Público, Modais, Cadastro Rápido e E2E",

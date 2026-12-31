@@ -95,6 +95,8 @@ export async function ListaComissoes({ perfil, searchParams, modo }: { perfil: P
   );
 }
 
+const MESES_CURTOS = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"];
+
 async function Quadro({ ctx, base, perfil, filtro }: { ctx: Awaited<ReturnType<typeof exigirContexto>>; base: string; perfil: Perfil; filtro: Record<string, string | undefined> }) {
   const colunas = await quadroComissoes(ctx, filtro);
   return (
@@ -115,6 +117,11 @@ async function Quadro({ ctx, base, perfil, filtro }: { ctx: Awaited<ReturnType<t
           linhas: [x.reserva.pessoa.nome, `${x.reserva.unidade.bloco.nome} · ${x.reserva.unidade.numero}`],
           indicador: formatarMoeda(x.valor),
           dias: diasDesde(x.criadoEm),
+          valorImovel: Number(x.valor) || null,
+          mesChave: `${x.criadoEm.getFullYear()}-${String(x.criadoEm.getMonth() + 1).padStart(2, "0")}`,
+          mesRotulo: `${MESES_CURTOS[x.criadoEm.getMonth()]}/${x.criadoEm.getFullYear()}`,
+          criadoEmMs: x.criadoEm.getTime(),
+          atualizadoEmMs: x.atualizadoEm.getTime(),
         })),
       }))}
     />

@@ -2,7 +2,7 @@
 
 import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Calculator, Columns3, Copy, Gavel, Landmark, List, MessageCircle, Plus, Save, Trash2 } from "lucide-react";
+import { ArrowUpDown, Calculator, Columns3, Copy, Gavel, Landmark, List, MessageCircle, Plus, Save, Search, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import type { Perfil } from "@/generated/prisma/enums";
 import {
@@ -72,6 +72,8 @@ export function PainelConsorcios({
   const [aba, setAba] = useState<"simulador" | "lista" | "kanban">(abaInicial);
   const [filtroAdmin, setFiltroAdmin] = useState("TODAS");
   const [filtroStatus, setFiltroStatus] = useState("TODOS");
+  const [buscaKanban, setBuscaKanban] = useState("");
+  const [ordemKanban, setOrdemKanban] = useState<"RECENTES" | "ANTIGOS" | "MAIOR_CARTA" | "MENOR_CARTA" | "AZ">("RECENTES");
   const [excluindoCota, setExcluindoCota] = useState<CotaUI | null>(null);
   const [lanceCota, setLanceCota] = useState<CotaUI | null>(null);
 
@@ -620,9 +622,71 @@ export function PainelConsorcios({
 
       {/* ABA 3: ANDAMENTO EM COLUNAS (KANBAN) */}
       {aba === "kanban" && (
-        <div className="flex gap-3 overflow-x-auto pb-2">
+        <div className="grid gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-card px-3 py-2 text-xs">
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="relative min-w-44 flex-1 sm:max-w-56">
+                <Search className="pointer-events-none absolute left-2 top-1.5 size-3.5 text-muted-foreground" />
+                <input
+                  type="search"
+                  aria-label="Buscar cota no Kanban"
+                  value={buscaKanban}
+                  onChange={(e) => setBuscaKanban(e.target.value)}
+                  placeholder="Buscar cliente, grupo ou cota…"
+                  className="h-7 w-full rounded-md border bg-background pl-7 pr-2 text-xs focus:outline-none focus:ring-1 focus:ring-primary"
+                />
+              </div>
+              <select
+                aria-label="Filtrar Kanban de consórcio por administradora"
+                value={filtroAdmin}
+                onChange={(e) => setFiltroAdmin(e.target.value)}
+                className="h-7 rounded-md border bg-background px-2 text-xs"
+              >
+                <option value="TODAS">Todas as administradoras</option>
+                {ADMINISTRADORAS_CONSORCIO.map((a) => (
+                  <option key={a} value={a}>{a}</option>
+                ))}
+              </select>
+            </div>
+            <label className="inline-flex items-center gap-1 rounded-md border bg-background px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
+              <ArrowUpDown className="size-3 shrink-0 text-primary" />
+              <span>Ordenar:</span>
+              <select
+                aria-label="Ordenar cards do Kanban de consórcio"
+                value={ordemKanban}
+                onChange={(e) => setOrdemKanban(e.target.value as typeof ordemKanban)}
+                className="h-6 bg-transparent text-[11px] font-medium text-foreground focus:outline-none"
+              >
+                <option value="RECENTES" className="bg-background text-foreground">Mais recentes (chegada)</option>
+                <option value="ANTIGOS" className="bg-background text-foreground">Ordem de chegada (mais antigos)</option>
+                <option value="MAIOR_CARTA" className="bg-background text-foreground">Maior carta (R$)</option>
+                <option value="MENOR_CARTA" className="bg-background text-foreground">Menor carta (R$)</option>
+                <option value="AZ" className="bg-background text-foreground">Nome (A → Z)</option>
+              </select>
+            </label>
+          </div>
+          <div className="flex gap-3 overflow-x-auto pb-2">
           {STATUS_CONSORCIO.filter((s) => s.codigo !== "CANCELADO").map((col) => {
-            const itens = cotas.filter((c) => c.status === col.codigo);
+            const termo = buscaKanban.trim().toLowerCase();
+            const itens = cotas
+              .filter((c) => {
+                if (c.status !== col.codigo) return false;
+                if (filtroAdmin !== "TODAS" && c.administradora !== filtroAdmin) return false;
+                if (termo) {
+                  const txt = `${c.clienteNome} ${c.administradora} ${c.grupo ?? ""} ${c.cota ?? ""} ${c.corretorNome}`.toLowerCase();
+                  if (!txt.includes(termo)) return false;
+                }
+                return true;
+              })
+              .sort((a, b) => {
+                const tA = new Date(a.criadoEm).getTime();
+                const tB = new Date(b.criadoEm).getTime();
+                if (ordemKanban === "ANTIGOS") return tA - tB;
+                if (ordemKanban === "MAIOR_CARTA") return b.valorCarta - a.valorCarta;
+                if (ordemKanban === "MENOR_CARTA") return a.valorCarta - b.valorCarta;
+                if (ordemKanban === "AZ") return a.clienteNome.localeCompare(b.clienteNome, "pt-BR");
+                return tB - tA;
+              });
             const somaCol = itens.reduce((acc, i) => acc + i.valorCarta, 0);
             return (
               <section key={col.codigo} className="flex w-68 shrink-0 flex-col rounded-lg border bg-muted/40">
@@ -681,6 +745,7 @@ export function PainelConsorcios({
               </section>
             );
           })}
+          </div>
         </div>
       )}
 
