@@ -20,6 +20,50 @@ export type AtualizacaoSistema = {
  */
 export const ATUALIZACOES_SISTEMA: AtualizacaoSistema[] = [
   {
+    id: "2026-12-31-pacote-estabilidade-calculos-seguranca-desempenho",
+    data: "31/12/2026",
+    titulo: "Pacote Completo de Estabilidade, Cálculos, Segurança, LGPD e Desempenho",
+    resumo: "Atualização geral em 10 etapas: motor unificado de Consórcio Pro e MCMV, Kanban com carregamento sob demanda e tempo parado real, chat paginado mais recente primeiro, blindagem de segurança e LGPD, links públicos com validade, ganhos de performance e estabilidade na cobrança Asaas.",
+    itens: [
+      {
+        tipo: "acrescentado",
+        texto: "Kanban e rotina diária: botão 'Carregar mais' com contador ('Mostrando X de N') e busca direta na base nos quadros, proteção contra queda de conexão nas ações de tela e confirmação padronizada em todas as exclusões sensíveis.",
+      },
+      {
+        tipo: "acrescentado",
+        texto: "Privacidade, LGPD e links públicos: validade padrão de 30 dias e revogação nos links públicos de proposta, documentos e assinatura, anonimização completa de pessoa em todas as tabelas do sistema e expurgo automático de logs antigos com mascaramento de CPF.",
+      },
+      {
+        tipo: "acrescentado",
+        texto: "Simuladores e transparência: plano de entrada salvo e reaberto corretamente no simulador MCMV, avisos legais claros nas simulações de Consórcio e financiamento, e captura dedicada do 'Tenho interesse' na proposta pública de Consórcio.",
+      },
+      {
+        tipo: "modificado",
+        texto: "Desempenho e consultas ao banco: novos índices de performance, dashboards executivos e lista de empreendimentos até 6x mais rápidos, polling otimizado nas notificações/chat/Kanban e importação/atualização de preços em lotes.",
+      },
+      {
+        tipo: "modificado",
+        texto: "Segurança de acesso e publicação: sessão invalidada apenas no servidor, senhas individuais aleatórias com bloqueio de senhas fracas, chave dedicada de criptografia de segredos, isolamento reforçado de locação/reservas/metas e deploy seguro na Vercel com CI automatizado.",
+      },
+      {
+        tipo: "modificado",
+        texto: "Experiência no dia a dia: chat interno carregando mensagens mais recentes primeiro sem misturar conversas, envio de templates WhatsApp limpo com fallback para pop-up, consulta de CEP sem apagar campos já preenchidos, abas de formulário preservadas e assinatura mobile aprimorada.",
+      },
+      {
+        tipo: "corrigido",
+        texto: "Cálculos financeiros, Consórcio e MCMV: leitura unificada de valores monetários e percentuais no padrão brasileiro, motor único de Consórcio Pro entre simulador/público/PDF (sem lance embutido no sorteio e corrigido 'Sem INCC' em contemplados) e fim do degrau de subsídio MCMV entre R$ 3.200 e R$ 3.201.",
+      },
+      {
+        tipo: "corrigido",
+        texto: "Kanban, datas e operações concorrentes: 'dias parado' calculado pela última mudança de etapa, validade de aprovação Caixa pela data real no histórico, filtro de Empreendimento nos quadros, bloqueio de duplicidade/concorrência em reservas, webhooks, distrato e pagamentos em lote.",
+      },
+      {
+        tipo: "corrigido",
+        texto: "Cobrança Asaas e integridade: webhook idempotente sem duplicar créditos ou rebaixar faturas já pagas, respeito à carência de 7 dias, cancelamento automático de fatura anterior em troca de plano e remoção de telas/promessas sem implementação no Portal e Integrações.",
+      },
+    ],
+  },
+  {
     id: "2026-12-31-kanban-ordenacao-filtros-chegada",
     data: "31/12/2026",
     titulo: "Novos filtros e ordenação em todos os quadros Kanban",
