@@ -9,60 +9,103 @@ import { gerarCsv } from "./csv";
 
 export type TipoRelatorioCsv = "leads" | "vendas" | "comissoes" | "boletos" | "chamados";
 
-export async function resumoGerencial(ctx: Contexto) {
+export async function resumoGerencial(
+  ctx: Contexto,
+  periodo?: { de?: Date; ate?: Date },
+) {
   if (ctx.perfil !== "GESTOR") throw new ErroNegocio("Somente o gestor acessa relatórios gerenciais.");
-  const e = { empresaId: ctx.empresaId };
+  const filtroData =
+    periodo?.de || periodo?.ate
+      ? {
+          criadoEm: {
+            ...(periodo.de ? { gte: periodo.de } : {}),
+            ...(periodo.ate ? { lte: periodo.ate } : {}),
+          },
+        }
+      : {};
+  const e = { empresaId: ctx.empresaId, ...filtroData };
+  const agora = new Date();
 
+  // Etapa 9.3: todas as agregações calculadas diretamente no PostgreSQL via count/aggregate/groupBy
   const [
     totalLeads,
     leadsAtivos,
-    vendas,
+    vendasAgg,
     reservasAtivas,
-    comissoes,
+    comPagasAgg,
+    comPrevistasAgg,
     repassesAtivos,
-    boletos,
-    chamados,
-    pesquisas,
+    boletosPagos,
+    boletosVencidosAgg,
+    chamadosPorStatus,
+    notasNpsPorValor,
   ] = await Promise.all([
     prisma.lead.count({ where: e }),
     prisma.lead.count({ where: { ...e, situacao: { finaliza: false, cancela: false } } }),
-    prisma.reserva.findMany({
+    prisma.reserva.aggregate({
       where: { ...e, situacao: { finaliza: true }, distratadaEm: null },
-      select: { valorTotal: true },
+      _count: { _all: true },
+      _sum: { valorTotal: true },
     }),
     prisma.reserva.count({ where: { ...e, ativa: true } }),
-    prisma.comissao.findMany({ where: e, select: { valor: true, pagoEm: true } }),
+    prisma.comissao.aggregate({
+      where: { ...e, pagoEm: { not: null } },
+      _sum: { valor: true },
+    }),
+    prisma.comissao.aggregate({
+      where: { ...e, pagoEm: null },
+      _sum: { valor: true },
+    }),
     prisma.repasse.count({ where: { ...e, situacao: { finaliza: false, cancela: false } } }),
-    prisma.boleto.findMany({ where: e, select: { status: true, vencimento: true, valor: true } }),
-    prisma.chamadoAssistencia.findMany({ where: e, select: { status: true } }),
-    prisma.pesquisaSatisfacao.findMany({ where: { ...e, nota: { not: null } }, select: { nota: true } }),
+    prisma.boleto.count({ where: { ...e, status: "PAGO" } }),
+    prisma.boleto.aggregate({
+      where: {
+        ...e,
+        OR: [
+          { status: "VENCIDO" },
+          { status: "ABERTO", vencimento: { lt: agora } },
+        ],
+      },
+      _count: { _all: true },
+      _sum: { valor: true },
+    }),
+    prisma.chamadoAssistencia.groupBy({
+      by: ["status"],
+      where: e,
+      _count: { _all: true },
+    }),
+    prisma.pesquisaSatisfacao.groupBy({
+      by: ["nota"],
+      where: { ...e, nota: { not: null } },
+      _count: { _all: true },
+    }),
   ]);
 
-  const vgvVendido = vendas.reduce((acc, v) => acc + Number(v.valorTotal), 0);
-  const comissoesPagas = comissoes.filter((c) => c.pagoEm).reduce((acc, c) => acc + Number(c.valor), 0);
-  const comissoesPrevistas = comissoes.filter((c) => !c.pagoEm).reduce((acc, c) => acc + Number(c.valor), 0);
+  const qtdVendas = vendasAgg._count._all;
+  const vgvVendido = Number(vendasAgg._sum.valorTotal ?? 0);
+  const comissoesPagas = Number(comPagasAgg._sum.valor ?? 0);
+  const comissoesPrevistas = Number(comPrevistasAgg._sum.valor ?? 0);
+  const boletosVencidos = boletosVencidosAgg._count._all;
+  const valorVencido = Number(boletosVencidosAgg._sum.valor ?? 0);
 
-  const agora = new Date();
-  let boletosPagos = 0;
-  let boletosVencidos = 0;
-  let valorVencido = 0;
-  for (const b of boletos) {
-    const st = statusEfetivoBoleto(b.status, b.vencimento, agora);
-    if (st === "PAGO") boletosPagos++;
-    if (st === "VENCIDO") {
-      boletosVencidos++;
-      valorVencido += Number(b.valor);
-    }
+  let chamadosAbertos = 0;
+  let chamadosConcluidos = 0;
+  for (const row of chamadosPorStatus) {
+    if (row.status === "CONCLUIDO") chamadosConcluidos += row._count._all;
+    else if (row.status !== "CANCELADO") chamadosAbertos += row._count._all;
   }
 
-  const chamadosAbertos = chamados.filter((c) => c.status !== "CONCLUIDO" && c.status !== "CANCELADO").length;
-  const chamadosConcluidos = chamados.filter((c) => c.status === "CONCLUIDO").length;
-  const nps = calcularNps(pesquisas.map((p) => p.nota as number));
+  const notasExpandidas: number[] = [];
+  for (const row of notasNpsPorValor) {
+    if (row.nota === null) continue;
+    for (let i = 0; i < row._count._all; i++) notasExpandidas.push(row.nota);
+  }
+  const nps = calcularNps(notasExpandidas);
 
   return {
     totalLeads,
     leadsAtivos,
-    qtdVendas: vendas.length,
+    qtdVendas,
     vgvVendido,
     reservasAtivas,
     comissoesPagas,

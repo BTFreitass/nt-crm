@@ -14,7 +14,8 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 
 type Item = { id: string; titulo: string; texto: string; link: string | null; lida: boolean; criadoEm: string };
 
-const INTERVALO_POLLING_MS = 15_000;
+// Etapa 9.1: consulta de notificações entre 45s e 60s, sempre pausada com a aba oculta
+const INTERVALO_POLLING_MS = 50_000;
 const CHAVE_SOM = "ntcrm_som_notificacoes";
 
 let audioCtxCompartilhado: AudioContext | null = null;
@@ -121,11 +122,29 @@ export function SinoNotificacoes({ perfil, naoLidas: naoLidasInicial }: { perfil
   // Polling leve para disparar pop-up automático sempre que chegar uma nova notificação
   useEffect(() => {
     let cancelado = false;
+    let emAndamento = false;
+    let timerId: number | null = null;
+
+    function agendarProximo() {
+      if (cancelado) return;
+      if (timerId !== null) window.clearTimeout(timerId);
+      timerId = window.setTimeout(() => void verificarNovas(false), INTERVALO_POLLING_MS);
+    }
 
     async function verificarNovas(inicial: boolean) {
-      if (cancelado || document.visibilityState !== "visible") return;
+      if (cancelado || emAndamento) return;
+      if (document.visibilityState !== "visible") {
+        agendarProximo();
+        return;
+      }
+      emAndamento = true;
       try {
         const res = await fetch("/api/notificacoes/recentes", { cache: "no-store" });
+        if (res.status === 401) {
+          cancelado = true;
+          if (timerId !== null) window.clearTimeout(timerId);
+          return;
+        }
         if (!res.ok || cancelado) return;
         const data = (await res.json()) as { naoLidas: number; recentes: Item[] };
         setNaoLidas(data.naoLidas);
@@ -160,19 +179,24 @@ export function SinoNotificacoes({ perfil, naoLidas: naoLidasInicial }: { perfil
         }
       } catch {
         // silencia erros transitórios de rede
+      } finally {
+        emAndamento = false;
+        agendarProximo();
       }
     }
 
     void verificarNovas(true);
-    const timer = window.setInterval(() => void verificarNovas(false), INTERVALO_POLLING_MS);
     const aoFocar = () => {
-      if (document.visibilityState === "visible") void verificarNovas(false);
+      if (document.visibilityState === "visible") {
+        if (timerId !== null) window.clearTimeout(timerId);
+        void verificarNovas(false);
+      }
     };
     document.addEventListener("visibilitychange", aoFocar);
 
     return () => {
       cancelado = true;
-      window.clearInterval(timer);
+      if (timerId !== null) window.clearTimeout(timerId);
       document.removeEventListener("visibilitychange", aoFocar);
     };
   }, [marcarUmaComoLida, router]);

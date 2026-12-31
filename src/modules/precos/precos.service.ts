@@ -113,7 +113,7 @@ async function tabelaDoGestor(ctx: Contexto, tabelaId: string) {
   return t;
 }
 
-/** Grava preços unitários (upsert). */
+/** Grava preços unitários em blocos de 40 itens (Etapa 9.5). */
 export async function definirPrecos(ctx: Contexto, tabelaId: string, itens: unknown) {
   const t = await tabelaDoGestor(ctx, tabelaId);
   const lista = precosSchema.parse(itens);
@@ -121,14 +121,20 @@ export async function definirPrecos(ctx: Contexto, tabelaId: string, itens: unkn
     (await prisma.unidade.findMany({ where: { empresaId: ctx.empresaId, bloco: { etapa: { empreendimentoId: t.empreendimentoId } } }, select: { id: true } })).map((u) => u.id),
   );
   if (lista.some((i) => !validas.has(i.unidadeId))) throw new ErroNegocio("Há unidades que não pertencem ao empreendimento da tabela.");
+  const TAMANHO_BLOCO = 40;
+  for (let inicio = 0; inicio < lista.length; inicio += TAMANHO_BLOCO) {
+    const bloco = lista.slice(inicio, inicio + TAMANHO_BLOCO);
+    await prisma.$transaction(
+      bloco.map((i) =>
+        prisma.tabelaPrecoItem.upsert({
+          where: { tabelaId_unidadeId: { tabelaId, unidadeId: i.unidadeId } },
+          create: { tabelaId, unidadeId: i.unidadeId, valor: i.valor },
+          update: { valor: i.valor },
+        }),
+      ),
+    );
+  }
   await prisma.$transaction(async (tx) => {
-    for (const i of lista) {
-      await tx.tabelaPrecoItem.upsert({
-        where: { tabelaId_unidadeId: { tabelaId, unidadeId: i.unidadeId } },
-        create: { tabelaId, unidadeId: i.unidadeId, valor: i.valor },
-        update: { valor: i.valor },
-      });
-    }
     await registrarHistorico(tx, ctx, "TabelaPreco", tabelaId, "preços", null, `${lista.length} unidade(s) atualizada(s)`);
   });
   return lista.length;

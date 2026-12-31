@@ -554,7 +554,10 @@ model Lead {
 
   @@index([empresaId, corretorId])
   @@index([empresaId, imobiliariaId])
+  @@index([empresaId, situacaoId])
   @@index([empresaId, situacaoId, criadoEm])
+  @@index([pessoaId])
+  @@index([vencimentoEm])
 }
 
 model Interacao {
@@ -574,6 +577,7 @@ model Interacao {
 
   @@index([leadId])
   @@index([reservaId])
+  @@index([empresaId, usuarioId])
 }
 
 model Tarefa {
@@ -639,6 +643,7 @@ model Historico {
 
   usuario Usuario? @relation(fields: [usuarioId], references: [id])
 
+  @@index([entidade, entidadeId])
   @@index([empresaId, entidade, entidadeId, criadoEm])
   @@index([empresaId, criadoEm])
   @@index([empresaId, usuarioId])
@@ -656,6 +661,7 @@ model Notificacao {
 
   usuario Usuario @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
 
+  @@index([usuarioId, lida])
   @@index([empresaId, usuarioId, lida, criadoEm])
 }
 
@@ -680,7 +686,9 @@ model Documento {
 
   enviadoPor Usuario @relation(fields: [enviadoPorId], references: [id])
 
+  @@index([entidade, entidadeId])
   @@index([empresaId, entidade, entidadeId, criadoEm])
+  @@index([empresaId, entidade, entidadeId, excluidoEm])
 }
 
 model Mensagem {
@@ -698,6 +706,7 @@ model Mensagem {
 
   autor Usuario @relation(fields: [autorId], references: [id])
 
+  @@index([entidade, entidadeId])
   @@index([empresaId, entidade, entidadeId, criadoEm])
 }
 
@@ -790,7 +799,11 @@ model PreCadastro {
   reservas       Reserva[]
 
   @@index([empresaId, corretorId])
+  @@index([empresaId, situacaoId])
   @@index([empresaId, situacaoId, criadoEm])
+  @@index([leadId])
+  @@index([pessoaId])
+  @@index([empresaId, correspondenteId])
 }
 
 model Reserva {
@@ -850,6 +863,9 @@ model Reserva {
   @@index([empresaId, imobiliariaId])
   @@index([empresaId, situacaoId])
   @@index([unidadeId, ativa])
+  @@index([leadId])
+  @@index([pessoaId])
+  @@index([preCadastroId])
 }
 
 model ReservaAssociado {
@@ -1512,6 +1528,7 @@ model AssinaturaDocumento {
   empresa Empresa @relation(fields: [empresaId], references: [id])
 
   @@index([empresaId, status])
+  @@index([empresaId, preCadastroId])
 }
 
 /// Índices econômicos de reajuste (INCC, IPCA, IGP-M).

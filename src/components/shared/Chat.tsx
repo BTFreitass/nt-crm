@@ -79,12 +79,66 @@ export function Chat({
   const timerRef = useRef<number | null>(null);
   const cancelarGravacaoRef = useRef(false);
 
+  const ultimaDataRef = useRef<string | undefined>(iniciais[iniciais.length - 1]?.criadoEm);
   useEffect(() => {
-    const t = setInterval(async () => {
-      const r = await listarMensagensAction(perfil, entidade, id);
-      if (r.ok) setMensagens(r.data);
-    }, 10000);
-    return () => clearInterval(t);
+    ultimaDataRef.current = mensagens[mensagens.length - 1]?.criadoEm;
+  }, [mensagens]);
+
+  // Etapa 9.1: não consulta com a aba oculta e busca apenas mensagens novas (incremental com depoisDe)
+  useEffect(() => {
+    let cancelado = false;
+    let emAndamento = false;
+    let timerId: number | null = null;
+
+    function agendar() {
+      if (cancelado) return;
+      if (timerId !== null) window.clearTimeout(timerId);
+      timerId = window.setTimeout(() => void buscarNovas(), 15_000);
+    }
+
+    async function buscarNovas() {
+      if (cancelado || emAndamento) return;
+      if (document.visibilityState !== "visible") {
+        agendar();
+        return;
+      }
+      emAndamento = true;
+      try {
+        const depoisDe = ultimaDataRef.current;
+        const r = await listarMensagensAction(perfil, entidade, id, depoisDe ? { depoisDe } : undefined);
+        if (cancelado || !r.ok) return;
+        if (depoisDe) {
+          if (r.data.length > 0) {
+            setMensagens((prev) => {
+              const ids = new Set(prev.map((m) => m.id));
+              const novas = r.data.filter((m) => !ids.has(m.id));
+              return novas.length > 0 ? [...prev, ...novas] : prev;
+            });
+          }
+        } else {
+          setMensagens(r.data);
+        }
+      } catch {
+        // silencia erros transitórios de rede
+      } finally {
+        emAndamento = false;
+        agendar();
+      }
+    }
+
+    agendar();
+    const aoVoltar = () => {
+      if (document.visibilityState === "visible") {
+        if (timerId !== null) window.clearTimeout(timerId);
+        void buscarNovas();
+      }
+    };
+    document.addEventListener("visibilitychange", aoVoltar);
+    return () => {
+      cancelado = true;
+      if (timerId !== null) window.clearTimeout(timerId);
+      document.removeEventListener("visibilitychange", aoVoltar);
+    };
   }, [perfil, entidade, id]);
 
   useEffect(() => {

@@ -50,81 +50,122 @@ export async function importarLeadsCsv(ctx: Contexto, dados: unknown) {
   });
   if (!primeiraSituacao) throw new ErroNegocio("Configure o workflow de leads antes de importar.");
 
+  const TAMANHO_BLOCO = 40;
   let importados = 0;
   let pessoasReaproveitadas = 0;
+  let duplicadosIgnorados = 0;
+  let lotesProcessados = 0;
+  const errosImportacao = [...parsed.erros];
+  const vistosNaPlanilha = new Set<string>();
 
-  await prisma.$transaction(async (tx) => {
-    for (const item of parsed.validos) {
-      let { pessoa } = await resolverPessoaCompativel(tx, ctx.empresaId, {
-        cpf: item.cpf,
-        telefone: item.telefone,
-        email: item.email,
-      });
+  for (let inicio = 0; inicio < parsed.validos.length; inicio += TAMANHO_BLOCO) {
+    const bloco = parsed.validos.slice(inicio, inicio + TAMANHO_BLOCO);
+    lotesProcessados++;
 
-      if (pessoa) {
-        pessoasReaproveitadas++;
-      } else {
-        pessoa = await tx.pessoa.create({
-          data: {
-            empresaId: ctx.empresaId,
-            nome: item.nome,
-            telefone: item.telefone,
-            email: item.email,
-            cpf: item.cpf,
-            rendaFamiliar: item.rendaFamiliar,
-            cidade: item.cidade,
-            uf: item.uf,
-          },
-        });
-      }
-
-      const origem = item.origem ?? d.origemPadrao;
-      // FUN-12: se já existe lead ativo para esta pessoa, registra interação em vez de duplicar
-      const leadAtivo = await tx.lead.findFirst({
-        where: { empresaId: ctx.empresaId, pessoaId: pessoa.id, situacao: { cancela: false } },
-        orderBy: { atualizadoEm: "desc" },
-        select: { id: true },
-      });
-      if (leadAtivo) {
-        await tx.interacao.create({
-          data: {
-            empresaId: ctx.empresaId,
-            leadId: leadAtivo.id,
-            tipo: "ANOTACAO",
-            texto: `[Importação CSV] Lead reimportado (${origem}).`,
-            usuarioId: ctx.usuarioId,
-          },
-        });
-        await recalcularScore(tx, leadAtivo.id);
+    for (let idx = 0; idx < bloco.length; idx++) {
+      const item = bloco[idx];
+      const numeroLinha = inicio + idx + 2;
+      const chaveDedup = [
+        item.cpf?.replace(/\D/g, "") || "",
+        item.telefone?.replace(/\D/g, "") || "",
+        item.email?.toLowerCase() || "",
+      ]
+        .filter(Boolean)
+        .join("|");
+      if (chaveDedup && vistosNaPlanilha.has(chaveDedup)) {
+        duplicadosIgnorados++;
         continue;
       }
+      if (chaveDedup) vistosNaPlanilha.add(chaveDedup);
 
-      const sorteio = d.usarRoleta
-        ? await sortearCorretorNaTransacao(tx, ctx.empresaId, { empreendimentoId: d.empreendimentoId, origem })
-        : null;
+      try {
+        const resultadoLinha = await prisma.$transaction(async (tx) => {
+          let { pessoa } = await resolverPessoaCompativel(tx, ctx.empresaId, {
+            cpf: item.cpf,
+            telefone: item.telefone,
+            email: item.email,
+          });
 
-      const lead = await tx.lead.create({
-        data: {
-          empresaId: ctx.empresaId,
-          pessoaId: pessoa.id,
-          empreendimentoId: d.empreendimentoId,
-          corretorId: sorteio?.corretorId ?? null,
-          imobiliariaId: sorteio?.imobiliariaId ?? null,
-          situacaoId: primeiraSituacao.id,
-          origem,
-          vencimentoEm: primeiraSituacao.prazoHoras ? new Date(Date.now() + primeiraSituacao.prazoHoras * 3_600_000) : null,
-        },
-      });
-      await recalcularScore(tx, lead.id);
-      importados++;
+          let reaproveitou = false;
+          if (pessoa) {
+            reaproveitou = true;
+          } else {
+            pessoa = await tx.pessoa.create({
+              data: {
+                empresaId: ctx.empresaId,
+                nome: item.nome,
+                telefone: item.telefone,
+                email: item.email,
+                cpf: item.cpf,
+                rendaFamiliar: item.rendaFamiliar,
+                cidade: item.cidade,
+                uf: item.uf,
+              },
+            });
+          }
+
+          const origem = item.origem ?? d.origemPadrao;
+          // Etapa 9.5: idempotência — reenviar a mesma planilha não duplica lead ativo já existente para a pessoa
+          const leadAtivo = await tx.lead.findFirst({
+            where: { empresaId: ctx.empresaId, pessoaId: pessoa.id, situacao: { cancela: false } },
+            orderBy: { atualizadoEm: "desc" },
+            select: { id: true },
+          });
+          if (leadAtivo) {
+            return { status: "duplicado" as const, reaproveitou };
+          }
+
+          const sorteio = d.usarRoleta
+            ? await sortearCorretorNaTransacao(tx, ctx.empresaId, { empreendimentoId: d.empreendimentoId, origem })
+            : null;
+
+          const lead = await tx.lead.create({
+            data: {
+              empresaId: ctx.empresaId,
+              pessoaId: pessoa.id,
+              empreendimentoId: d.empreendimentoId,
+              corretorId: sorteio?.corretorId ?? null,
+              imobiliariaId: sorteio?.imobiliariaId ?? null,
+              situacaoId: primeiraSituacao.id,
+              origem,
+              vencimentoEm: primeiraSituacao.prazoHoras
+                ? new Date(Date.now() + primeiraSituacao.prazoHoras * 3_600_000)
+                : null,
+            },
+          });
+          await recalcularScore(tx, lead.id);
+          return { status: "importado" as const, reaproveitou };
+        });
+
+        if (resultadoLinha.reaproveitou) pessoasReaproveitadas++;
+        if (resultadoLinha.status === "importado") importados++;
+        else duplicadosIgnorados++;
+      } catch (err) {
+        errosImportacao.push({
+          linha: numeroLinha,
+          motivo: err instanceof Error ? err.message : "Erro ao importar linha.",
+        });
+      }
     }
+  }
 
-    await registrarHistorico(tx, ctx, "Importacao", ctx.empresaId, "leads CSV", null, `${importados} lead(s) importado(s)`);
+  await prisma.$transaction(async (tx) => {
+    await registrarHistorico(
+      tx,
+      ctx,
+      "Importacao",
+      ctx.empresaId,
+      "leads CSV",
+      null,
+      `${importados} importado(s), ${duplicadosIgnorados} duplicado(s) ignorado(s), ${errosImportacao.length} falha(s)`,
+    );
   });
 
   return {
     importados,
     pessoasReaproveitadas,
-    erros: parsed.erros,
+    duplicadosIgnorados,
+    lotesProcessados,
+    erros: errosImportacao,
   };
 }

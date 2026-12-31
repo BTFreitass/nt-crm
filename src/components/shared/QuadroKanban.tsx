@@ -801,21 +801,23 @@ export function QuadroKanban({
     pausadoTempoRealRef.current = Boolean(ativo || chatAberto || modalColuna || excluindoCard || cancela || salvandoColuna);
   }, [ativo, chatAberto, modalColuna, excluindoCard, cancela, salvandoColuna]);
 
-  // Atualização em tempo real com backoff adaptativo (10s ativo -> 20s -> 30s sem alterações; volta a 10s no foco/mudança)
+  // Etapa 9.1 + 9.2: atualização em tempo real sem consultas simultâneas, limpando temporizador antes de agendar
   useEffect(() => {
     if (!aoVivo) return;
     let cancelado = false;
+    let emAndamento = false;
     let timerId: number | null = null;
     let ciclosSemMudanca = 0;
 
     function agendarProximo() {
       if (cancelado) return;
+      if (timerId !== null) window.clearTimeout(timerId);
       const atraso = ciclosSemMudanca >= 4 ? 30_000 : ciclosSemMudanca >= 2 ? 20_000 : 10_000;
       timerId = window.setTimeout(() => void checarVersao(false), atraso);
     }
 
     async function checarVersao(inicializacao: boolean) {
-      if (cancelado) return;
+      if (cancelado || emAndamento) return;
       if (document.visibilityState !== "visible") {
         agendarProximo();
         return;
@@ -824,6 +826,7 @@ export function QuadroKanban({
         agendarProximo();
         return;
       }
+      emAndamento = true;
       try {
         const res = await fetch(`/api/kanban/versao?entidade=${entidade}`, { cache: "no-store" });
         if (res.status === 401) {
@@ -833,12 +836,10 @@ export function QuadroKanban({
           return;
         }
         if (!res.ok || cancelado) {
-          agendarProximo();
           return;
         }
         const { versao } = (await res.json()) as { versao?: string };
         if (!versao) {
-          agendarProximo();
           return;
         }
         if (versaoRef.current === null || inicializacao) {
@@ -856,8 +857,10 @@ export function QuadroKanban({
         }
       } catch {
         // silencia erros transitórios de rede
+      } finally {
+        emAndamento = false;
+        if (!cancelado) agendarProximo();
       }
-      agendarProximo();
     }
 
     void checarVersao(true);
@@ -1046,6 +1049,13 @@ export function QuadroKanban({
         toast.error(r.erro);
       } else {
         toast.success(sucesso);
+        // Etapa 9.2: sincroniza versão local após a própria movimentação para evitar recarga redundante
+        void fetch(`/api/kanban/versao?entidade=${entidade}`, { cache: "no-store" })
+          .then((resp) => (resp.ok ? resp.json() : null))
+          .then((j: { versao?: string } | null) => {
+            if (j?.versao) versaoRef.current = j.versao;
+          })
+          .catch(() => {});
       }
     });
   }

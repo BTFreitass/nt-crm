@@ -8,7 +8,6 @@ import {
   escopoReserva,
   type Contexto,
 } from "@/lib/scope";
-import { calcularValorMaximoPorRenda } from "@/modules/match/match.regras";
 import { chaveMesSP, dataReferenciaVenda, intervaloMesAtualSP, LIMITE_LEAD_PARADO_HORAS } from "@/modules/relatorios/metricas.regras";
 
 const MESES_CURTOS = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"];
@@ -22,115 +21,235 @@ function rotuloMes(chave: string): string {
   return `${MESES_CURTOS[Number(m) - 1]}/${ano.slice(2)}`;
 }
 
-export async function obterDashboardsExecutivos(ctx: Contexto) {
+const normTxt = (s?: string | null) =>
+  (s ?? "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase();
+
+const CANAIS_FUNIL = [
+  { chave: "olx", nome: "OLX" },
+  { chave: "face", nome: "FACE" },
+  { chave: "trafego", nome: "TRÁFEGO" },
+  { chave: "leads_listas", nome: "LEADS / LISTAS" },
+  { chave: "indicacao", nome: "INDICAÇÃO" },
+  { chave: "organico", nome: "ORGÂNICO" },
+] as const;
+
+function classificarCanal(origem?: string | null, midia?: string | null): (typeof CANAIS_FUNIL)[number]["chave"] {
+  const txt = `${normTxt(origem)} ${normTxt(midia)}`;
+  if (txt.includes("olx")) return "olx";
+  if (txt.includes("face") || txt.includes("insta") || txt.includes("meta")) return "face";
+  if (
+    txt.includes("trafego") ||
+    txt.includes("google") ||
+    txt.includes("ads") ||
+    txt.includes("site") ||
+    txt.includes("portal") ||
+    txt.includes("zap")
+  ) {
+    return "trafego";
+  }
+  if (
+    txt.includes("lista") ||
+    txt.includes("planilha") ||
+    txt.includes("import") ||
+    txt.includes("manual") ||
+    txt.includes("lead")
+  ) {
+    return "leads_listas";
+  }
+  if (txt.includes("indicac") || txt.includes("parceiro")) return "indicacao";
+  return "organico";
+}
+
+export type PeriodoDashboard = { de?: Date; ate?: Date };
+
+/**
+ * Etapa 9.3: Painéis executivos agregados no banco (count, groupBy, aggregate) com período opcional,
+ * eliminando scans completos de tabelas auxiliares (Unidade, Interacao, Documento, PesquisaSatisfacao)
+ * e joins laterais por lead.
+ */
+export async function obterDashboardsExecutivos(ctx: Contexto, periodo?: PeriodoDashboard) {
   const agora = new Date();
   const corte48h = new Date(agora.getTime() - LIMITE_LEAD_PARADO_HORAS * 3_600_000);
   const { inicio: inicioMesAtual, competencia: competenciaAtual } = intervaloMesAtualSP(agora);
+  const inicioRegistros = periodo?.de ?? new Date(agora.getFullYear() - 1, agora.getMonth(), 1);
+
+  const filtroData =
+    periodo?.de || periodo?.ate
+      ? {
+          criadoEm: {
+            ...(periodo.de ? { gte: periodo.de } : {}),
+            ...(periodo.ate ? { lte: periodo.ate } : {}),
+          },
+        }
+      : {};
+
+  const whereLeadBase = { AND: [escopoLead(ctx), filtroData] };
+  const whereReservaBase = {
+    AND: [escopoReserva(ctx), { distratadaEm: null }, { situacao: { cancela: false } }, filtroData],
+  };
+  const wherePcBase = { AND: [escopoPreCadastro(ctx), filtroData] };
+  const whereRepasseBase = { AND: [escopoRepasse(ctx), filtroData] };
+
+  // Busca situações primeiro (1ms) para evitar subqueries/JOINs repetidos em WorkflowSituacao
+  const situacoesTodas = await prisma.workflowSituacao.findMany({
+    where: { empresaId: ctx.empresaId, processo: { in: ["LEAD", "PRECADASTRO", "REPASSE"] } },
+    orderBy: { ordem: "asc" },
+    select: { id: true, processo: true, nome: true, cor: true, ativa: true, cancela: true, finaliza: true },
+  });
+  const idsLeadAtivos = situacoesTodas
+    .filter((s) => s.processo === "LEAD" && !s.finaliza && !s.cancela)
+    .map((s) => s.id);
+  const whereLeadAtivo = { AND: [whereLeadBase, { situacaoId: { in: idsLeadAtivos } }] };
 
   const [
-    leads,
-    reservas,
-    situacoesLead,
     tabelasAtivas,
-    unidades,
-    preCadastros,
-    repasses,
-    pesquisasNps,
-    interacoesEquipe,
-    documentosEquipe,
+    unidadesGroup,
+    interacoesGroup,
+    documentosGroup,
+    npsGroup,
     metasMes,
+    corretoresEmpresa,
+    empreendimentosLista,
+    // Leads: agregações no banco usando situacaoId indexado (sem JOIN com WorkflowSituacao)
+    leadsPorSitEmp,
+    leadsPorOrigemMidia,
+    leadsPorCorretor,
+    leadsParadosPorCorretor,
+    leadsNovosMes,
+    leadsVencidosSla,
+    qtdScoreAltoAtivos,
+    // Pré-cadastros & Repasses: agregações no banco
+    pcsPorCorretorSit,
+    repassesGroup,
+    // Reservas no escopo (compacto, sem carregar Pessoa)
+    reservas,
+    // Registros leves para filtro interativo do funil (limitado ao período / 12 meses)
+    registrosLeads,
+    registrosPcs,
   ] = await Promise.all([
-      prisma.lead.findMany({
-        where: escopoLead(ctx),
-        select: {
-          id: true,
-          origem: true,
-          midia: true,
-          score: true,
-          criadoEm: true,
-          atualizadoEm: true,
-          vencimentoEm: true,
-          situacaoId: true,
-          corretor: { select: { id: true, nome: true } },
-          situacao: { select: { nome: true, cor: true, finaliza: true, cancela: true } },
-          empreendimento: { select: { id: true, nome: true } },
-          pessoa: { select: { rendaFamiliar: true } },
-          reservas: { where: { distratadaEm: null }, select: { valorTotal: true }, take: 1, orderBy: { criadoEm: "desc" } },
-        },
-      }),
-      prisma.reserva.findMany({
-        where: { AND: [escopoReserva(ctx), { distratadaEm: null }, { situacao: { cancela: false } }] },
-        select: {
-          id: true,
-          valorTotal: true,
-          ativa: true,
-          criadoEm: true,
-          atualizadoEm: true,
-          vendidaEm: true,
-          corretor: { select: { id: true, nome: true } },
-          situacao: { select: { finaliza: true } },
-          unidade: {
-            select: {
-              bloco: { select: { etapa: { select: { empreendimento: { select: { id: true, nome: true } } } } } },
-            },
+    prisma.tabelaPreco.findMany({
+      where: { empresaId: ctx.empresaId, ativa: true },
+      select: {
+        empreendimentoId: true,
+        itens: { select: { valor: true }, orderBy: { valor: "asc" }, take: 1 },
+      },
+    }),
+    prisma.unidade.groupBy({
+      by: ["situacao"],
+      where: {
+        empresaId: ctx.empresaId,
+        ...(ctx.perfil === "GESTOR" ? {} : { bloco: { etapa: { empreendimento: escopoEmpreendimento(ctx) } } }),
+      },
+      _count: { _all: true },
+    }),
+    prisma.interacao.groupBy({
+      by: ["usuarioId", "tipo"],
+      where: {
+        empresaId: ctx.empresaId,
+        ...(ctx.perfil === "GESTOR" && !periodo?.de && !periodo?.ate ? {} : { lead: whereLeadBase }),
+      },
+      _count: { _all: true },
+    }),
+    prisma.documento.groupBy({
+      by: ["enviadoPorId"],
+      where: { empresaId: ctx.empresaId, entidade: "PreCadastro", excluidoEm: null },
+      _count: { _all: true },
+    }),
+    prisma.pesquisaSatisfacao.groupBy({
+      by: ["nota"],
+      where: { empresaId: ctx.empresaId, nota: { not: null } },
+      _count: { _all: true },
+    }),
+    prisma.metaComercial.findMany({
+      where: { empresaId: ctx.empresaId, competencia: competenciaAtual, corretorId: { not: null } },
+      select: { corretorId: true, metaVgv: true },
+    }),
+    prisma.usuario.findMany({
+      where: { empresaId: ctx.empresaId },
+      select: { id: true, nome: true },
+    }),
+    prisma.empreendimento.findMany({
+      where: escopoEmpreendimento(ctx),
+      select: { id: true, nome: true },
+    }),
+    prisma.lead.groupBy({
+      by: ["situacaoId", "empreendimentoId"],
+      where: whereLeadBase,
+      _count: { _all: true },
+    }),
+    prisma.lead.groupBy({
+      by: ["origem", "midia"],
+      where: whereLeadBase,
+      _count: { _all: true },
+    }),
+    prisma.lead.groupBy({
+      by: ["corretorId"],
+      where: { AND: [whereLeadBase, { corretorId: { not: null } }] },
+      _count: { _all: true },
+    }),
+    prisma.lead.groupBy({
+      by: ["corretorId"],
+      where: { AND: [whereLeadAtivo, { atualizadoEm: { lte: corte48h } }] },
+      _count: { _all: true },
+    }),
+    prisma.lead.count({ where: { AND: [whereLeadBase, { criadoEm: { gte: inicioMesAtual } }] } }),
+    prisma.lead.count({ where: { AND: [whereLeadAtivo, { vencimentoEm: { lt: agora } }] } }),
+    prisma.lead.count({
+      where: { AND: [whereLeadAtivo, { score: { gte: 50 } }] },
+    }),
+    prisma.preCadastro.groupBy({
+      by: ["corretorId", "situacaoId"],
+      where: wherePcBase,
+      _count: { _all: true },
+      _sum: { valorFinanciamento: true, valorAvaliacao: true },
+    }),
+    prisma.repasse.groupBy({
+      by: ["situacaoId"],
+      where: whereRepasseBase,
+      _count: { _all: true },
+      _sum: { valorFinanciado: true },
+    }),
+    prisma.reserva.findMany({
+      where: whereReservaBase,
+      select: {
+        leadId: true,
+        corretorId: true,
+        valorTotal: true,
+        ativa: true,
+        criadoEm: true,
+        atualizadoEm: true,
+        vendidaEm: true,
+        situacao: { select: { finaliza: true } },
+        unidade: {
+          select: {
+            bloco: { select: { etapa: { select: { empreendimentoId: true, empreendimento: { select: { nome: true } } } } } },
           },
         },
-      }),
-      prisma.workflowSituacao.findMany({
-        where: { empresaId: ctx.empresaId, processo: "LEAD", ativa: true },
-        orderBy: { ordem: "asc" },
-        select: { id: true, nome: true, cor: true, cancela: true, finaliza: true },
-      }),
-      prisma.tabelaPreco.findMany({
-        where: { empresaId: ctx.empresaId, ativa: true },
-        select: {
-          empreendimentoId: true,
-          itens: { select: { valor: true }, orderBy: { valor: "asc" }, take: 1 },
-        },
-      }),
-      prisma.unidade.findMany({
-        where: {
-          empresaId: ctx.empresaId,
-          bloco: { etapa: { empreendimento: escopoEmpreendimento(ctx) } },
-        },
-        select: { situacao: true },
-      }),
-      prisma.preCadastro.findMany({
-        where: escopoPreCadastro(ctx),
-        select: {
-          criadoEm: true,
-          corretorId: true,
-          corretor: { select: { id: true, nome: true } },
-          valorFinanciamento: true,
-          valorAvaliacao: true,
-          situacao: { select: { nome: true, cor: true, finaliza: true, cancela: true } },
-        },
-      }),
-      prisma.repasse.findMany({
-        where: escopoRepasse(ctx),
-        select: {
-          valorFinanciado: true,
-          situacao: { select: { nome: true, cor: true, finaliza: true, cancela: true } },
-          reserva: { select: { valorTotal: true } },
-        },
-      }),
-      prisma.pesquisaSatisfacao.findMany({
-        where: { empresaId: ctx.empresaId, nota: { not: null } },
-        select: { nota: true },
-      }),
-      prisma.interacao.findMany({
-        where: { empresaId: ctx.empresaId, lead: escopoLead(ctx) },
-        select: { usuarioId: true, tipo: true },
-      }),
-      prisma.documento.findMany({
-        where: { empresaId: ctx.empresaId, entidade: "PreCadastro", excluidoEm: null },
-        select: { enviadoPorId: true },
-      }),
-      prisma.metaComercial.findMany({
-        where: { empresaId: ctx.empresaId, competencia: competenciaAtual, corretorId: { not: null } },
-        select: { corretorId: true, metaVgv: true },
-      }),
-    ]);
+      },
+    }),
+    prisma.lead.findMany({
+      where: { AND: [whereLeadBase, { criadoEm: { gte: inicioRegistros } }] },
+      select: { criadoEm: true, corretorId: true, origem: true, midia: true },
+      orderBy: { criadoEm: "desc" },
+      take: 2000,
+    }),
+    prisma.preCadastro.findMany({
+      where: { AND: [wherePcBase, { criadoEm: { gte: inicioRegistros } }] },
+      select: { criadoEm: true, corretorId: true, situacaoId: true, valorFinanciamento: true, valorAvaliacao: true },
+      orderBy: { criadoEm: "desc" },
+      take: 2000,
+    }),
+  ]);
+
+  const situacoesLead = situacoesTodas.filter((s) => s.processo === "LEAD" && s.ativa);
+  const sitLeadMap = new Map(situacoesTodas.filter((s) => s.processo === "LEAD").map((s) => [s.id, s]));
+  const sitPcMap = new Map(situacoesTodas.filter((s) => s.processo === "PRECADASTRO").map((s) => [s.id, s]));
+  const sitRepMap = new Map(situacoesTodas.filter((s) => s.processo === "REPASSE").map((s) => [s.id, s]));
+  const nomeUsuarioMap = new Map(corretoresEmpresa.map((u) => [u.id, u.nome]));
+  const nomeEmpMap = new Map(empreendimentosLista.map((e) => [e.id, e.nome]));
 
   const menorPrecoPorEmp = new Map<string, number>();
   for (const t of tabelasAtivas) {
@@ -141,72 +260,102 @@ export async function obterDashboardsExecutivos(ctx: Contexto) {
     }
   }
 
+  // Totais de Leads derivados do groupBy (situacaoId, empreendimentoId)
+  let totalLeads = 0;
+  let qtdGanhos = 0;
+  let qtdPerdidos = 0;
+  let leadsAtivosQtd = 0;
+  const qtdPorSitMap = new Map<string, number>();
+  const valorPorSitMap = new Map<string, number>();
+  const empMap = new Map<string, { nome: string; leads: number; reservas: number; vgv: number }>();
+
+  for (const row of leadsPorSitEmp) {
+    const qtd = row._count._all;
+    totalLeads += qtd;
+    const sit = sitLeadMap.get(row.situacaoId);
+    if (sit?.finaliza) qtdGanhos += qtd;
+    else if (sit?.cancela) qtdPerdidos += qtd;
+    else leadsAtivosQtd += qtd;
+
+    qtdPorSitMap.set(row.situacaoId, (qtdPorSitMap.get(row.situacaoId) ?? 0) + qtd);
+    if (row.empreendimentoId) {
+      const valEmp = menorPrecoPorEmp.get(row.empreendimentoId) ?? 0;
+      if (valEmp > 0) {
+        valorPorSitMap.set(row.situacaoId, (valorPorSitMap.get(row.situacaoId) ?? 0) + valEmp * qtd);
+      }
+      const nomeEmp = nomeEmpMap.get(row.empreendimentoId);
+      if (nomeEmp) {
+        const cur = empMap.get(row.empreendimentoId) ?? { nome: nomeEmp, leads: 0, reservas: 0, vgv: 0 };
+        cur.leads += qtd;
+        empMap.set(row.empreendimentoId, cur);
+      }
+    }
+  }
+
+  const leadsSemRetorno48h = leadsParadosPorCorretor.reduce((acc, r) => acc + r._count._all, 0);
+
+  // Totais de Reservas / Vendas / Negociação + evolução mensal + por empreendimento + ranking
   let vgvVendido = 0;
   let qtdVendas = 0;
   let vgvEmNegociacao = 0;
   let qtdNegociacao = 0;
-
-  for (const r of reservas) {
-    const val = Number(r.valorTotal);
-    if (r.situacao.finaliza) {
-      vgvVendido += val;
-      qtdVendas += 1;
-    } else if (r.ativa) {
-      vgvEmNegociacao += val;
-      qtdNegociacao += 1;
-    }
-  }
-
-  const totalLeads = leads.length;
-  const leadsNovosMes = leads.filter((l) => l.criadoEm >= inicioMesAtual).length;
-  const leadsAtivos = leads.filter((l) => !l.situacao.finaliza && !l.situacao.cancela);
-  const leadsSemRetorno48h = leadsAtivos.filter((l) => l.atualizadoEm <= corte48h).length;
-  const leadsVencidosSla = leadsAtivos.filter((l) => l.vencimentoEm && l.vencimentoEm < agora).length;
-  const leadsNoPrazo = Math.max(0, leadsAtivos.length - leadsVencidosSla);
-  const ticketMedio = qtdVendas > 0 ? Math.round(vgvVendido / qtdVendas) : 0;
-  const taxaConversao = totalLeads > 0 ? Number(((qtdVendas / totalLeads) * 100).toFixed(1)) : 0;
-
-  // Evolução últimos 6 meses
+  const leadsComReservaAtiva = new Set<string>();
   const chaves6Meses: string[] = [];
   for (let i = 5; i >= 0; i--) {
     const d = new Date(agora.getFullYear(), agora.getMonth() - i, 1);
     chaves6Meses.push(chaveMes(d));
   }
   const mapaMes = new Map(chaves6Meses.map((k) => [k, { chave: k, rotulo: rotuloMes(k), leads: 0, vendas: 0, vgv: 0 }]));
-  for (const l of leads) {
+
+  for (const l of registrosLeads) {
     const item = mapaMes.get(chaveMes(l.criadoEm));
     if (item) item.leads += 1;
   }
+
   for (const r of reservas) {
-    if (!r.situacao.finaliza) continue;
-    const item = mapaMes.get(chaveMes(dataReferenciaVenda(r)));
-    if (item) {
-      item.vendas += 1;
-      item.vgv += Number(r.valorTotal);
+    const val = Number(r.valorTotal);
+    if (r.situacao.finaliza) {
+      vgvVendido += val;
+      qtdVendas += 1;
+      const item = mapaMes.get(chaveMes(dataReferenciaVenda(r)));
+      if (item) {
+        item.vendas += 1;
+        item.vgv += val;
+      }
+    } else if (r.ativa) {
+      vgvEmNegociacao += val;
+      qtdNegociacao += 1;
+      if (r.leadId) leadsComReservaAtiva.add(r.leadId);
     }
+    const empId = r.unidade.bloco.etapa.empreendimentoId;
+    const empNome = r.unidade.bloco.etapa.empreendimento.nome;
+    const cur = empMap.get(empId) ?? { nome: empNome, leads: 0, reservas: 0, vgv: 0 };
+    cur.reservas += 1;
+    cur.vgv += val;
+    empMap.set(empId, cur);
   }
+
+  const leadsNoPrazo = Math.max(0, leadsAtivosQtd - leadsVencidosSla);
+  const ticketMedio = qtdVendas > 0 ? Math.round(vgvVendido / qtdVendas) : 0;
+  const taxaConversao = totalLeads > 0 ? Number(((qtdVendas / totalLeads) * 100).toFixed(1)) : 0;
   const evolucaoMensal = Array.from(mapaMes.values());
 
-  // Funil por etapa com quantidade + valor estimado
-  const funilMap = new Map(
-    situacoesLead.map((s) => [s.id, { id: s.id, nome: s.nome, cor: s.cor, quantidade: 0, valorEstimado: 0 }]),
-  );
-  for (const l of leads) {
-    const etapa = funilMap.get(l.situacaoId);
-    if (!etapa) continue;
-    etapa.quantidade += 1;
-    const valRes = l.reservas[0]?.valorTotal ? Number(l.reservas[0].valorTotal) : 0;
-    const valEmp = l.empreendimento?.id ? (menorPrecoPorEmp.get(l.empreendimento.id) ?? 0) : 0;
-    const valRenda = l.pessoa.rendaFamiliar ? calcularValorMaximoPorRenda(Number(l.pessoa.rendaFamiliar)) : 0;
-    etapa.valorEstimado += valRes || valEmp || valRenda;
-  }
-  const funil = Array.from(funilMap.values());
+  const funil = situacoesLead.map((s) => ({
+    id: s.id,
+    nome: s.nome,
+    cor: s.cor,
+    quantidade: qtdPorSitMap.get(s.id) ?? 0,
+    valorEstimado: valorPorSitMap.get(s.id) ?? 0,
+  }));
 
-  // Origens de leads
+  // Origens e canais de leads agregados no banco
   const origensMap = new Map<string, number>();
-  for (const l of leads) {
-    const key = l.origem || "Outros";
-    origensMap.set(key, (origensMap.get(key) ?? 0) + 1);
+  const contagemCanais = new Map<string, number>(CANAIS_FUNIL.map((c) => [c.chave, 0]));
+  for (const row of leadsPorOrigemMidia) {
+    const key = row.origem || "Outros";
+    origensMap.set(key, (origensMap.get(key) ?? 0) + row._count._all);
+    const ch = classificarCanal(row.origem, row.midia);
+    contagemCanais.set(ch, (contagemCanais.get(ch) ?? 0) + row._count._all);
   }
   const origens = Array.from(origensMap.entries())
     .map(([origem, quantidade]) => ({
@@ -217,34 +366,16 @@ export async function obterDashboardsExecutivos(ctx: Contexto) {
     .sort((a, b) => b.quantidade - a.quantidade)
     .slice(0, 6);
 
-  // Por empreendimento
-  const empMap = new Map<string, { nome: string; leads: number; reservas: number; vgv: number }>();
-  for (const l of leads) {
-    if (!l.empreendimento) continue;
-    const cur = empMap.get(l.empreendimento.id) ?? { nome: l.empreendimento.nome, leads: 0, reservas: 0, vgv: 0 };
-    cur.leads += 1;
-    empMap.set(l.empreendimento.id, cur);
-  }
-  for (const r of reservas) {
-    const emp = r.unidade.bloco.etapa.empreendimento;
-    const cur = empMap.get(emp.id) ?? { nome: emp.nome, leads: 0, reservas: 0, vgv: 0 };
-    cur.reservas += 1;
-    cur.vgv += Number(r.valorTotal);
-    empMap.set(emp.id, cur);
-  }
   const empreendimentos = Array.from(empMap.values()).sort((a, b) => b.vgv - a.vgv || b.leads - a.leads);
 
-  // Estoque de unidades (para gráfico Donut)
-  const contEstoque = {
+  const contEstoque: Record<string, number> = {
     DISPONIVEL: 0,
     RESERVADA: 0,
     EM_PROCESSO: 0,
     VENDIDA: 0,
     BLOQUEADA: 0,
   };
-  for (const u of unidades) {
-    contEstoque[u.situacao] = (contEstoque[u.situacao] ?? 0) + 1;
-  }
+  for (const u of unidadesGroup) contEstoque[u.situacao] = u._count._all;
   const estoqueUnidades = [
     { chave: "DISPONIVEL", nome: "Disponíveis", cor: "#10b981", quantidade: contEstoque.DISPONIVEL },
     { chave: "RESERVADA", nome: "Reservadas", cor: "#f59e0b", quantidade: contEstoque.RESERVADA },
@@ -253,7 +384,7 @@ export async function obterDashboardsExecutivos(ctx: Contexto) {
     { chave: "BLOQUEADA", nome: "Bloqueadas", cor: "#71717a", quantidade: contEstoque.BLOQUEADA },
   ];
 
-  // Ranking detalhado de Corretores (Leads, Interações/Visitas, Pastas Subidas, Aprovações, Vendas, VGV, SLA e Meta)
+  // Ranking detalhado de Corretores
   const metaPorCorretor = new Map(metasMes.map((m) => [m.corretorId!, Number(m.metaVgv)]));
   const corrMap = new Map<
     string,
@@ -272,12 +403,12 @@ export async function obterDashboardsExecutivos(ctx: Contexto) {
     }
   >();
 
-  const garantirCorr = (id: string, nome: string) => {
+  const garantirCorr = (id: string) => {
     const cur = corrMap.get(id);
     if (cur) return cur;
     const novo = {
       id,
-      nome,
+      nome: nomeUsuarioMap.get(id) ?? "Corretor",
       leads: 0,
       leadsParados48h: 0,
       interacoes: 0,
@@ -292,34 +423,63 @@ export async function obterDashboardsExecutivos(ctx: Contexto) {
     return novo;
   };
 
-  for (const l of leads) {
-    if (!l.corretor) continue;
-    const cur = garantirCorr(l.corretor.id, l.corretor.nome);
-    cur.leads += 1;
-    if (!l.situacao.finaliza && !l.situacao.cancela && l.atualizadoEm <= corte48h) {
-      cur.leadsParados48h += 1;
+  for (const row of leadsPorCorretor) {
+    if (row.corretorId) garantirCorr(row.corretorId).leads += row._count._all;
+  }
+  for (const row of leadsParadosPorCorretor) {
+    if (row.corretorId) garantirCorr(row.corretorId).leadsParados48h += row._count._all;
+  }
+
+  let preTotal = 0;
+  let preAprovados = 0;
+  let valorPreAprovado = 0;
+  let qtdDocumentacao = 0;
+  let qtdPreAprovados = 0;
+  let qtdPreCondicionados = 0;
+  let valorAprovCond = 0;
+
+  for (const row of pcsPorCorretorSit) {
+    const qtd = row._count._all;
+    const s = sitPcMap.get(row.situacaoId);
+    const valRow = Number(row._sum.valorFinanciamento ?? 0) || Number(row._sum.valorAvaliacao ?? 0);
+    const cur = garantirCorr(row.corretorId);
+    cur.pastasSubidas += qtd;
+    if (s?.finaliza) cur.pastasAprovadas += qtd;
+
+    qtdDocumentacao += qtd;
+    if (s && !s.cancela) {
+      preTotal += qtd;
+      if (s.finaliza) {
+        preAprovados += qtd;
+        valorPreAprovado += valRow;
+      }
+      const n = normTxt(s.nome);
+      const ehAprov = s.finaliza || (n.includes("aprov") && !n.includes("reprov"));
+      const ehCond = !ehAprov && n.includes("condic");
+      if (ehAprov) {
+        qtdPreAprovados += qtd;
+        valorAprovCond += valRow;
+      } else if (ehCond) {
+        qtdPreCondicionados += qtd;
+        valorAprovCond += valRow;
+      }
     }
   }
-  for (const p of preCadastros) {
-    if (!p.corretor) continue;
-    const cur = garantirCorr(p.corretor.id, p.corretor.nome);
-    cur.pastasSubidas += 1;
-    if (p.situacao.finaliza) cur.pastasAprovadas += 1;
-  }
+
   for (const r of reservas) {
-    const cur = garantirCorr(r.corretor.id, r.corretor.nome);
+    const cur = garantirCorr(r.corretorId);
     cur.vendas += 1;
     cur.vgv += Number(r.valorTotal);
   }
-  for (const it of interacoesEquipe) {
-    const cur = corrMap.get(it.usuarioId);
+  for (const row of interacoesGroup) {
+    const cur = corrMap.get(row.usuarioId);
     if (!cur) continue;
-    cur.interacoes += 1;
-    if (it.tipo === "VISITA") cur.visitas += 1;
+    cur.interacoes += row._count._all;
+    if (row.tipo === "VISITA") cur.visitas += row._count._all;
   }
-  for (const doc of documentosEquipe) {
-    const cur = corrMap.get(doc.enviadoPorId);
-    if (cur) cur.documentosEnviados += 1;
+  for (const row of documentosGroup) {
+    const cur = corrMap.get(row.enviadoPorId);
+    if (cur) cur.documentosEnviados += row._count._all;
   }
 
   const rankingCorretores = Array.from(corrMap.values())
@@ -336,34 +496,36 @@ export async function obterDashboardsExecutivos(ctx: Contexto) {
     })
     .sort((a, b) => b.vgv - a.vgv || b.pastasSubidas - a.pastasSubidas || b.leads - a.leads);
 
-  // Pipeline de Crédito & Repasse (CCA)
-  const preAtivos = preCadastros.filter((p) => !p.situacao.cancela);
-  const preAprovados = preCadastros.filter((p) => p.situacao.finaliza);
-  const valorPreAprovado = preAprovados.reduce(
-    (acc, p) => acc + Number(p.valorFinanciamento ?? p.valorAvaliacao ?? 0),
-    0,
-  );
-  const repassesAtivos = repasses.filter((r) => !r.situacao.cancela);
-  const repassesLiquidados = repasses.filter((r) => r.situacao.finaliza);
-  const valorRepasseLiquidado = repassesLiquidados.reduce(
-    (acc, r) => acc + Number(r.valorFinanciado ?? r.reserva.valorTotal ?? 0),
-    0,
-  );
-  const valorRepasseEmAndamento = repassesAtivos
-    .filter((r) => !r.situacao.finaliza)
-    .reduce((acc, r) => acc + Number(r.valorFinanciado ?? r.reserva.valorTotal ?? 0), 0);
+  let repassesEmAndamento = 0;
+  let repassesLiquidados = 0;
+  let valorRepasseEmAndamento = 0;
+  let valorRepasseLiquidado = 0;
+  for (const row of repassesGroup) {
+    const s = sitRepMap.get(row.situacaoId);
+    if (!s || s.cancela) continue;
+    const val = Number(row._sum.valorFinanciado ?? 0);
+    if (s.finaliza) {
+      repassesLiquidados += row._count._all;
+      valorRepasseLiquidado += val;
+    } else {
+      repassesEmAndamento += row._count._all;
+      valorRepasseEmAndamento += val;
+    }
+  }
 
-  // Saúde SLA & NPS
-  const notas = pesquisasNps.map((p) => p.nota!).filter((n) => Number.isFinite(n));
-  const promotores = notas.filter((n) => n >= 9).length;
-  const detratores = notas.filter((n) => n <= 6).length;
-  const npsScore = notas.length > 0 ? Math.round(((promotores - detratores) / notas.length) * 100) : null;
+  let totalRespostasNps = 0;
+  let promotores = 0;
+  let detratores = 0;
+  for (const row of npsGroup) {
+    if (row.nota === null || !Number.isFinite(row.nota)) continue;
+    totalRespostasNps += row._count._all;
+    if (row.nota >= 9) promotores += row._count._all;
+    else if (row.nota <= 6) detratores += row._count._all;
+  }
+  const npsScore = totalRespostasNps > 0 ? Math.round(((promotores - detratores) / totalRespostasNps) * 100) : null;
 
-  // Classificação de Qualidade dos Leads (inspirado em funil de qualidade CRM)
-  const qtdGanhos = leads.filter((l) => l.situacao.finaliza).length;
-  const qtdPerdidos = leads.filter((l) => l.situacao.cancela).length;
-  const qtdEmNegociacao = leadsAtivos.filter((l) => l.reservas.length > 0).length;
-  const qtdQualificados = leadsAtivos.filter((l) => l.reservas.length === 0 && l.score >= 50).length;
+  const qtdEmNegociacao = leadsComReservaAtiva.size;
+  const qtdQualificados = Math.max(0, qtdScoreAltoAtivos - qtdEmNegociacao);
   const qtdNaoClassificados = Math.max(
     0,
     totalLeads - qtdGanhos - qtdPerdidos - qtdEmNegociacao - qtdQualificados,
@@ -379,35 +541,6 @@ export async function obterDashboardsExecutivos(ctx: Contexto) {
     percentual: totalLeads > 0 ? Number(((q.quantidade / totalLeads) * 100).toFixed(1)) : 0,
   }));
 
-  // Funil Personalizado (OLX · Face · Tráfego · Leads/Listas · Indicação · Orgânico -> Prospecção -> Documentação -> Aprov/Cond -> Vendas)
-  const normTxt = (s?: string | null) =>
-    (s ?? "")
-      .normalize("NFD")
-      .replace(/[\u0300-\u036f]/g, "")
-      .toLowerCase();
-
-  const CANAIS_FUNIL = [
-    { chave: "olx", nome: "OLX" },
-    { chave: "face", nome: "FACE" },
-    { chave: "trafego", nome: "TRÁFEGO" },
-    { chave: "leads_listas", nome: "LEADS / LISTAS" },
-    { chave: "indicacao", nome: "INDICAÇÃO" },
-    { chave: "organico", nome: "ORGÂNICO" },
-  ] as const;
-
-  const contagemCanais = new Map<string, number>(CANAIS_FUNIL.map((c) => [c.chave, 0]));
-  for (const l of leads) {
-    const txt = `${normTxt(l.origem)} ${normTxt(l.midia)}`;
-    let chave: (typeof CANAIS_FUNIL)[number]["chave"] = "organico";
-    if (txt.includes("olx")) chave = "olx";
-    else if (txt.includes("face") || txt.includes("insta") || txt.includes("meta")) chave = "face";
-    else if (txt.includes("trafego") || txt.includes("google") || txt.includes("ads") || txt.includes("site") || txt.includes("portal") || txt.includes("zap")) chave = "trafego";
-    else if (txt.includes("lista") || txt.includes("planilha") || txt.includes("import") || txt.includes("manual") || txt.includes("lead")) chave = "leads_listas";
-    else if (txt.includes("indicac") || txt.includes("parceiro")) chave = "indicacao";
-    else chave = "organico";
-    contagemCanais.set(chave, (contagemCanais.get(chave) ?? 0) + 1);
-  }
-
   const canaisFunil = CANAIS_FUNIL.map((c) => {
     const quantidade = contagemCanais.get(c.chave) ?? 0;
     return {
@@ -418,48 +551,12 @@ export async function obterDashboardsExecutivos(ctx: Contexto) {
     };
   });
 
-  const qtdDocumentacao = preCadastros.length;
-  const qtdPreAprovados = preCadastros.filter((p) => {
-    const n = normTxt(p.situacao.nome);
-    return !p.situacao.cancela && (p.situacao.finaliza || (n.includes("aprov") && !n.includes("reprov")));
-  }).length;
-  const qtdPreCondicionados = preCadastros.filter((p) => {
-    const n = normTxt(p.situacao.nome);
-    return !p.situacao.cancela && !p.situacao.finaliza && n.includes("condic");
-  }).length;
   const qtdAprovCond = qtdPreAprovados + qtdPreCondicionados;
-  const valorAprovCond = preCadastros
-    .filter((p) => {
-      const n = normTxt(p.situacao.nome);
-      return !p.situacao.cancela && (p.situacao.finaliza || (n.includes("aprov") && !n.includes("reprov")) || n.includes("condic"));
-    })
-    .reduce((acc, p) => acc + Number(p.valorFinanciamento ?? p.valorAvaliacao ?? 0), 0);
-
   const pct = (parte: number, base: number) => (base > 0 ? Number(((parte / base) * 100).toFixed(1)) : 0);
 
-  const corretoresFunilMap = new Map<string, string>();
-  for (const l of leads) {
-    if (l.corretor) corretoresFunilMap.set(l.corretor.id, l.corretor.nome);
-  }
-  for (const p of preCadastros) {
-    if (p.corretor) corretoresFunilMap.set(p.corretor.id, p.corretor.nome);
-  }
-  for (const r of reservas) {
-    if (r.corretor) corretoresFunilMap.set(r.corretor.id, r.corretor.nome);
-  }
-  const corretoresFunil = [...corretoresFunilMap.entries()]
-    .map(([id, nome]) => ({ id, nome }))
+  const corretoresFunil = Array.from(corrMap.values())
+    .map((c) => ({ id: c.id, nome: c.nome }))
     .sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
-
-  const classificarCanal = (origem?: string | null, midia?: string | null) => {
-    const txt = `${normTxt(origem)} ${normTxt(midia)}`;
-    if (txt.includes("olx")) return "olx";
-    if (txt.includes("face") || txt.includes("insta") || txt.includes("meta")) return "face";
-    if (txt.includes("trafego") || txt.includes("google") || txt.includes("ads") || txt.includes("site") || txt.includes("portal") || txt.includes("zap")) return "trafego";
-    if (txt.includes("lista") || txt.includes("planilha") || txt.includes("import") || txt.includes("manual") || txt.includes("lead")) return "leads_listas";
-    if (txt.includes("indicac") || txt.includes("parceiro")) return "indicacao";
-    return "organico";
-  };
 
   const funilPersonalizado = {
     canais: canaisFunil,
@@ -477,15 +574,16 @@ export async function obterDashboardsExecutivos(ctx: Contexto) {
     taxaGeralVendas: pct(qtdVendas, totalLeads),
     corretores: corretoresFunil,
     registros: {
-      leads: leads.map((l) => ({
+      leads: registrosLeads.map((l) => ({
         criadoEm: l.criadoEm.toISOString(),
-        corretorId: l.corretor?.id ?? null,
+        corretorId: l.corretorId ?? null,
         canal: classificarCanal(l.origem, l.midia),
       })),
-      preCadastros: preCadastros.map((p) => {
-        const n = normTxt(p.situacao.nome);
-        const aprovado = !p.situacao.cancela && (p.situacao.finaliza || (n.includes("aprov") && !n.includes("reprov")));
-        const condicionado = !p.situacao.cancela && !aprovado && n.includes("condic");
+      preCadastros: registrosPcs.map((p) => {
+        const s = sitPcMap.get(p.situacaoId);
+        const n = normTxt(s?.nome);
+        const aprovado = Boolean(s && !s.cancela && (s.finaliza || (n.includes("aprov") && !n.includes("reprov"))));
+        const condicionado = Boolean(s && !s.cancela && !aprovado && n.includes("condic"));
         return {
           criadoEm: p.criadoEm.toISOString(),
           corretorId: p.corretorId ?? null,
@@ -495,10 +593,10 @@ export async function obterDashboardsExecutivos(ctx: Contexto) {
         };
       }),
       vendas: reservas
-        .filter((r) => r.situacao.finaliza)
+        .filter((r) => r.situacao.finaliza && r.criadoEm >= inicioRegistros)
         .map((r) => ({
           criadoEm: r.criadoEm.toISOString(),
-          corretorId: r.corretor?.id ?? null,
+          corretorId: r.corretorId ?? null,
           valor: Number(r.valorTotal ?? 0),
         })),
     },
@@ -525,21 +623,21 @@ export async function obterDashboardsExecutivos(ctx: Contexto) {
     rankingCorretores,
     qualidadeLeads,
     creditoRepasse: {
-      preTotal: preAtivos.length,
-      preAprovados: preAprovados.length,
+      preTotal,
+      preAprovados,
       valorPreAprovado,
-      repassesEmAndamento: repassesAtivos.length - repassesLiquidados.length,
-      repassesLiquidados: repassesLiquidados.length,
+      repassesEmAndamento,
+      repassesLiquidados,
       valorRepasseEmAndamento,
       valorRepasseLiquidado,
     },
     saudeSla: {
-      leadsAtivos: leadsAtivos.length,
+      leadsAtivos: leadsAtivosQtd,
       leadsNoPrazo,
       leadsVencidosSla,
       leadsSemRetorno48h,
       npsScore,
-      totalRespostasNps: notas.length,
+      totalRespostasNps,
     },
   };
 }

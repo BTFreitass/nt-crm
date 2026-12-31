@@ -21,22 +21,45 @@ function exigirGestor(ctx: Contexto) {
 
 // ───────────── Leitura ─────────────
 
-/** Empreendimentos do escopo com contagem de unidades por situação. */
+/** Empreendimentos do escopo com contagem de unidades por situação agregada no banco (Etapa 9.3, sem N+1). */
 export async function listarEmpreendimentos(ctx: Contexto) {
   const emps = await prisma.empreendimento.findMany({
     where: escopoEmpreendimento(ctx),
     orderBy: [{ ativo: "desc" }, { nome: "asc" }],
   });
-  const porEmp = await Promise.all(
-    emps.map(async (e) => {
-      const us = await prisma.unidade.findMany({
-        where: { empresaId: ctx.empresaId, bloco: { etapa: { empreendimentoId: e.id } } },
-        select: { situacao: true },
-      });
-      return { ...e, totais: totaisEspelho(us) };
-    }),
-  );
-  return porEmp;
+  if (emps.length === 0) return [];
+
+  const empIds = emps.map((e) => e.id);
+  const contagens = await prisma.$queryRaw<
+    Array<{ empreendimentoId: string; situacao: string; qtd: bigint }>
+  >`
+    SELECT et."empreendimentoId", u."situacao"::text AS "situacao", COUNT(*)::bigint AS qtd
+    FROM "Unidade" u
+    JOIN "Bloco" b ON b."id" = u."blocoId"
+    JOIN "Etapa" et ON et."id" = b."etapaId"
+    WHERE u."empresaId" = ${ctx.empresaId}
+      AND et."empreendimentoId" = ANY(${empIds})
+    GROUP BY et."empreendimentoId", u."situacao"
+  `;
+
+  const mapa = new Map<string, ReturnType<typeof totaisEspelho>>();
+  for (const row of contagens) {
+    const cur = mapa.get(row.empreendimentoId) ?? totaisEspelho([]);
+    const n = Number(row.qtd);
+    cur.unidades += n;
+    if (row.situacao in cur) {
+      (cur as Record<string, number>)[row.situacao] += n;
+    }
+    mapa.set(row.empreendimentoId, cur);
+  }
+  for (const cur of mapa.values()) {
+    cur.percentualVendido = cur.unidades ? Math.round((cur.VENDIDA / cur.unidades) * 1000) / 10 : 0;
+  }
+
+  return emps.map((e) => ({
+    ...e,
+    totais: mapa.get(e.id) ?? totaisEspelho([]),
+  }));
 }
 
 /** Opções simples para selects (id + nome) no escopo. */
