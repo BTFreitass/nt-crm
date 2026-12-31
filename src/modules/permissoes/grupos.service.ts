@@ -2,9 +2,11 @@ import "server-only";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import type { Contexto } from "@/lib/scope";
+import { ErroNegocio } from "@/lib/result";
 import {
   filtrarPermissoesPermitidas,
   permissoesDisponiveisParaEscopo,
+  usuarioTemPermissao,
   type EscopoGrupo,
 } from "./permissoes.catalogo";
 
@@ -228,4 +230,26 @@ export async function obterPermissoesUsuario(usuarioId: string): Promise<Set<str
     for (const p of v.grupo.permissoes) set.add(p);
   }
   return set;
+}
+
+/**
+ * Aplica permissões de Grupo de Permissão de verdade no servidor (FUN-03 / SEG-17).
+ * - Super-Admin e Gestor mantêm acesso irrestrito.
+ * - Usuários sem nenhum grupo personalizado atribuído preservam as permissões padrão do perfil.
+ * - Usuários atribuídos a 1+ grupos ativos só podem executar ações autorizadas por seus grupos.
+ */
+export async function exigirPermissaoGrupo(ctx: Contexto, chave: string): Promise<void> {
+  if (ctx.superAdmin || ctx.perfil === "GESTOR") return;
+  const vinculos = await prisma.usuarioGrupoPermissao.findMany({
+    where: { usuarioId: ctx.usuarioId, grupo: { empresaId: ctx.empresaId, ativo: true } },
+    select: { grupo: { select: { permissoes: true } } },
+  });
+  if (vinculos.length === 0) return;
+  const permissoes = new Set<string>();
+  for (const v of vinculos) {
+    for (const p of v.grupo.permissoes) permissoes.add(p);
+  }
+  if (!usuarioTemPermissao(permissoes, chave)) {
+    throw new ErroNegocio("Seu grupo de permissão não autoriza esta ação. Fale com o Gestor.");
+  }
 }

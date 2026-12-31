@@ -185,7 +185,12 @@ export function GerenciadorPlano({
         toast.error(r.erro);
         return;
       }
-      toast.success("Plano atualizado com sucesso!");
+      toast.success(
+        podeEditarValores || codigo === "teste"
+          ? "Plano atualizado com sucesso!"
+          : "Cobrança gerada! O novo plano será ativado automaticamente após a confirmação do pagamento.",
+      );
+      router.refresh();
     });
   }
 
@@ -590,9 +595,11 @@ export function GerenciadorPlano({
                       >
                         Pagar (Pix / Cartão / Boleto)
                       </Button>
-                      <Button size="sm" variant="outline" disabled={pendente} onClick={() => confirmarPagamento(f.id)}>
-                        Confirmar pagamento
-                      </Button>
+                      {podeEditarValores && (
+                        <Button size="sm" variant="outline" disabled={pendente} onClick={() => confirmarPagamento(f.id)}>
+                          Confirmar pagamento (Admin)
+                        </Button>
+                      )}
                     </div>
                   )}
                 </div>

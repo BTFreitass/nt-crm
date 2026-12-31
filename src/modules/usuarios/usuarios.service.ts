@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { ErroNegocio } from "@/lib/result";
 import { escopoUsuario, type Contexto } from "@/lib/scope";
 import { registrarDiferencas, registrarHistorico } from "@/modules/historico/historico.service";
+import { exigirLimitePlano } from "@/modules/saas/planos.service";
 import { trocarSenhaSchema, usuarioSchema } from "./usuarios.schema";
 
 export const podeGerenciarUsuarios = (ctx: Contexto) =>
@@ -96,6 +97,7 @@ export async function salvarUsuario(ctx: Contexto, id: string | null, dados: unk
 
   return prisma.$transaction(async (tx) => {
     if (!id) {
+      if (d.ativo) await exigirLimitePlano(ctx.empresaId, "usuarios", tx);
       const u = await tx.usuario.create({
         data: { ...base, empresaId: ctx.empresaId, senhaHash: await bcrypt.hash(d.senha!, 10), deveTrocarSenha: true, perfis: { create: d.perfis.map((perfil) => ({ perfil })) } },
       });

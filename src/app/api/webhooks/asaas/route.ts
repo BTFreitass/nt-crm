@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { protegerApiPorIp } from "@/lib/protecao-ip";
 import { registrarLogSistema } from "@/modules/auditoria/auditoria.service";
 import { notificarLideranca } from "@/modules/notificacoes/notificacoes.service";
+import { resolverPlanoPorNomeOuCodigo } from "@/modules/saas/planos.service";
 
 const CREDITO_INDICACAO_PADRAO = 100;
 
@@ -65,6 +66,7 @@ export async function POST(request: Request) {
 
   const evento = body.event ?? "";
   if (evento === "PAYMENT_RECEIVED" || evento === "PAYMENT_CONFIRMED") {
+    const planoFatura = await resolverPlanoPorNomeOuCodigo(fatura.plano);
     await prisma.$transaction(async (tx) => {
       const faturaAtual = await tx.faturaSaaS.findUnique({ where: { id: fatura.id }, select: { status: true } });
       const jaEstavaPaga = faturaAtual?.status === "PAGA";
@@ -75,7 +77,19 @@ export async function POST(request: Request) {
       await tx.faturaSaaS.update({ where: { id: fatura.id }, data: { status: "PAGA", pagoEm: new Date() } });
       await tx.empresa.update({
         where: { id: fatura.empresaId },
-        data: { statusAssinatura: "ATIVA", bloqueadaMotivo: null },
+        data: {
+          statusAssinatura: "ATIVA",
+          bloqueadaMotivo: null,
+          ...(planoFatura
+            ? {
+                plano: planoFatura.codigo,
+                limiteUsuarios: planoFatura.limiteUsuarios,
+                limiteLeads: planoFatura.limiteLeads,
+                limiteEmpreendimentos: planoFatura.limiteEmpreendimentos,
+                valorMensal: planoFatura.valorMensal,
+              }
+            : {}),
+        },
       });
 
       if (!jaEstavaPaga && pagasAntes === 0) {

@@ -7,6 +7,7 @@ import { escopoComissao, escopoLead, escopoPreCadastro, escopoRepasse, escopoRes
 import { TAMANHO_MAXIMO, TIPOS_ACEITOS, apagarArquivo, nomeSeguro, salvarArquivo } from "@/lib/storage";
 import { validarMagicBytesDocumento } from "@/lib/magic-bytes";
 import { registrarHistorico } from "@/modules/historico/historico.service";
+import { exigirPermissaoGrupo } from "@/modules/permissoes/grupos.service";
 import { ehEtapaBloqueadaParaCorretor, mensagemBloqueioCorretor } from "@/modules/workflow/bloqueio-corretor";
 import {
   DOCUMENTOS_PF,
@@ -134,6 +135,7 @@ export async function enviarDocumento(
 }
 
 export async function avaliarDocumento(ctx: Contexto, id: string, status: StatusDocumento, motivo?: string) {
+  await exigirPermissaoGrupo(ctx, "documentos.validar");
   const d = await prisma.documento.findFirst({ where: { id, empresaId: ctx.empresaId } });
   if (!d) throw new ErroNegocio("Documento não encontrado.");
   await exigirAcessoEntidade(ctx, d.entidade as EntidadeDoc, d.entidadeId);

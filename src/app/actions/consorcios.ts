@@ -5,7 +5,7 @@ import type { Perfil } from "@/generated/prisma/enums";
 import { exigirContexto } from "@/lib/auth";
 import { PAINEIS } from "@/lib/paineis";
 import { prisma } from "@/lib/prisma";
-import { executar, type Resultado } from "@/lib/result";
+import { ErroNegocio, executar, type Resultado } from "@/lib/result";
 import { registrarHistorico } from "@/modules/historico/historico.service";
 import { STATUS_CONSORCIO } from "@/modules/consorcios/calculadora-consorcio";
 import { escopoConsorcio, exigirPerfilConsorcio, validarStatusConsorcio } from "@/modules/consorcios/consorcios.policy";
@@ -48,8 +48,8 @@ export async function criarCotaConsorcioAction(
     exigirPerfilConsorcio(ctx.perfil);
     const clienteNome = dados.clienteNome.trim();
     const valorCarta = num(dados.valorCarta);
-    if (clienteNome.length < 2) throw new Error("Informe o nome do cliente.");
-    if (valorCarta <= 0) throw new Error("Informe o valor da carta de crédito.");
+    if (clienteNome.length < 2) throw new ErroNegocio("Informe o nome do cliente.");
+    if (valorCarta <= 0) throw new ErroNegocio("Informe o valor da carta de crédito.");
 
     const dataAss = dados.dataAssembleia?.trim() ? new Date(`${dados.dataAssembleia}T10:00:00`) : null;
 
@@ -96,7 +96,7 @@ export async function atualizarStatusConsorcioAction(
     exigirPerfilConsorcio(ctx.perfil);
     validarStatusConsorcio(status);
     const cota = await prisma.consorcioCota.findFirst({ where: { AND: [escopoConsorcio(ctx), { id }] } });
-    if (!cota) throw new Error("Cota de consórcio não encontrada.");
+    if (!cota) throw new ErroNegocio("Cota de consórcio não encontrada.");
     await prisma.$transaction(async (tx) => {
       await tx.consorcioCota.update({ where: { id: cota.id }, data: { status } });
       await registrarHistorico(tx, ctx, "ConsorcioCota", cota.id, "status", cota.status, status);
@@ -116,7 +116,7 @@ export async function registrarLanceConsorcioAction(
     const ctx = await exigirContexto(perfil);
     exigirPerfilConsorcio(ctx.perfil);
     const cota = await prisma.consorcioCota.findFirst({ where: { AND: [escopoConsorcio(ctx), { id }] } });
-    if (!cota) throw new Error("Cota de consórcio não encontrada.");
+    if (!cota) throw new ErroNegocio("Cota de consórcio não encontrada.");
     const dataAss = dataAssembleia?.trim() ? new Date(`${dataAssembleia}T10:00:00`) : cota.dataAssembleia;
     const lance = Number.isFinite(lanceLivreProprio) ? Math.max(0, lanceLivreProprio) : 0;
     await prisma.$transaction(async (tx) => {
@@ -139,7 +139,7 @@ export async function excluirCotaConsorcioAction(perfil: Perfil, id: string): Pr
     const ctx = await exigirContexto(perfil);
     exigirPerfilConsorcio(ctx.perfil);
     const cota = await prisma.consorcioCota.findFirst({ where: { AND: [escopoConsorcio(ctx), { id }] } });
-    if (!cota) throw new Error("Cota de consórcio não encontrada.");
+    if (!cota) throw new ErroNegocio("Cota de consórcio não encontrada.");
     await prisma.$transaction(async (tx) => {
       await tx.consorcioCota.delete({ where: { id: cota.id } });
       await registrarHistorico(tx, ctx, "ConsorcioCota", cota.id, "excluida", `${cota.clienteNome} · ${cota.administradora}`, null);

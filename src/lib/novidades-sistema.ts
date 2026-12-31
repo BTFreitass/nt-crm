@@ -20,6 +20,26 @@ export type AtualizacaoSistema = {
  */
 export const ATUALIZACOES_SISTEMA: AtualizacaoSistema[] = [
   {
+    id: "2026-12-30-auditoria-onda3-saas-metricas-bugs",
+    data: "30/12/2026",
+    titulo: "Auditoria Onda 3: Limites SaaS, Permissões, Kanban e Métricas Unificadas",
+    resumo: "Ativação real dos limites de plano e grupos de permissão, Kanban sem limite global de 1000 cards, vendas e DRE unificadas no fuso de Brasília, QR Code local e correção de links quebrados.",
+    itens: [
+      {
+        tipo: "corrigido",
+        texto: "Monetização SaaS e Permissões (FUN-02, FUN-03, SEG-17, SEG-18): baixa manual de fatura restrita ao Super-Admin, upgrade pago ativado somente após confirmação do pagamento, limites de usuários/leads/obras aplicados e grupos de permissão enforçados no servidor.",
+      },
+      {
+        tipo: "corrigido",
+        texto: "Kanban, Métricas e Reservas (FUN-05, FUN-10, FUN-11, FUN-15, FUN-28): quadros Kanban carregam até 100 cards recentes por coluna; DRE e ROI consideram apenas vendas confirmadas no mês atual (America/Sao_Paulo); cancelar reserva recua o lead automaticamente; corretor não altera renda/CPF quando a pasta está bloqueada.",
+      },
+      {
+        tipo: "acrescentado",
+        texto: "Confiabilidade e UX (FUN-09, FUN-16..29): página 404 em português, QR Code gerado localmente sem serviço externo, Coordenador habilitado para criar reservas, remoção de links 404 no Correspondente/Consórcio e exclusão completa de empresa no Super-Admin.",
+      },
+    ],
+  },
+  {
     id: "2026-12-30-auditoria-onda2-seguranca-lgpd",
     data: "30/12/2026",
     titulo: "Auditoria Onda 2: Escopo, Rate Limit Persistente, Cripto e LGPD",

@@ -20,7 +20,15 @@ export async function aplicarEfeitosReserva(
 ) {
   const unidade = await tx.unidade.findUniqueOrThrow({ where: { id: reserva.unidadeId } });
   const novaSituacao = destino.finaliza ? "VENDIDA" : destino.cancela ? "DISPONIVEL" : reserva.aprovada ? "EM_PROCESSO" : "RESERVADA";
-  if (destino.finaliza || destino.cancela) await tx.reserva.update({ where: { id: reserva.id }, data: { ativa: false } });
+  if (destino.finaliza || destino.cancela) {
+    await tx.reserva.update({
+      where: { id: reserva.id },
+      data: {
+        ativa: false,
+        ...(destino.finaliza ? { vendidaEm: new Date() } : {}),
+      },
+    });
+  }
   if (unidade.situacao !== novaSituacao) {
     await tx.unidade.update({ where: { id: unidade.id }, data: { situacao: novaSituacao } });
     await registrarHistorico(tx, ctx, "Unidade", unidade.id, "situacao", unidade.situacao, novaSituacao);
@@ -29,7 +37,56 @@ export async function aplicarEfeitosReserva(
     if (reserva.leadId) await sincronizarLead(tx, ctx, reserva.leadId, { finaliza: true });
     await abrirRepasseDaVenda(tx, ctx, reserva.id);
     await gerarComissoesDaVenda(tx, ctx, reserva.id);
+  } else if (destino.cancela && reserva.leadId) {
+    // FUN-28: ao cancelar uma reserva, se o lead não tem outra reserva ativa, recua de "Com reserva" para etapa ativa anterior
+    const outraReservaAtiva = await tx.reserva.findFirst({
+      where: { empresaId: ctx.empresaId, leadId: reserva.leadId, ativa: true, id: { not: reserva.id } },
+      select: { id: true },
+    });
+    if (!outraReservaAtiva) {
+      await recuarLeadAposCancelamentoReserva(tx, ctx, reserva.leadId);
+    }
   }
+}
+
+async function recuarLeadAposCancelamentoReserva(tx: Tx, ctx: Contexto, leadId: string) {
+  const lead = await tx.lead.findUnique({ where: { id: leadId }, include: { situacao: true } });
+  if (!lead || lead.situacao.finaliza || lead.situacao.cancela) return;
+  const nomeAtual = lead.situacao.nome.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  if (!nomeAtual.includes("reserva")) return;
+
+  const destino =
+    (await tx.workflowSituacao.findFirst({
+      where: {
+        empresaId: ctx.empresaId,
+        processo: "LEAD",
+        ativa: true,
+        nome: { equals: "Pré-cadastro", mode: "insensitive" },
+      },
+    })) ??
+    (await tx.workflowSituacao.findFirst({
+      where: {
+        empresaId: ctx.empresaId,
+        processo: "LEAD",
+        ativa: true,
+        nome: { equals: "Em atendimento", mode: "insensitive" },
+      },
+    })) ??
+    (await tx.workflowSituacao.findFirst({
+      where: {
+        empresaId: ctx.empresaId,
+        processo: "LEAD",
+        ativa: true,
+        finaliza: false,
+        cancela: false,
+        ordem: { lt: lead.situacao.ordem },
+      },
+      orderBy: { ordem: "desc" },
+    }));
+
+  if (!destino || destino.id === lead.situacaoId) return;
+  await tx.lead.update({ where: { id: leadId }, data: { situacaoId: destino.id } });
+  await registrarHistorico(tx, ctx, "Lead", leadId, "situacao", lead.situacao.nome, `${destino.nome} (reserva cancelada)`);
 }
 
 /** Move o lead para a situação de venda (finaliza) ou "Com reserva", sem validar campos (ação do sistema). */

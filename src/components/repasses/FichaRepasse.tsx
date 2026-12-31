@@ -66,9 +66,11 @@ export async function FichaRepasse({ perfil, id }: { perfil: Perfil; id: string 
               <p>
                 {r.unidade.bloco.nome} · {r.unidade.numero}
               </p>
-              <Link href={`${base}/reservas/${r.id}`} className="text-xs text-primary hover:underline">
-                Abrir reserva
-              </Link>
+              {perfil !== "CORRESPONDENTE" && (
+                <Link href={`${base}/reservas/${r.id}`} className="text-xs text-primary hover:underline">
+                  Abrir reserva
+                </Link>
+              )}
             </div>
             <div>
               <p className="text-xs text-muted-foreground">Correspondente</p>

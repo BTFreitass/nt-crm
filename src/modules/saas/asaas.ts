@@ -1,4 +1,5 @@
 import "server-only";
+import { ErroNegocio } from "@/lib/result";
 
 export type ResultadoCobrancaAsaas = {
   modo: "ASAAS" | "SIMULACAO";
@@ -7,9 +8,22 @@ export type ResultadoCobrancaAsaas = {
   linkPagamento: string;
 };
 
+function fallbackSimulacaoOuErro(referenciaExterna: string, customerId?: string): ResultadoCobrancaAsaas {
+  if (process.env.NODE_ENV === "production") {
+    throw new ErroNegocio(
+      "Gateway de pagamento (Asaas) indisponível ou não configurado no servidor. Tente novamente em instantes ou contate o suporte.",
+    );
+  }
+  return {
+    modo: "SIMULACAO",
+    asaasCustomerId: customerId,
+    linkPagamento: `https://cobranca.simulada.ntcrm/${referenciaExterna}`,
+  };
+}
+
 /**
  * Cria cliente (se ainda não existir) e cobrança PIX/Boleto/Cartão no Asaas.
- * Se ASAAS_API_KEY não estiver definida, retorna cobrança em modo simulação.
+ * Em produção, nunca gera link de cobrança simulado quando ASAAS_API_KEY falta ou a API falha (FUN-02).
  */
 export async function criarCobrancaAsaas(params: {
   empresaNome: string;
@@ -22,10 +36,7 @@ export async function criarCobrancaAsaas(params: {
 }): Promise<ResultadoCobrancaAsaas> {
   const apiKey = process.env.ASAAS_API_KEY;
   if (!apiKey) {
-    return {
-      modo: "SIMULACAO",
-      linkPagamento: `https://cobranca.simulada.ntcrm/${params.referenciaExterna}`,
-    };
+    return fallbackSimulacaoOuErro(params.referenciaExterna);
   }
 
   const baseUrl = (process.env.ASAAS_BASE_URL || "https://sandbox.asaas.com/api/v3").replace(/\/$/, "");
@@ -48,10 +59,7 @@ export async function criarCobrancaAsaas(params: {
   }
 
   if (!customerId) {
-    return {
-      modo: "SIMULACAO",
-      linkPagamento: `https://cobranca.simulada.ntcrm/${params.referenciaExterna}`,
-    };
+    return fallbackSimulacaoOuErro(params.referenciaExterna);
   }
 
   const rPay = await fetch(`${baseUrl}/payments`, {
@@ -68,18 +76,18 @@ export async function criarCobrancaAsaas(params: {
   });
 
   if (!rPay.ok) {
-    return {
-      modo: "SIMULACAO",
-      asaasCustomerId: customerId,
-      linkPagamento: `https://cobranca.simulada.ntcrm/${params.referenciaExterna}`,
-    };
+    return fallbackSimulacaoOuErro(params.referenciaExterna, customerId);
   }
 
   const pay = (await rPay.json()) as { id?: string; invoiceUrl?: string; bankSlipUrl?: string };
+  const link = pay.invoiceUrl ?? pay.bankSlipUrl;
+  if (!link) {
+    return fallbackSimulacaoOuErro(params.referenciaExterna, customerId);
+  }
   return {
     modo: "ASAAS",
     asaasCustomerId: customerId,
     asaasPaymentId: pay.id,
-    linkPagamento: pay.invoiceUrl ?? pay.bankSlipUrl ?? `https://cobranca.simulada.ntcrm/${params.referenciaExterna}`,
+    linkPagamento: link,
   };
 }

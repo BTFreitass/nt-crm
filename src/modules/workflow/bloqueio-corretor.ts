@@ -27,12 +27,14 @@ export function ehEtapaQv(nome: string): boolean {
 
 /**
  * Retorna true se o card nesta etapa está bloqueado para Corretor (somente leitura/visualização).
+ * Prioriza a flag explícita `bloqueiaCorretor` do banco (FUN-15) e mantém fallback por nome para compatibilidade.
  * Para Pré-cadastro (`incluirFinalizaCancela: true`), também bloqueia qualquer etapa `finaliza` ou `cancela`.
  */
 export function ehEtapaBloqueadaParaCorretor(
-  situacao: { nome: string; finaliza?: boolean; cancela?: boolean },
+  situacao: { nome: string; finaliza?: boolean; cancela?: boolean; bloqueiaCorretor?: boolean | null },
   opcoes?: { incluirFinalizaCancela?: boolean },
 ): boolean {
+  if (situacao.bloqueiaCorretor === true) return true;
   if (opcoes?.incluirFinalizaCancela && (situacao.finaliza || situacao.cancela)) {
     return true;
   }

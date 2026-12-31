@@ -10,6 +10,9 @@ import { listarSituacoes, moverLeadNaTransacao } from "@/modules/workflow/workfl
 import { opcoesEmpreendimentos } from "@/modules/empreendimentos/empreendimentos.service";
 import { sortearCorretorNaTransacao } from "@/modules/distribuicao/distribuicao.service";
 import { registrarLogSistema } from "@/modules/auditoria/auditoria.service";
+import { exigirPermissaoGrupo } from "@/modules/permissoes/grupos.service";
+import { exigirLimitePlano } from "@/modules/saas/planos.service";
+import { ehEtapaBloqueadaParaCorretor } from "@/modules/workflow/bloqueio-corretor";
 import { calcularScore } from "./score";
 import { criaLeadParaSi, empreendimentoOpcionalNoLead, escolheCorretorAoCriar, podeCriarLead, podeTransferirLead } from "./leads.policy";
 import {
@@ -143,11 +146,14 @@ export async function quadroKanban(ctx: Contexto, filtroBruto: unknown) {
   }
 
   const base = whereLeads(ctx, { ...f, situacao: undefined, grupo: undefined });
-  const situacaoIds = situacoes.map((s) => s.id);
-  const [todosLeads, totaisPorSituacao] = situacaoIds.length
-    ? await Promise.all([
+  if (!situacoes.length) return { colunas: [], filtro: f, menorPrecoPorEmp };
+
+  // FUN-05: busca até 100 leads mais recentes POR COLUNA em paralelo (nunca some coluna com >1000 leads totais)
+  const [listasPorColuna, totaisPorSituacao] = await Promise.all([
+    Promise.all(
+      situacoes.map((s) =>
         prisma.lead.findMany({
-          where: { AND: [base, { situacaoId: { in: situacaoIds } }] },
+          where: { AND: [base, { situacaoId: s.id }] },
           include: {
             pessoa: { select: { nome: true, telefone: true, rendaFamiliar: true } },
             corretor: { select: { nome: true } },
@@ -164,27 +170,22 @@ export async function quadroKanban(ctx: Contexto, filtroBruto: unknown) {
               take: 1,
             },
           },
-          orderBy: { criadoEm: "asc" },
-          take: 1000,
+          orderBy: { atualizadoEm: "desc" },
+          take: 100,
         }),
-        prisma.lead.groupBy({
-          by: ["situacaoId"],
-          where: base,
-          _count: { _all: true },
-        }),
-      ])
-    : [[], []];
+      ),
+    ),
+    prisma.lead.groupBy({
+      by: ["situacaoId"],
+      where: base,
+      _count: { _all: true },
+    }),
+  ]);
 
-  const porSituacao = new Map<string, typeof todosLeads>();
-  for (const lead of todosLeads) {
-    const lista = porSituacao.get(lead.situacaoId) ?? [];
-    if (lista.length < 100) lista.push(lead);
-    porSituacao.set(lead.situacaoId, lista);
-  }
   const totalMap = new Map(totaisPorSituacao.map((t) => [t.situacaoId, t._count._all]));
-  const colunas = situacoes.map((s) => ({
+  const colunas = situacoes.map((s, idx) => ({
     situacao: s,
-    leads: porSituacao.get(s.id) ?? [],
+    leads: listasPorColuna[idx] ?? [],
     total: totalMap.get(s.id) ?? 0,
   }));
   return { colunas, filtro: f, menorPrecoPorEmp };
@@ -309,8 +310,10 @@ export async function criarLead(ctx: Contexto, dados: unknown) {
 
   const [primeira] = await listarSituacoes(ctx, "LEAD");
   if (!primeira) throw new ErroNegocio("Configure as situações de lead no workflow antes.");
+  await exigirPermissaoGrupo(ctx, "leads.criar");
 
   return prisma.$transaction(async (tx) => {
+    await exigirLimitePlano(ctx.empresaId, "leads", tx);
     if (d.cpf || d.cnpj) {
       const duplicado = await buscarLeadDuplicadoPorDocumento(tx, ctx.empresaId, d.cpf ?? null, d.cnpj ?? null);
       if (duplicado) {
@@ -467,6 +470,23 @@ export async function atualizarDadosLead(ctx: Contexto, id: string, dados: unkno
   }
   return prisma.$transaction(async (tx) => {
     const lead = await leadNoEscopo(tx, ctx, id);
+    // FUN-15: impede que corretor altere renda ou CPF/CNPJ pela ficha do Lead quando há Pré-cadastro em etapa bloqueada
+    if (ctx.perfil === "CORRETOR" && !ctx.superAdmin) {
+      const pcs = await tx.preCadastro.findMany({
+        where: { empresaId: ctx.empresaId, leadId: id },
+        select: { situacao: { select: { nome: true, finaliza: true, cancela: true, bloqueiaCorretor: true } } },
+      });
+      const bloqueada = pcs.find((p) => ehEtapaBloqueadaParaCorretor(p.situacao, { incluirFinalizaCancela: true }));
+      if (bloqueada) {
+        const rendaAntes = lead.pessoa.rendaFamiliar ? Number(lead.pessoa.rendaFamiliar) : null;
+        const rendaDepois = d.rendaFamiliar ?? null;
+        if (rendaAntes !== rendaDepois || (d.cpf ?? null) !== lead.pessoa.cpf || (d.cnpj ?? null) !== lead.pessoa.cnpj) {
+          throw new ErroNegocio(
+            `Não é possível alterar renda ou CPF/CNPJ deste cliente pois a pasta está em "${bloqueada.situacao.nome}". Solicite ao Correspondente ou Gestor.`,
+          );
+        }
+      }
+    }
     const novaPessoa = {
       tipoPessoa: d.tipoPessoa ?? "PF",
       nome: d.nome,
@@ -538,6 +558,7 @@ export async function registrarInteracao(ctx: Contexto, leadId: string, dados: u
 
 export async function transferirLead(ctx: Contexto, id: string, corretorId: string) {
   if (!podeTransferirLead(ctx)) throw new ErroNegocio("Somente gestor ou imobiliária transferem leads.");
+  await exigirPermissaoGrupo(ctx, "leads.transferir");
   const corretor = (await listarCorretores(ctx)).find((c) => c.id === corretorId);
   if (!corretor) throw new ErroNegocio("Corretor inválido.");
   return prisma.$transaction(async (tx) => {

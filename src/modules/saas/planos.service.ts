@@ -1,11 +1,68 @@
 import "server-only";
 import { randomBytes } from "node:crypto";
-import { prisma } from "@/lib/prisma";
+import { prisma, type Tx } from "@/lib/prisma";
 import { ErroNegocio } from "@/lib/result";
 import type { Contexto } from "@/lib/scope";
 import { registrarHistorico } from "@/modules/historico/historico.service";
 import { criarCobrancaAsaas } from "./asaas";
-import { PLANOS_SAAS, type DefinicaoPlano, deveBloquearPorInadimplencia, obterDefinicaoPlano } from "./planos.regras";
+import { PLANOS_SAAS, type DefinicaoPlano, deveBloquearPorInadimplencia, ehIlimitado, obterDefinicaoPlano } from "./planos.regras";
+
+/**
+ * Enforça limites do plano SaaS (usuários, leads, empreendimentos) e bloqueio por inadimplência (FUN-02 / SEG-18).
+ */
+export async function exigirLimitePlano(
+  empresaId: string,
+  recurso: "usuarios" | "leads" | "empreendimentos",
+  db: Tx | typeof prisma = prisma,
+) {
+  const emp = await db.empresa.findUnique({
+    where: { id: empresaId },
+    select: {
+      statusAssinatura: true,
+      bloqueadaMotivo: true,
+      limiteUsuarios: true,
+      limiteLeads: true,
+      limiteEmpreendimentos: true,
+    },
+  });
+  if (!emp) return;
+  if (emp.statusAssinatura === "INADIMPLENTE" || emp.statusAssinatura === "CANCELADA" || Boolean(emp.bloqueadaMotivo)) {
+    throw new ErroNegocio(
+      emp.bloqueadaMotivo
+        ? `Operação bloqueada: ${emp.bloqueadaMotivo} Regularize o plano em Configurações → Plano e cobrança.`
+        : "Assinatura pendente ou suspensa. Regularize o plano em Configurações → Plano e cobrança.",
+    );
+  }
+  if (recurso === "usuarios" && !ehIlimitado(emp.limiteUsuarios)) {
+    const atual = await db.usuario.count({ where: { empresaId, ativo: true } });
+    if (atual >= emp.limiteUsuarios) {
+      throw new ErroNegocio(
+        `Limite do plano atingido (${atual}/${emp.limiteUsuarios} usuários ativos). Faça upgrade em Configurações → Plano e cobrança.`,
+      );
+    }
+  } else if (recurso === "leads" && !ehIlimitado(emp.limiteLeads)) {
+    const atual = await db.lead.count({ where: { empresaId } });
+    if (atual >= emp.limiteLeads) {
+      throw new ErroNegocio(
+        `Limite do plano atingido (${atual}/${emp.limiteLeads} leads). Faça upgrade em Configurações → Plano e cobrança.`,
+      );
+    }
+  } else if (recurso === "empreendimentos" && !ehIlimitado(emp.limiteEmpreendimentos)) {
+    const atual = await db.empreendimento.count({ where: { empresaId, ativo: true } });
+    if (atual >= emp.limiteEmpreendimentos) {
+      throw new ErroNegocio(
+        `Limite do plano atingido (${atual}/${emp.limiteEmpreendimentos} empreendimentos ativos). Faça upgrade em Configurações → Plano e cobrança.`,
+      );
+    }
+  }
+}
+
+/** Resolve um plano pelo código ou nome (usado ao confirmar pagamento de fatura). */
+export async function resolverPlanoPorNomeOuCodigo(nomeOuCodigo: string): Promise<DefinicaoPlano | null> {
+  const planos = await listarPlanosSaasEfetivos();
+  const norm = nomeOuCodigo.trim().toLowerCase();
+  return planos.find((p) => p.codigo.toLowerCase() === norm || p.nome.toLowerCase() === norm) ?? null;
+}
 
 /** Retorna o catálogo de planos SaaS aplicando os valores, limites e benefícios personalizados salvos pelo Super-Admin. */
 export async function listarPlanosSaasEfetivos(): Promise<DefinicaoPlano[]> {
@@ -94,20 +151,29 @@ export async function alterarPlanoEmpresa(ctx: Contexto, codigoPlano: string) {
         })
       : null;
 
+  const aplicarImediatamente = Boolean(ctx.superAdmin) || plano.valorMensal <= 0;
+
   await prisma.$transaction(async (tx) => {
-    await tx.empresa.update({
-      where: { id: ctx.empresaId },
-      data: {
-        plano: plano.codigo,
-        statusAssinatura: plano.codigo === "teste" ? "TRIAL" : "ATIVA",
-        limiteUsuarios: plano.limiteUsuarios,
-        limiteLeads: plano.limiteLeads,
-        limiteEmpreendimentos: plano.limiteEmpreendimentos,
-        valorMensal: plano.valorMensal,
-        asaasCustomerId: cobranca?.asaasCustomerId ?? empresaAtual.asaasCustomerId,
-        bloqueadaMotivo: null,
-      },
-    });
+    if (aplicarImediatamente) {
+      await tx.empresa.update({
+        where: { id: ctx.empresaId },
+        data: {
+          plano: plano.codigo,
+          statusAssinatura: plano.codigo === "teste" ? "TRIAL" : "ATIVA",
+          limiteUsuarios: plano.limiteUsuarios,
+          limiteLeads: plano.limiteLeads,
+          limiteEmpreendimentos: plano.limiteEmpreendimentos,
+          valorMensal: plano.valorMensal,
+          asaasCustomerId: cobranca?.asaasCustomerId ?? empresaAtual.asaasCustomerId,
+          bloqueadaMotivo: null,
+        },
+      });
+    } else if (cobranca?.asaasCustomerId && cobranca.asaasCustomerId !== empresaAtual.asaasCustomerId) {
+      await tx.empresa.update({
+        where: { id: ctx.empresaId },
+        data: { asaasCustomerId: cobranca.asaasCustomerId },
+      });
+    }
 
     if (cobranca && plano.valorMensal > 0) {
       await tx.faturaSaaS.create({
@@ -124,16 +190,32 @@ export async function alterarPlanoEmpresa(ctx: Contexto, codigoPlano: string) {
       });
     }
 
-    await registrarHistorico(tx, ctx, "Empresa", ctx.empresaId, "plano", empresaAtual.plano, plano.codigo);
+    await registrarHistorico(
+      tx,
+      ctx,
+      "Empresa",
+      ctx.empresaId,
+      "plano",
+      empresaAtual.plano,
+      aplicarImediatamente ? plano.codigo : `${plano.codigo} (aguardando pagamento)`,
+    );
   });
 }
 
-/** Registra o pagamento de uma fatura e libera a empresa caso estivesse inadimplente. */
+/**
+ * Registra o pagamento de uma fatura e libera a empresa (exclusivo Super-Admin; clientes pagam via webhook Asaas — SEG-18).
+ */
 export async function pagarFaturaSaaS(ctx: Contexto, faturaId: string) {
-  if (ctx.perfil !== "GESTOR") throw new ErroNegocio("Somente o gestor confirma pagamento de fatura.");
+  if (!ctx.superAdmin) {
+    throw new ErroNegocio(
+      "A baixa manual de faturas é exclusiva do Super-Admin. Utilize o link de pagamento Pix/Cartão/Boleto para confirmação automática.",
+    );
+  }
   const fatura = await prisma.faturaSaaS.findFirst({ where: { id: faturaId, empresaId: ctx.empresaId } });
   if (!fatura) throw new ErroNegocio("Fatura não encontrada.");
   if (fatura.status === "PAGA") return;
+
+  const planoFatura = await resolverPlanoPorNomeOuCodigo(fatura.plano);
 
   await prisma.$transaction(async (tx) => {
     await tx.faturaSaaS.update({
@@ -148,7 +230,19 @@ export async function pagarFaturaSaaS(ctx: Contexto, faturaId: string) {
     if (!deveBloquearPorInadimplencia(restantes)) {
       await tx.empresa.update({
         where: { id: ctx.empresaId },
-        data: { statusAssinatura: "ATIVA", bloqueadaMotivo: null },
+        data: {
+          statusAssinatura: "ATIVA",
+          bloqueadaMotivo: null,
+          ...(planoFatura
+            ? {
+                plano: planoFatura.codigo,
+                limiteUsuarios: planoFatura.limiteUsuarios,
+                limiteLeads: planoFatura.limiteLeads,
+                limiteEmpreendimentos: planoFatura.limiteEmpreendimentos,
+                valorMensal: planoFatura.valorMensal,
+              }
+            : {}),
+        },
       });
     }
 

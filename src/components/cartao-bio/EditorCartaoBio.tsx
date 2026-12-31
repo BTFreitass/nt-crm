@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
+import QRCode from "qrcode";
 import {
   Copy,
   ExternalLink,
@@ -65,11 +66,33 @@ export function EditorCartaoBio({
   const [ativo, setAtivo] = useState(inicial.ativo);
   const [pendente, startTransition] = useTransition();
 
-  const origemAtual =
-    typeof window !== "undefined" ? window.location.origin : "https://nt-crm-eight.vercel.app";
+  const origemPadrao =
+    (process.env.NEXT_PUBLIC_APP_URL || "https://nt-crm-eight.vercel.app").replace(/\/$/, "");
+  const [origemAtual, setOrigemAtual] = useState(origemPadrao);
   const urlPublica = `${origemAtual}/c/${slugSalvo}`;
-  const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=260x260&data=${encodeURIComponent(urlPublica)}`;
+  const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
   const slugAlteradoNaoSalvo = slug.replace(/-$/, "") !== slugSalvo;
+
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setOrigemAtual(window.location.origin);
+    }
+  }, []);
+
+  useEffect(() => {
+    let ativoEf = true;
+    QRCode.toDataURL(urlPublica, { width: 260, margin: 1 })
+      .then((data) => {
+        if (ativoEf) setQrDataUrl(data);
+      })
+      .catch(() => {
+        if (ativoEf) setQrDataUrl(null);
+      });
+    return () => {
+      ativoEf = false;
+    };
+  }, [urlPublica]);
 
   function carregarAvatar(file: File | null) {
     if (!file) return;
@@ -399,8 +422,14 @@ export function EditorCartaoBio({
               </CardDescription>
             </CardHeader>
             <CardContent className="flex flex-wrap items-center gap-4">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={qrUrl} alt="QR Code do Cartão Digital" className="size-28 rounded-lg border bg-white p-1.5" />
+              {qrDataUrl ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={qrDataUrl} alt="QR Code do Cartão Digital" className="size-28 rounded-lg border bg-white p-1.5" />
+              ) : (
+                <div className="flex size-28 items-center justify-center rounded-lg border bg-muted text-xs text-muted-foreground">
+                  Gerando QR…
+                </div>
+              )}
               <div className="space-y-2 text-xs">
                 <p className="font-mono text-muted-foreground">{urlPublica}</p>
                 <div className="flex flex-wrap gap-2">

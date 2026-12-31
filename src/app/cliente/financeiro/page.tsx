@@ -11,6 +11,10 @@ export const metadata: Metadata = { title: "Financeiro · Portal do Cliente" };
 export default async function ClienteFinanceiroPage() {
   const ctx = await exigirContexto("CLIENTE");
   const dados = await resumoPortalCliente(ctx);
+  // FUN-09: oculta boletos simulados (linha digitável fictícia 34191.09008) até integração bancária real
+  const boletosReais = dados.boletos.filter(
+    (b) => b.linhaDigitavel && !b.linhaDigitavel.startsWith("34191.09008"),
+  );
 
   return (
     <div className="grid gap-4">
@@ -20,13 +24,15 @@ export default async function ClienteFinanceiroPage() {
       </div>
       <Card>
         <CardHeader>
-          <CardTitle className="text-base">Meus boletos ({dados.boletos.length})</CardTitle>
+          <CardTitle className="text-base">Meus boletos ({boletosReais.length})</CardTitle>
         </CardHeader>
         <CardContent className="grid gap-3">
-          {dados.boletos.length === 0 ? (
-            <p className="text-sm text-muted-foreground">Nenhum boleto emitido ainda.</p>
+          {boletosReais.length === 0 ? (
+            <p className="text-sm text-muted-foreground">
+              Nenhum boleto bancário emitido para o seu contrato no momento. Em caso de dúvida, fale com a central de atendimento da construtora.
+            </p>
           ) : (
-            dados.boletos.map((b) => (
+            boletosReais.map((b) => (
               <div key={b.id} className="grid gap-2 rounded-md border p-3 text-sm">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>

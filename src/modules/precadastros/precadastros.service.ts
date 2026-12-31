@@ -50,33 +50,31 @@ export async function quadroPreCadastros(ctx: Contexto, filtro: unknown) {
   const f = filtroPreCadastrosSchema.parse(filtro);
   const situacoes = await listarSituacoes(ctx, "PRECADASTRO");
   const base = wherePre(ctx, { ...f, situacao: undefined });
-  const situacaoIds = situacoes.map((s) => s.id);
-  const [todosItens, totaisPorSituacao] = situacaoIds.length
-    ? await Promise.all([
-        prisma.preCadastro.findMany({
-          where: { AND: [base, { situacaoId: { in: situacaoIds } }] },
-          include: incluirLista,
-          orderBy: { criadoEm: "asc" },
-          take: 1000,
-        }),
-        prisma.preCadastro.groupBy({
-          by: ["situacaoId"],
-          where: base,
-          _count: { _all: true },
-        }),
-      ])
-    : [[], []];
+  if (!situacoes.length) return [];
 
-  const porSituacao = new Map<string, typeof todosItens>();
-  for (const item of todosItens) {
-    const lista = porSituacao.get(item.situacaoId) ?? [];
-    if (lista.length < 100) lista.push(item);
-    porSituacao.set(item.situacaoId, lista);
-  }
+  // FUN-05: busca até 100 cards mais recentes POR COLUNA em paralelo
+  const [listasPorColuna, totaisPorSituacao] = await Promise.all([
+    Promise.all(
+      situacoes.map((s) =>
+        prisma.preCadastro.findMany({
+          where: { AND: [base, { situacaoId: s.id }] },
+          include: incluirLista,
+          orderBy: { atualizadoEm: "desc" },
+          take: 100,
+        }),
+      ),
+    ),
+    prisma.preCadastro.groupBy({
+      by: ["situacaoId"],
+      where: base,
+      _count: { _all: true },
+    }),
+  ]);
+
   const totalMap = new Map(totaisPorSituacao.map((t) => [t.situacaoId, t._count._all]));
-  return situacoes.map((s) => ({
+  return situacoes.map((s, idx) => ({
     situacao: s,
-    itens: porSituacao.get(s.id) ?? [],
+    itens: listasPorColuna[idx] ?? [],
     total: totalMap.get(s.id) ?? 0,
   }));
 }

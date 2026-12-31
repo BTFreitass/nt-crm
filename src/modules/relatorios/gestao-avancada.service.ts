@@ -1,5 +1,6 @@
 import "server-only";
 import { prisma } from "@/lib/prisma";
+import { intervaloMesAtualSP } from "./metricas.regras";
 
 export type DadosGestaoAvancada = {
   cca: Array<{
@@ -51,13 +52,12 @@ export type DadosGestaoAvancada = {
 
 export async function obterDadosGestaoAvancada(empresaId: string): Promise<DadosGestaoAvancada> {
   const agora = new Date();
-  const inicioMes = new Date(Date.UTC(agora.getUTCFullYear(), agora.getUTCMonth(), 1, 0, 0, 0));
-  const competenciaAtual = `${agora.getUTCFullYear()}-${String(agora.getUTCMonth() + 1).padStart(2, "0")}`;
+  const { inicio: inicioMes, fim: fimMes, competencia: competenciaAtual } = intervaloMesAtualSP(agora);
   const em30 = new Date(agora.getTime() + 30 * 86_400_000);
   const em60 = new Date(agora.getTime() + 60 * 86_400_000);
   const em90 = new Date(agora.getTime() + 90 * 86_400_000);
 
-  const [pastas, lancamentos, comissoes, leadsMes, investimentos, squadsRaw, corretores] = await Promise.all([
+  const [pastas, lancamentos, comissoes, leadsMes, vendasMes, investimentos, squadsRaw, corretores] = await Promise.all([
     prisma.preCadastro.findMany({
       where: { empresaId },
       select: {
@@ -80,11 +80,28 @@ export async function obterDadosGestaoAvancada(empresaId: string): Promise<Dados
       take: 500,
     }),
     prisma.lead.findMany({
-      where: { empresaId, criadoEm: { gte: inicioMes } },
+      where: { empresaId, criadoEm: { gte: inicioMes, lt: fimMes } },
       select: {
         origem: true,
         corretorId: true,
-        reservas: { where: { ativa: true }, select: { valorTotal: true } },
+      },
+      take: 1000,
+    }),
+    // FUN-10: conta apenas vendas confirmadas (situacao.finaliza && !distratadaEm) no mês atual
+    prisma.reserva.findMany({
+      where: {
+        empresaId,
+        situacao: { finaliza: true },
+        distratadaEm: null,
+        OR: [
+          { vendidaEm: { gte: inicioMes, lt: fimMes } },
+          { vendidaEm: null, atualizadoEm: { gte: inicioMes, lt: fimMes } },
+        ],
+      },
+      select: {
+        corretorId: true,
+        valorTotal: true,
+        lead: { select: { origem: true } },
       },
       take: 1000,
     }),
@@ -122,15 +139,15 @@ export async function obterDadosGestaoAvancada(empresaId: string): Promise<Dados
     }))
     .sort((a, b) => b.total - a.total);
 
-  // Item 41: DRE mensal
+  // Item 41: DRE mensal (limitado estritamente ao mês corrente [inicioMes, fimMes) — FUN-11)
   const receitasMes = lancamentos
-    .filter((l) => l.tipo === "RECEITA" && l.vencimento >= inicioMes)
+    .filter((l) => l.tipo === "RECEITA" && l.vencimento >= inicioMes && l.vencimento < fimMes)
     .reduce((a, b) => a + Number(b.valor), 0);
   const despesasMes = lancamentos
-    .filter((l) => l.tipo === "DESPESA" && l.vencimento >= inicioMes)
+    .filter((l) => l.tipo === "DESPESA" && l.vencimento >= inicioMes && l.vencimento < fimMes)
     .reduce((a, b) => a + Number(b.valor), 0);
   const comissoesMes = comissoes
-    .filter((c) => c.criadoEm >= inicioMes)
+    .filter((c) => c.criadoEm >= inicioMes && c.criadoEm < fimMes)
     .reduce((a, b) => a + Number(b.valor), 0);
 
   // Item 42: Previsão Fluxo de Caixa 30/60/90d
@@ -142,7 +159,7 @@ export async function obterDadosGestaoAvancada(empresaId: string): Promise<Dados
   };
   const fluxoCaixa = [calcJanela(em30, "30 dias"), calcJanela(em60, "60 dias"), calcJanela(em90, "90 dias")];
 
-  // Item 43: ROI por Canal
+  // Item 43: ROI por Canal (vendas confirmadas do mês)
   const canaisMap = new Map<string, { investido: number; leads: number; vendas: number; vgv: number }>();
   for (const inv of investimentos) {
     canaisMap.set(inv.canal, { investido: Number(inv.valorInvestido), leads: 0, vendas: 0, vgv: 0 });
@@ -151,10 +168,13 @@ export async function obterDadosGestaoAvancada(empresaId: string): Promise<Dados
     const canal = l.origem || "Orgânico";
     const cur = canaisMap.get(canal) ?? { investido: 0, leads: 0, vendas: 0, vgv: 0 };
     cur.leads += 1;
-    if (l.reservas.length > 0) {
-      cur.vendas += l.reservas.length;
-      cur.vgv += l.reservas.reduce((acc, r) => acc + Number(r.valorTotal), 0);
-    }
+    canaisMap.set(canal, cur);
+  }
+  for (const v of vendasMes) {
+    const canal = v.lead?.origem || "Orgânico";
+    const cur = canaisMap.get(canal) ?? { investido: 0, leads: 0, vendas: 0, vgv: 0 };
+    cur.vendas += 1;
+    cur.vgv += Number(v.valorTotal);
     canaisMap.set(canal, cur);
   }
   const roiCanais = Array.from(canaisMap.entries())
@@ -175,15 +195,14 @@ export async function obterDadosGestaoAvancada(empresaId: string): Promise<Dados
     if (p.situacao.finaliza || s.includes("aprovad")) {
       aprovPorCorretor.set(p.corretorId, (aprovPorCorretor.get(p.corretorId) ?? 0) + 1);
     }
-    if (p.criadoEm >= inicioMes) {
+    if (p.criadoEm >= inicioMes && p.criadoEm < fimMes) {
       pastasMesPorCorretor.set(p.corretorId, (pastasMesPorCorretor.get(p.corretorId) ?? 0) + 1);
     }
   }
   const vgvPorCorretor = new Map<string, number>();
-  for (const l of leadsMes) {
-    if (!l.corretorId) continue;
-    const vgvLead = l.reservas.reduce((acc, r) => acc + Number(r.valorTotal), 0);
-    if (vgvLead > 0) vgvPorCorretor.set(l.corretorId, (vgvPorCorretor.get(l.corretorId) ?? 0) + vgvLead);
+  for (const v of vendasMes) {
+    const val = Number(v.valorTotal);
+    if (val > 0) vgvPorCorretor.set(v.corretorId, (vgvPorCorretor.get(v.corretorId) ?? 0) + val);
   }
   const medalhas = corretores
     .map((c) => {

@@ -216,7 +216,7 @@ export async function FichaPreCadastro({ perfil, id }: { perfil: Perfil; id: str
             <div>
               <p className="text-xs text-muted-foreground">Empreendimento</p>
               <p>{pc.empreendimento.nome}</p>
-              {pc.lead && (
+              {pc.lead && perfil !== "CORRESPONDENTE" && (
                 <Link href={`${base}/leads/${pc.lead.id}`} className="text-xs text-primary hover:underline">
                   Abrir lead
                 </Link>

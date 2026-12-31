@@ -9,11 +9,12 @@ import {
   type Contexto,
 } from "@/lib/scope";
 import { calcularValorMaximoPorRenda } from "@/modules/match/match.regras";
+import { chaveMesSP, dataReferenciaVenda, intervaloMesAtualSP, LIMITE_LEAD_PARADO_HORAS } from "@/modules/relatorios/metricas.regras";
 
 const MESES_CURTOS = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"];
 
 function chaveMes(d: Date): string {
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+  return chaveMesSP(d);
 }
 
 function rotuloMes(chave: string): string {
@@ -23,10 +24,8 @@ function rotuloMes(chave: string): string {
 
 export async function obterDashboardsExecutivos(ctx: Contexto) {
   const agora = new Date();
-  const corte48h = new Date(agora.getTime() - 48 * 3_600_000);
-  const inicioMesAtual = new Date(agora.getFullYear(), agora.getMonth(), 1);
-
-  const competenciaAtual = `${agora.getFullYear()}-${String(agora.getMonth() + 1).padStart(2, "0")}`;
+  const corte48h = new Date(agora.getTime() - LIMITE_LEAD_PARADO_HORAS * 3_600_000);
+  const { inicio: inicioMesAtual, competencia: competenciaAtual } = intervaloMesAtualSP(agora);
 
   const [
     leads,
@@ -66,6 +65,8 @@ export async function obterDashboardsExecutivos(ctx: Contexto) {
           valorTotal: true,
           ativa: true,
           criadoEm: true,
+          atualizadoEm: true,
+          vendidaEm: true,
           corretor: { select: { id: true, nome: true } },
           situacao: { select: { finaliza: true } },
           unidade: {
@@ -177,7 +178,8 @@ export async function obterDashboardsExecutivos(ctx: Contexto) {
     if (item) item.leads += 1;
   }
   for (const r of reservas) {
-    const item = mapaMes.get(chaveMes(r.criadoEm));
+    if (!r.situacao.finaliza) continue;
+    const item = mapaMes.get(chaveMes(dataReferenciaVenda(r)));
     if (item) {
       item.vendas += 1;
       item.vgv += Number(r.valorTotal);

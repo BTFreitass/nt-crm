@@ -182,7 +182,9 @@ export function CabecalhoLead({
               </Link>
             </Button>
           )}
-          {perfil !== "CORRESPONDENTE" && <BotaoPreCadastro perfil={perfil} base={base} leadId={lead.id} renda={renda} />}
+          {perfil !== "CORRESPONDENTE" && perfil !== "CONSORCIO" && (
+            <BotaoPreCadastro perfil={perfil} base={base} leadId={lead.id} renda={renda} />
+          )}
           {perfil !== "CORRESPONDENTE" && (
             <Button
               type="button"

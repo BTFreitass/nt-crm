@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { ErroNegocio } from "@/lib/result";
 import { escopoEmpreendimento, type Contexto } from "@/lib/scope";
 import { registrarDiferencas, registrarHistorico } from "@/modules/historico/historico.service";
+import { exigirLimitePlano } from "@/modules/saas/planos.service";
 import { podeGerenciarEmpreendimentos } from "./empreendimentos.policy";
 import { gerarNumeros, totaisEspelho } from "./empreendimentos.regras";
 import {
@@ -114,6 +115,7 @@ export async function salvarEmpreendimento(ctx: Contexto, id: string | null, dad
   return prisma.$transaction(async (tx) => {
     let emp;
     if (!id) {
+      await exigirLimitePlano(ctx.empresaId, "empreendimentos", tx);
       emp = await tx.empreendimento.create({ data: { ...d, empresaId: ctx.empresaId } });
       await registrarHistorico(tx, ctx, "Empreendimento", emp.id, "criado", null, emp.nome);
     } else {
