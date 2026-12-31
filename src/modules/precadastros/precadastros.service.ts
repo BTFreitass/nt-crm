@@ -47,13 +47,23 @@ export async function listarPreCadastros(ctx: Contexto, filtro: unknown) {
   return { itens, total, pagina: f.pagina, porPagina: POR_PAGINA };
 }
 
-export async function quadroPreCadastros(ctx: Contexto, filtro: unknown) {
+export async function quadroPreCadastros(
+  ctx: Contexto,
+  filtro: unknown,
+  paginacao?: { situacaoId?: string; skip?: number; take?: number },
+) {
   const f = filtroPreCadastrosSchema.parse(filtro);
-  const situacoes = await listarSituacoes(ctx, "PRECADASTRO");
+  const todasSituacoes = await listarSituacoes(ctx, "PRECADASTRO");
+  const situacoes = paginacao?.situacaoId
+    ? todasSituacoes.filter((s) => s.id === paginacao.situacaoId)
+    : todasSituacoes;
   const base = wherePre(ctx, { ...f, situacao: undefined });
   if (!situacoes.length) return [];
 
-  // FUN-05: busca até 100 cards mais recentes POR COLUNA em paralelo
+  const skip = Math.max(0, paginacao?.skip ?? 0);
+  const take = Math.min(100, Math.max(1, paginacao?.take ?? 100));
+
+  // FUN-05 + Etapa 7.10: busca paginada POR COLUNA + soma calculada no banco
   const [listasPorColuna, totaisPorSituacao] = await Promise.all([
     Promise.all(
       situacoes.map((s) =>
@@ -61,7 +71,8 @@ export async function quadroPreCadastros(ctx: Contexto, filtro: unknown) {
           where: { AND: [base, { situacaoId: s.id }] },
           include: incluirLista,
           orderBy: { atualizadoEm: "desc" },
-          take: 100,
+          skip,
+          take,
         }),
       ),
     ),
@@ -69,15 +80,28 @@ export async function quadroPreCadastros(ctx: Contexto, filtro: unknown) {
       by: ["situacaoId"],
       where: base,
       _count: { _all: true },
+      _sum: { valorFinanciamento: true, valorAvaliacao: true },
     }),
   ]);
 
-  const totalMap = new Map(totaisPorSituacao.map((t) => [t.situacaoId, t._count._all]));
-  return situacoes.map((s, idx) => ({
-    situacao: s,
-    itens: listasPorColuna[idx] ?? [],
-    total: totalMap.get(s.id) ?? 0,
-  }));
+  const aggMap = new Map(
+    totaisPorSituacao.map((t) => [
+      t.situacaoId,
+      {
+        total: t._count._all,
+        valor: Number(t._sum.valorFinanciamento ?? 0) || Number(t._sum.valorAvaliacao ?? 0),
+      },
+    ]),
+  );
+  return situacoes.map((s, idx) => {
+    const agg = aggMap.get(s.id);
+    return {
+      situacao: s,
+      itens: listasPorColuna[idx] ?? [],
+      total: agg?.total ?? 0,
+      valor: agg?.valor ?? 0,
+    };
+  });
 }
 
 /** Correspondentes associados ao empreendimento (ou todos da empresa, se não houver associação). */

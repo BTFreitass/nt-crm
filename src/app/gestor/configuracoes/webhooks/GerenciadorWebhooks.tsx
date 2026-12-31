@@ -8,6 +8,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
+import { DialogoConfirmacao } from "@/components/shared/DialogoConfirmacao";
 import { alternarWebhookAction, criarWebhookAction, excluirWebhookAction, executarVencimentosAction, testarWebhookAction } from "./actions";
 
 type WebhookUI = {
@@ -42,6 +43,7 @@ export function GerenciadorWebhooks({
   const [nome, setNome] = useState("");
   const [origem, setOrigem] = useState("Site");
   const [empreendimentoId, setEmpreendimentoId] = useState("");
+  const [excluindo, setExcluindo] = useState<WebhookUI | null>(null);
 
   function criar(e: React.FormEvent) {
     e.preventDefault();
@@ -195,13 +197,7 @@ export function GerenciadorWebhooks({
                         size="icon-sm"
                         variant="ghost"
                         disabled={pendente}
-                        onClick={() =>
-                          startTransition(async () => {
-                            const r = await excluirWebhookAction(w.id);
-                            if (!r.ok) toast.error(r.erro);
-                            else toast.success("Webhook excluído.");
-                          })
-                        }
+                        onClick={() => setExcluindo(w)}
                         title="Excluir"
                       >
                         <Trash2 className="size-4 text-destructive" />
@@ -297,6 +293,25 @@ export function GerenciadorWebhooks({
           )}
         </CardContent>
       </Card>
+      <DialogoConfirmacao
+        aberto={Boolean(excluindo)}
+        onFechar={() => setExcluindo(null)}
+        titulo="Excluir webhook?"
+        descricao={`O endpoint "${excluindo?.nome ?? ""}" deixará de receber novos leads imediatamente.`}
+        rotuloConfirmar="Excluir webhook"
+        destrutivo
+        carregando={pendente}
+        onConfirmar={() => {
+          if (!excluindo) return;
+          const alvo = excluindo;
+          startTransition(async () => {
+            const r = await excluirWebhookAction(alvo.id);
+            setExcluindo(null);
+            if (!r.ok) toast.error(r.erro);
+            else toast.success("Webhook excluído.");
+          });
+        }}
+      />
     </div>
   );
 }

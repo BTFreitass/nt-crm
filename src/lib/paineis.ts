@@ -26,7 +26,7 @@ export const PAINEIS: Record<Perfil, { rota: string; nome: string; descricao: st
   CORRESPONDENTE: { rota: "/correspondente", nome: "Correspondente", descricao: "Análise de crédito e repasse" },
   CONSORCIO: { rota: "/consorcio", nome: "Consórcio", descricao: "Simulador Virtus, cotas, lances e contemplações" },
   PDV: { rota: "/pdv", nome: "Ponto de Venda", descricao: "Recepção do estande e corretor da vez" },
-  CLIENTE: { rota: "/cliente", nome: "Portal do Cliente", descricao: "Suas unidades, boletos e obra" },
+  CLIENTE: { rota: "/cliente", nome: "Portal do Cliente", descricao: "Suas unidades, documentos e chamados" },
 };
 
 export const ROTA_PARA_PERFIL: { prefixo: string; perfil: Perfil }[] = (
@@ -304,11 +304,10 @@ export function menuDoPainel(perfil: Perfil, modulosDesativados: readonly string
       ];
       break;
     case "CLIENTE":
+      // Etapa 7.13: removidas promessas de boletos e cronograma de obra sem tela de gestão correspondente
       bruto = [
         { titulo: "Início", href: base },
         { titulo: "Minhas unidades", href: `${base}/unidades` },
-        { titulo: "Financeiro", href: `${base}/financeiro`, modulo: "financeiro" },
-        { titulo: "Obra", href: `${base}/obra` },
         { titulo: "Chamados", href: `${base}/chamados`, modulo: "pos_venda" },
       ];
       break;

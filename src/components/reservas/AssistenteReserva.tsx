@@ -6,6 +6,7 @@ import { Check, ChevronLeft, ChevronRight, Loader2, Plus, Trash2 } from "lucide-
 import { toast } from "sonner";
 import type { Perfil } from "@/generated/prisma/enums";
 import { criarReservaAction } from "@/app/actions/reservas";
+import { executarAcaoSegura } from "@/lib/acao-segura";
 import { formatarCpf, formatarMoeda, formatarTelefone } from "@/lib/format";
 import { NOME_SITUACAO_UNIDADE } from "@/modules/empreendimentos/empreendimentos.regras";
 import { cn } from "@/lib/utils";
@@ -110,17 +111,19 @@ export function AssistenteReserva({
   function confirmar() {
     setErro(null);
     startTransition(async () => {
-      const r = await criarReservaAction(perfil, {
-        unidadeId: unidade.id,
-        leadId: modoCliente === "lead" ? leadId : undefined,
-        pessoa: modoCliente === "novo" ? pessoa : undefined,
-        corretorId: corretorId || undefined,
-        preCadastroId: preCadastroId || undefined,
-        associados,
-        valorTotal: valor,
-        series: paraSeries(series),
-        observacoes,
-      });
+      const r = await executarAcaoSegura(() =>
+        criarReservaAction(perfil, {
+          unidadeId: unidade.id,
+          leadId: modoCliente === "lead" ? leadId : undefined,
+          pessoa: modoCliente === "novo" ? pessoa : undefined,
+          corretorId: corretorId || undefined,
+          preCadastroId: preCadastroId || undefined,
+          associados,
+          valorTotal: valor,
+          series: paraSeries(series),
+          observacoes,
+        }),
+      );
       if (!r.ok) return setErro(r.erro);
       toast.success("Reserva criada. O gestor foi avisado para aprovar.");
       router.push(`${base}/reservas/${r.data}`);

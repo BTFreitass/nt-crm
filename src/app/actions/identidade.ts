@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import type { Prisma } from "@/generated/prisma/client";
 import { exigirContexto } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { executar, type Resultado } from "@/lib/result";
+import { ErroNegocio, executar, type Resultado } from "@/lib/result";
 import { normalizarDominioProprio, normalizarPortalConfig, type PortalConfig } from "@/modules/portal/portal-config";
 import { invalidarCacheDominios, verificarDnsDominio } from "@/modules/portal/dominio.service";
 
@@ -21,16 +21,16 @@ export async function salvarIdentidadeAction(dados: {
   return executar(async () => {
     const ctx = await exigirContexto("GESTOR");
     const nome = dados.nome.trim();
-    if (nome.length < 2) throw new Error("Informe o nome comercial da empresa.");
+    if (nome.length < 2) throw new ErroNegocio("Informe o nome comercial da empresa.");
 
     const logoLimpa = dados.logoUrl?.trim() || null;
     if (logoLimpa && !/^https?:\/\//i.test(logoLimpa) && !logoLimpa.startsWith("/")) {
-      throw new Error("A URL da logo deve começar com https:// ou /.");
+      throw new ErroNegocio("A URL da logo deve começar com https:// ou /.");
     }
 
     const corLimpa = dados.corPrimaria?.trim() || null;
     if (corLimpa && !HEX_RE.test(corLimpa)) {
-      throw new Error("Informe uma cor válida em formato hexadecimal (ex.: #e3261c).");
+      throw new ErroNegocio("Informe uma cor válida em formato hexadecimal (ex.: #e3261c).");
     }
 
     const pixelLimpo = dados.pixelMetaId?.replace(/[^\d]/g, "").slice(0, 30) || null;
@@ -44,7 +44,7 @@ export async function salvarIdentidadeAction(dados: {
       const bruto = dados.portalConfig.dominioProprio.trim();
       const domNorm = normalizarDominioProprio(bruto);
       if (bruto && !domNorm) {
-        throw new Error("Domínio próprio inválido. Use apenas o endereço (ex.: crm.suaimobiliaria.com.br).");
+        throw new ErroNegocio("Domínio próprio inválido. Use apenas o endereço (ex.: crm.suaimobiliaria.com.br).");
       }
       if (domNorm) {
         const alvoSemWww = domNorm.startsWith("www.") ? domNorm.slice(4) : domNorm;
@@ -57,7 +57,7 @@ export async function salvarIdentidadeAction(dados: {
           return d && (d.startsWith("www.") ? d.slice(4) : d) === alvoSemWww;
         });
         if (conflito) {
-          throw new Error(`O domínio ${domNorm} já está vinculado a outra imobiliária.`);
+          throw new ErroNegocio(`O domínio ${domNorm} já está vinculado a outra imobiliária.`);
         }
       }
     }

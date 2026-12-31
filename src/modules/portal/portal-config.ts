@@ -21,29 +21,8 @@ export type PortalConfig = {
   depoimentos: DepoimentoPortal[];
 };
 
-export const DEPOIMENTOS_PADRAO: DepoimentoPortal[] = [
-  {
-    id: "dep-1",
-    autor: "Camila & Rodrigo Mendes",
-    perfil: "Financiamento Caixa · Casa própria",
-    texto: "Conseguimos aprovar nosso financiamento com subsídio e FGTS muito mais rápido do que imaginávamos. Atendimento transparente do começo às chaves!",
-    nota: 5,
-  },
-  {
-    id: "dep-2",
-    autor: "Marcelo Tavares",
-    perfil: "Consórcio Embracon · Imóvel",
-    texto: "Planejamos o lance embutido junto com o consultor e fomos contemplados no 4º mês sem pagar juros bancários. Recomendo de olhos fechados.",
-    nota: 5,
-  },
-  {
-    id: "dep-3",
-    autor: "Fernanda Costa",
-    perfil: "Consórcio Nacional Volkswagen · Veículo",
-    texto: "Simulação clara, parcela que coube no bolso e suporte total na contemplação até a retirada do carro 0 km.",
-    nota: 5,
-  },
-];
+/** 7.9: Sem depoimentos fictícios padrão — a seção só aparece quando a empresa cadastra os próprios. */
+export const DEPOIMENTOS_PADRAO: DepoimentoPortal[] = [];
 
 const HOSTNAME_RE = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/;
 

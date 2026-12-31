@@ -14,26 +14,30 @@ import { fetchExternoSeguro, validarUrlWebhookExternoComDns } from "@/lib/ssrf";
 
 /**
  * Envia mensagem WhatsApp real via integração configurada (Evolution API / Z-API / Cloud API)
- * ou retorna `modo: "web"` para abertura automática no WhatsApp Web, sempre registrando a interação no lead.
+ * ou retorna `modo: "web"` para abertura no WhatsApp Web.
+ * - 7.4: `nomeModelo` vai apenas para o histórico interno, nunca no texto enviado ao cliente.
+ * - 7.4: quando `apenasPrepararWeb` é true e o modo for `"web"`, não grava interação até o cliente confirmar abertura.
+ * - 7.12: todas as validações lançam `ErroNegocio`.
  */
 export async function enviarWhatsAppLeadAction(
   perfil: Perfil,
   leadId: string,
   mensagem: string,
+  opts?: { nomeModelo?: string; apenasPrepararWeb?: boolean },
 ): Promise<Resultado<{ modo: "api" | "web"; waUrl?: string }>> {
   return executar(async () => {
     const ctx = await exigirContexto(perfil);
     const texto = mensagem.trim();
-    if (!texto) throw new Error("Escreva uma mensagem antes de enviar.");
+    if (!texto) throw new ErroNegocio("Escreva uma mensagem antes de enviar.");
 
     const lead = await prisma.lead.findFirst({
       where: { id: leadId, ...escopoLead(ctx) },
       include: { pessoa: { select: { telefone: true } } },
     });
-    if (!lead) throw new Error("Lead não encontrado.");
+    if (!lead) throw new ErroNegocio("Lead não encontrado.");
 
     const fone = apenasDigitos(lead.pessoa.telefone);
-    if (!fone) throw new Error("Este lead não possui telefone cadastrado.");
+    if (!fone) throw new ErroNegocio("Este lead não possui telefone cadastrado.");
     const numeroIntl = fone.startsWith("55") ? fone : `55${fone}`;
 
     const cfg = await prisma.integracaoConfig.findUnique({
@@ -113,20 +117,56 @@ export async function enviarWhatsAppLeadAction(
       }
     }
 
+    const prefixoModelo = opts?.nomeModelo?.trim() ? `[Template: ${opts.nomeModelo.trim()}] ` : "";
+    const deveRegistrarAgora = modo === "api" || !opts?.apenasPrepararWeb;
+
+    if (deveRegistrarAgora) {
+      await prisma.interacao.create({
+        data: {
+          empresaId: ctx.empresaId,
+          leadId: lead.id,
+          usuarioId: ctx.usuarioId,
+          tipo: "WHATSAPP",
+          texto: modo === "api" ? `[API WhatsApp] ${prefixoModelo}${texto}` : `${prefixoModelo}${texto}`,
+        },
+      });
+      revalidatePath(PAINEIS[perfil].rota, "layout");
+    }
+
+    return {
+      modo,
+      waUrl: modo === "web" ? `https://wa.me/${numeroIntl}?text=${encodeURIComponent(texto)}` : undefined,
+    };
+  });
+}
+
+/** 7.4: Registra a interação de WhatsApp Web apenas após confirmação de que a janela foi aberta. */
+export async function registrarInteracaoWhatsAppWebAction(
+  perfil: Perfil,
+  leadId: string,
+  mensagem: string,
+  nomeModelo?: string,
+): Promise<Resultado<undefined>> {
+  return executar(async () => {
+    const ctx = await exigirContexto(perfil);
+    const texto = mensagem.trim();
+    if (!texto) throw new ErroNegocio("Mensagem vazia.");
+    const lead = await prisma.lead.findFirst({
+      where: { id: leadId, ...escopoLead(ctx) },
+      select: { id: true },
+    });
+    if (!lead) throw new ErroNegocio("Lead não encontrado.");
+    const prefixo = nomeModelo?.trim() ? `[Template: ${nomeModelo.trim()}] ` : "";
     await prisma.interacao.create({
       data: {
         empresaId: ctx.empresaId,
         leadId: lead.id,
         usuarioId: ctx.usuarioId,
         tipo: "WHATSAPP",
-        texto: modo === "api" ? `[API WhatsApp] ${texto}` : texto,
+        texto: `${prefixo}${texto}`,
       },
     });
-
     revalidatePath(PAINEIS[perfil].rota, "layout");
-    return {
-      modo,
-      waUrl: modo === "web" ? `https://wa.me/${numeroIntl}?text=${encodeURIComponent(texto)}` : undefined,
-    };
+    return undefined;
   });
 }

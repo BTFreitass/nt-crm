@@ -8,6 +8,8 @@ import type { z } from "zod";
 import { ChevronDown, Loader2, Save, TriangleAlert, UserRound } from "lucide-react";
 import { toast } from "sonner";
 import type { Perfil } from "@/generated/prisma/enums";
+import { executarAcaoSegura } from "@/lib/acao-segura";
+import { mesclarEnderecoCep } from "@/lib/cep";
 import { atualizarClientePreCadastroAction } from "@/app/actions/precadastros";
 import {
   dadosPessoaSchema,
@@ -86,22 +88,36 @@ export function FormDadosClientePreCadastro({
   const ehCasado = ehCasadoTexto(String(estadoCivilAtual ?? ""));
   const temDependentes = possuiDependentesAtual === "Sim";
 
+  const [ultimoCepBuscado, setUltimoCepBuscado] = useState<string>(() => apenasDigitos(String(inicial.cep ?? "")));
+
   async function buscarCep() {
     const cep = apenasDigitos(String(getValues("cep") ?? ""));
     if (cep.length !== 8) return;
+    // 7.5: Só busca se o CEP mudou e nunca apaga campo preenchido com vazio.
+    if (cep === ultimoCepBuscado) return;
     setBuscandoCep(true);
     try {
       const resp = await fetch(`https://viacep.com.br/ws/${cep}/json/`);
       const d = await resp.json();
       if (d.erro) toast.error("CEP não encontrado.");
       else {
-        setValue("endereco", d.logradouro || "");
-        setValue("bairro", d.bairro || "");
-        setValue("cidade", d.localidade || "");
-        setValue("uf", d.uf || "");
+        setUltimoCepBuscado(cep);
+        const mesclado = mesclarEnderecoCep(
+          {
+            endereco: String(getValues("endereco") ?? ""),
+            bairro: String(getValues("bairro") ?? ""),
+            cidade: String(getValues("cidade") ?? ""),
+            uf: String(getValues("uf") ?? ""),
+          },
+          d,
+        );
+        setValue("endereco", mesclado.endereco);
+        setValue("bairro", mesclado.bairro);
+        setValue("cidade", mesclado.cidade);
+        setValue("uf", mesclado.uf);
       }
     } catch {
-      toast.error("Não foi possível consultar o CEP agora.");
+      toast.error("Sem conexão. Não foi possível consultar o CEP agora.");
     } finally {
       setBuscandoCep(false);
     }
@@ -119,7 +135,7 @@ export function FormDadosClientePreCadastro({
     (dados) =>
       startTransition(async () => {
         setErro(null);
-        const r = await atualizarClientePreCadastroAction(perfil, preCadastroId, dados);
+        const r = await executarAcaoSegura(() => atualizarClientePreCadastroAction(perfil, preCadastroId, dados));
         if (!r.ok) return setErro(r.erro);
         toast.success("Dados do cliente atualizados.");
         router.refresh();

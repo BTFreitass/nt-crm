@@ -1,9 +1,11 @@
 "use client";
 
-import { useRef, useState, useTransition } from "react";
+import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { CheckCircle2, Eraser, FileSignature, Printer, ShieldCheck } from "lucide-react";
+import { CheckCircle2, FileSignature, Printer, ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
+import { executarAcaoSegura } from "@/lib/acao-segura";
+import { CanvasAssinatura } from "@/components/visitas/CanvasAssinatura";
 import { assinarDocumentoAction } from "./actions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -29,55 +31,22 @@ export function TelaAssinarPublica({
   assinaturaImagem: string | null;
 }) {
   const router = useRouter();
-  const canvasRef = useRef<HTMLCanvasElement>(null);
-  const [desenhando, setDesenhando] = useState(false);
-  const [temTraco, setTemTraco] = useState(false);
+  // 7.8: Usa CanvasAssinatura (que converte a escala de coordenadas em telas de celular)
+  const [assinaturaDataUrl, setAssinaturaDataUrl] = useState<string | null>(null);
   // Nunca pré-preenche o CPF em página pública (SEG-15): o signatário precisa digitá-lo para confirmar identidade.
   const [cpf, setCpf] = useState("");
   const [pendente, startTransition] = useTransition();
 
-  function pos(e: React.PointerEvent<HTMLCanvasElement>) {
-    const rect = canvasRef.current!.getBoundingClientRect();
-    return { x: e.clientX - rect.left, y: e.clientY - rect.top };
-  }
-
-  function iniciar(e: React.PointerEvent<HTMLCanvasElement>) {
-    const ctx = canvasRef.current?.getContext("2d");
-    if (!ctx) return;
-    const p = pos(e);
-    ctx.strokeStyle = "#111827";
-    ctx.lineWidth = 2.2;
-    ctx.lineCap = "round";
-    ctx.beginPath();
-    ctx.moveTo(p.x, p.y);
-    setDesenhando(true);
-    setTemTraco(true);
-  }
-
-  function mover(e: React.PointerEvent<HTMLCanvasElement>) {
-    if (!desenhando) return;
-    const ctx = canvasRef.current?.getContext("2d");
-    if (!ctx) return;
-    const p = pos(e);
-    ctx.lineTo(p.x, p.y);
-    ctx.stroke();
-  }
-
-  function limpar() {
-    const c = canvasRef.current;
-    if (!c) return;
-    c.getContext("2d")?.clearRect(0, 0, c.width, c.height);
-    setTemTraco(false);
-  }
-
   function confirmar() {
-    if (!temTraco || !canvasRef.current) {
+    if (!assinaturaDataUrl) {
       toast.error("Desenhe sua assinatura no quadro antes de confirmar.");
       return;
     }
-    const img = canvasRef.current.toDataURL("image/png");
     startTransition(async () => {
-      const res = await assinarDocumentoAction(token, { cpfConfirmado: cpf, assinaturaImagem: img });
+      const res = await executarAcaoSegura(async () => {
+        const r = await assinarDocumentoAction(token, { cpfConfirmado: cpf, assinaturaImagem: assinaturaDataUrl });
+        return r.ok ? { ok: true as const, data: undefined } : r;
+      });
       if (!res.ok) return void toast.error(res.erro);
       toast.success("Documento assinado com sucesso!");
       router.refresh();
@@ -140,26 +109,10 @@ export function TelaAssinarPublica({
       </div>
 
       <div className="grid gap-1.5">
-        <div className="flex items-center justify-between">
-          <Label className="text-xs">Desenhe sua assinatura abaixo (dedo ou mouse) *</Label>
-          <button
-            type="button"
-            onClick={limpar}
-            className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
-          >
-            <Eraser className="size-3.5" /> Limpar
-          </button>
+        <Label className="text-xs">Desenhe sua assinatura abaixo (dedo ou mouse) *</Label>
+        <div className="max-w-xl">
+          <CanvasAssinatura onChange={setAssinaturaDataUrl} />
         </div>
-        <canvas
-          ref={canvasRef}
-          width={560}
-          height={150}
-          onPointerDown={iniciar}
-          onPointerMove={mover}
-          onPointerUp={() => setDesenhando(false)}
-          onPointerLeave={() => setDesenhando(false)}
-          className="w-full max-w-xl cursor-crosshair touch-none rounded-lg border-2 border-dashed bg-white"
-        />
       </div>
 
       <Button type="button" disabled={pendente} onClick={confirmar} className="w-fit gap-2">

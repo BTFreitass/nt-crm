@@ -8,6 +8,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
+import { DialogoConfirmacao } from "@/components/shared/DialogoConfirmacao";
 import { alternarMembroFilaAction, excluirFilaAction, salvarFilaAction } from "./actions";
 
 type Opcao = { id: string; nome: string };
@@ -47,6 +48,7 @@ export function GerenciadorFilas({
   const [prioridade, setPrioridade] = useState("0");
   const [ativa, setAtiva] = useState(true);
   const [selecionados, setSelecionados] = useState<string[]>([]);
+  const [excluindo, setExcluindo] = useState<FilaUI | null>(null);
 
   function limpar() {
     setEditandoId(null);
@@ -191,13 +193,7 @@ export function GerenciadorFilas({
                     size="icon-sm"
                     variant="ghost"
                     disabled={pendente}
-                    onClick={() =>
-                      startTransition(async () => {
-                        const r = await excluirFilaAction(f.id);
-                        if (!r.ok) toast.error(r.erro);
-                        else toast.success("Fila removida.");
-                      })
-                    }
+                    onClick={() => setExcluindo(f)}
                     title="Excluir fila"
                   >
                     <Trash2 className="size-4 text-destructive" />
@@ -247,6 +243,25 @@ export function GerenciadorFilas({
           ))
         )}
       </div>
+      <DialogoConfirmacao
+        aberto={Boolean(excluindo)}
+        onFechar={() => setExcluindo(null)}
+        titulo="Excluir fila de distribuição?"
+        descricao={`Tem certeza que deseja excluir a fila "${excluindo?.nome ?? ""}"? Leads novos não usarão mais esta roleta.`}
+        rotuloConfirmar="Excluir fila"
+        destrutivo
+        carregando={pendente}
+        onConfirmar={() => {
+          if (!excluindo) return;
+          const alvo = excluindo;
+          startTransition(async () => {
+            const r = await excluirFilaAction(alvo.id);
+            setExcluindo(null);
+            if (!r.ok) toast.error(r.erro);
+            else toast.success("Fila removida.");
+          });
+        }}
+      />
     </div>
   );
 }

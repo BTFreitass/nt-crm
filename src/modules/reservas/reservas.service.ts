@@ -62,11 +62,21 @@ export async function listarReservas(ctx: Contexto, filtro: unknown) {
   return { itens, total, valorTotal: Number(soma._sum.valorTotal ?? 0), pagina: f.pagina, porPagina: POR_PAGINA };
 }
 
-export async function quadroReservas(ctx: Contexto, filtro: unknown) {
+export async function quadroReservas(
+  ctx: Contexto,
+  filtro: unknown,
+  paginacao?: { situacaoId?: string; skip?: number; take?: number },
+) {
   const f = filtroReservasSchema.parse(filtro);
-  const situacoes = await listarSituacoes(ctx, "RESERVA");
+  const todasSituacoes = await listarSituacoes(ctx, "RESERVA");
+  const situacoes = paginacao?.situacaoId
+    ? todasSituacoes.filter((s) => s.id === paginacao.situacaoId)
+    : todasSituacoes;
   const base = whereReservas(ctx, { ...f, situacao: undefined, status: undefined });
   if (!situacoes.length) return [];
+
+  const skip = Math.max(0, paginacao?.skip ?? 0);
+  const take = Math.min(100, Math.max(1, paginacao?.take ?? 100));
 
   const [listasPorColuna, totaisPorSituacao] = await Promise.all([
     Promise.all(
@@ -75,7 +85,8 @@ export async function quadroReservas(ctx: Contexto, filtro: unknown) {
           where: { AND: [base, { situacaoId: s.id }] },
           include: incluirLista,
           orderBy: { atualizadoEm: "desc" },
-          take: 100,
+          skip,
+          take,
         }),
       ),
     ),

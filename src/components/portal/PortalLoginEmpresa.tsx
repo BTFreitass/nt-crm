@@ -33,7 +33,8 @@ import type { z } from "zod";
 import { loginSchema } from "@/modules/auth/auth.schema";
 import { loginAction } from "@/app/(auth)/actions";
 import { capturarLeadPortalAction } from "@/app/actions/portal";
-import { DEPOIMENTOS_PADRAO, type PortalConfig } from "@/modules/portal/portal-config";
+import { executarAcaoSegura } from "@/lib/acao-segura";
+import { type PortalConfig } from "@/modules/portal/portal-config";
 import { AssistenteSiteWidget } from "@/components/portal/AssistenteSiteWidget";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 
@@ -141,14 +142,16 @@ export function PortalLoginEmpresa({ empresa }: { empresa: DadosPortalEmpresa })
       return;
     }
     startLeadTransition(async () => {
-      const r = await capturarLeadPortalAction(empresa.slug, {
-        nome: leadNome.trim(),
-        telefone: leadTelefone.trim(),
-        interesse: leadInteresse,
-        empreendimentoId: leadEmpreendimentoId || undefined,
-        renda: leadRenda.trim() || undefined,
-        mensagem: leadMensagem.trim() || undefined,
-      });
+      const r = await executarAcaoSegura(() =>
+        capturarLeadPortalAction(empresa.slug, {
+          nome: leadNome.trim(),
+          telefone: leadTelefone.trim(),
+          interesse: leadInteresse,
+          empreendimentoId: leadEmpreendimentoId || undefined,
+          renda: leadRenda.trim() || undefined,
+          mensagem: leadMensagem.trim() || undefined,
+        }),
+      );
       if (!r.ok) {
         setLeadErro(r.erro);
         return;
@@ -171,7 +174,8 @@ export function PortalLoginEmpresa({ empresa }: { empresa: DadosPortalEmpresa })
   const parcelaConsorcioReduzida = Math.round((cartaConsorcioSugerida * 1.185) / 180 * 0.5);
 
   const cfg = empresa.portalConfig;
-  const depoimentosExibir = cfg.depoimentos.length > 0 ? cfg.depoimentos : DEPOIMENTOS_PADRAO;
+  // 7.9: Nunca exibir depoimentos inventados — somente os cadastrados pela própria empresa.
+  const depoimentosExibir = cfg.depoimentos;
   const whatsDigitos = cfg.whatsapp.replace(/\D/g, "");
   const whatsHref = whatsDigitos
     ? `https://wa.me/${whatsDigitos.startsWith("55") ? whatsDigitos : `55${whatsDigitos}`}?text=${encodeURIComponent(
@@ -193,7 +197,7 @@ export function PortalLoginEmpresa({ empresa }: { empresa: DadosPortalEmpresa })
   const enviar = form.handleSubmit((dados) =>
     startTransition(async () => {
       setErro(null);
-      const r = await loginAction(dados);
+      const r = await executarAcaoSegura(() => loginAction(dados));
       if (!r.ok) return setErro(r.erro);
       if (r.data.exigeTotp) {
         setPedir2fa(true);

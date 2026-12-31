@@ -5,7 +5,12 @@ import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from
 import { ArrowLeft, ExternalLink, Loader2, Lock, MessageSquare, RefreshCw, Search, UserPlus, Users, X } from "lucide-react";
 import { toast } from "sonner";
 import type { Perfil } from "@/generated/prisma/enums";
-import { enviarMensagemAction, listarMensagensAction, type MensagemChat } from "@/app/actions/mensagens";
+import {
+  enviarMensagemAction,
+  listarMensagensPaginadasAction,
+  type MensagemChat,
+} from "@/app/actions/mensagens";
+import { executarAcaoSegura } from "@/lib/acao-segura";
 import type { ContatoChatDireto, ConversaInbox, EntidadeChat } from "@/modules/mensagens/mensagens.service";
 import { Chat } from "@/components/shared/Chat";
 import { Badge } from "@/components/ui/badge";
@@ -105,10 +110,18 @@ export function CentralMensagens({
   // VIS-25: no mobile (< lg), mostra 1 painel por vez (lista OU conversa ativa)
   const [mostrarChatMobile, setMostrarChatMobile] = useState<boolean>(Boolean(chatInicial));
   const [mensagens, setMensagens] = useState<MensagemChat[]>([]);
+  const [chaveMensagens, setChaveMensagens] = useState<string | null>(null);
+  const [temMaisAntigas, setTemMaisAntigas] = useState(false);
+  const [carregandoAntigas, setCarregandoAntigas] = useState(false);
   const [texto, setTexto] = useState("");
   const [carregandoChat, setCarregandoChat] = useState(false);
   const [enviando, startTransition] = useTransition();
   const fimRef = useRef<HTMLDivElement>(null);
+  const reqIdRef = useRef(0);
+
+  // 7.3B: nunca exibir mensagens de uma conversa anterior enquanto a nova carrega
+  const mensagensExibidas = chaveMensagens === selecionadaChave ? mensagens : [];
+  const temMaisExibido = chaveMensagens === selecionadaChave && temMaisAntigas;
 
   const selecionada = useMemo(
     () => conversas.find((c) => c.chave === selecionadaChave) ?? null,
@@ -167,11 +180,17 @@ export function CentralMensagens({
 
   const carregarMensagens = useCallback(
     async (conv: ConversaInbox) => {
+      const reqId = ++reqIdRef.current;
       setCarregandoChat(true);
-      const res = await listarMensagensAction(perfil, conv.entidade, conv.entidadeId);
+      const res = await executarAcaoSegura(() =>
+        listarMensagensPaginadasAction(perfil, conv.entidade, conv.entidadeId),
+      );
+      if (reqId !== reqIdRef.current) return;
       setCarregandoChat(false);
       if (res.ok) {
-        setMensagens(res.data);
+        setChaveMensagens(conv.chave);
+        setMensagens(res.data.mensagens);
+        setTemMaisAntigas(res.data.temMais);
       } else {
         toast.error(res.erro);
       }
@@ -179,15 +198,50 @@ export function CentralMensagens({
     [perfil],
   );
 
+  const carregarAnteriores = useCallback(async () => {
+    if (!selecionada || carregandoAntigas || !temMaisAntigas || mensagens.length === 0) return;
+    const maisAntiga = mensagens[0];
+    if (!maisAntiga) return;
+    const reqId = reqIdRef.current;
+    setCarregandoAntigas(true);
+    const res = await executarAcaoSegura(() =>
+      listarMensagensPaginadasAction(perfil, selecionada.entidade, selecionada.entidadeId, {
+        antesDe: maisAntiga.criadoEm,
+      }),
+    );
+    if (reqId !== reqIdRef.current) return;
+    setCarregandoAntigas(false);
+    if (!res.ok) {
+      toast.error(res.erro);
+      return;
+    }
+    setTemMaisAntigas(res.data.temMais);
+    setMensagens((prev) => {
+      const existentes = new Set(prev.map((m) => m.id));
+      const novas = res.data.mensagens.filter((m) => !existentes.has(m.id));
+      return [...novas, ...prev];
+    });
+  }, [perfil, selecionada, carregandoAntigas, temMaisAntigas, mensagens]);
+
   useEffect(() => {
+    const reqId = ++reqIdRef.current;
     if (!selecionada) return;
     let ativo = true;
+    const conv = selecionada;
     (async () => {
       setCarregandoChat(true);
-      const res = await listarMensagensAction(perfil, selecionada.entidade, selecionada.entidadeId);
-      if (!ativo) return;
+      const res = await executarAcaoSegura(() =>
+        listarMensagensPaginadasAction(perfil, conv.entidade, conv.entidadeId),
+      );
+      if (!ativo || reqId !== reqIdRef.current) return;
       setCarregandoChat(false);
-      if (res.ok) setMensagens(res.data);
+      if (res.ok) {
+        setChaveMensagens(conv.chave);
+        setMensagens(res.data.mensagens);
+        setTemMaisAntigas(res.data.temMais);
+      } else {
+        toast.error(res.erro);
+      }
     })();
     return () => {
       ativo = false;
@@ -202,27 +256,36 @@ export function CentralMensagens({
     if (!selecionada) return;
     const msg = (conteudo ?? texto).trim();
     if (!msg) return;
+    const convAtual = selecionada;
+    const reqId = reqIdRef.current;
     startTransition(async () => {
-      const res = await enviarMensagemAction(perfil, selecionada.entidade, selecionada.entidadeId, msg);
+      const res = await executarAcaoSegura(() =>
+        enviarMensagemAction(perfil, convAtual.entidade, convAtual.entidadeId, msg),
+      );
       if (!res.ok) {
         toast.error(res.erro);
         return;
       }
       setTexto("");
-      const atualizadas = await listarMensagensAction(perfil, selecionada.entidade, selecionada.entidadeId);
+      const atualizadas = await executarAcaoSegura(() =>
+        listarMensagensPaginadasAction(perfil, convAtual.entidade, convAtual.entidadeId),
+      );
+      if (reqId !== reqIdRef.current) return;
       if (atualizadas.ok) {
-        setMensagens(atualizadas.data);
-        const ultima = atualizadas.data[atualizadas.data.length - 1];
+        setChaveMensagens(convAtual.chave);
+        setMensagens(atualizadas.data.mensagens);
+        setTemMaisAntigas(atualizadas.data.temMais);
+        const ultima = atualizadas.data.mensagens[atualizadas.data.mensagens.length - 1];
         if (ultima) {
           setConversas((prev) =>
             prev.map((c) =>
-              c.chave === selecionada.chave
+              c.chave === convAtual.chave
                 ? {
                     ...c,
                     ultimaMensagem: ultima.texto,
                     ultimoAutor: ultima.autor,
                     ultimaDataIso: ultima.criadoEm,
-                    totalMensagens: atualizadas.data.length,
+                    totalMensagens: Math.max(c.totalMensagens + 1, atualizadas.data.mensagens.length),
                   }
                 : c,
             ),
@@ -528,7 +591,27 @@ export function CentralMensagens({
                     </button>
                   ))}
                 </div>
-                {carregandoChat && mensagens.length === 0 ? (
+                {temMaisExibido && !carregandoChat && (
+                  <div className="flex justify-center">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      className="h-7 text-xs"
+                      disabled={carregandoAntigas}
+                      onClick={() => void carregarAnteriores()}
+                    >
+                      {carregandoAntigas ? (
+                        <>
+                          <Loader2 className="mr-1.5 size-3.5 animate-spin" /> Carregando anteriores…
+                        </>
+                      ) : (
+                        "Carregar mensagens anteriores"
+                      )}
+                    </Button>
+                  </div>
+                )}
+                {(carregandoChat || chaveMensagens !== selecionada.chave) && mensagensExibidas.length === 0 ? (
                   <div className="flex items-center justify-center gap-2 py-12 text-xs text-muted-foreground">
                     <Loader2 className="size-4 animate-spin" /> Carregando conversa…
                   </div>
@@ -539,7 +622,7 @@ export function CentralMensagens({
                     entidade={selecionada.entidade}
                     id={selecionada.entidadeId}
                     usuarioId={usuarioId}
-                    iniciais={mensagens}
+                    iniciais={mensagensExibidas}
                     permitirImagem
                     placeholder={
                       selecionada.entidade === "Direto"

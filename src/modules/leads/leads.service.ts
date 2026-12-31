@@ -122,10 +122,14 @@ export async function listarCorretores(ctx: Contexto, db: Tx | typeof prisma = p
   });
 }
 
-/** Quadro kanban: situações ativas e os leads de cada uma (até 100 por coluna), com valor estimado do imóvel. */
-export async function quadroKanban(ctx: Contexto, filtroBruto: unknown) {
+/** Quadro kanban: situações ativas e os leads de cada uma (paginado por coluna), com valor estimado do imóvel. */
+export async function quadroKanban(
+  ctx: Contexto,
+  filtroBruto: unknown,
+  paginacao?: { situacaoId?: string; skip?: number; take?: number },
+) {
   const f = filtroLeadsSchema.parse(filtroBruto);
-  const [situacoes, tabelasAtivas] = await Promise.all([
+  const [todasSituacoes, tabelasAtivas] = await Promise.all([
     listarSituacoes(ctx, "LEAD"),
     prisma.tabelaPreco.findMany({
       where: { empresaId: ctx.empresaId, ativa: true },
@@ -135,6 +139,9 @@ export async function quadroKanban(ctx: Contexto, filtroBruto: unknown) {
       },
     }),
   ]);
+  const situacoes = paginacao?.situacaoId
+    ? todasSituacoes.filter((s) => s.id === paginacao.situacaoId)
+    : todasSituacoes;
 
   const menorPrecoPorEmp = new Map<string, number>();
   for (const t of tabelasAtivas) {
@@ -148,7 +155,10 @@ export async function quadroKanban(ctx: Contexto, filtroBruto: unknown) {
   const base = whereLeads(ctx, { ...f, situacao: undefined, grupo: undefined });
   if (!situacoes.length) return { colunas: [], filtro: f, menorPrecoPorEmp };
 
-  // FUN-05: busca até 100 leads mais recentes POR COLUNA em paralelo (nunca some coluna com >1000 leads totais)
+  const skip = Math.max(0, paginacao?.skip ?? 0);
+  const take = Math.min(100, Math.max(1, paginacao?.take ?? 100));
+
+  // FUN-05 + Etapa 7.10: busca paginada POR COLUNA em paralelo com total exato no banco
   const [listasPorColuna, totaisPorSituacao] = await Promise.all([
     Promise.all(
       situacoes.map((s) =>
@@ -171,7 +181,8 @@ export async function quadroKanban(ctx: Contexto, filtroBruto: unknown) {
             },
           },
           orderBy: { atualizadoEm: "desc" },
-          take: 100,
+          skip,
+          take,
         }),
       ),
     ),

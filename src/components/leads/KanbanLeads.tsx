@@ -5,6 +5,7 @@ import { exigirContexto } from "@/lib/auth";
 import { diasDesde, formatarTelefone } from "@/lib/format";
 import { agoraMs } from "@/lib/datas";
 import { PAINEIS } from "@/lib/paineis";
+import { ultimasMudancasSituacao } from "@/modules/historico/historico.service";
 import { opcoesLeads, quadroKanban } from "@/modules/leads/leads.service";
 import { podeTransferirLead } from "@/modules/leads/leads.policy";
 import { calcularParcelaEstimada, calcularValorMaximoPorRenda } from "@/modules/match/match.regras";
@@ -36,6 +37,8 @@ export async function KanbanLeads({
   const base = PAINEIS[perfil].rota;
   const filtro = planificar(searchParams);
   const [{ colunas, menorPrecoPorEmp }, opcoes] = await Promise.all([quadroKanban(ctx, filtro), opcoesLeads(ctx)]);
+  const todosLeadIds = colunas.flatMap((c) => c.leads.map((l) => l.id));
+  const ultMudancaLead = await ultimasMudancasSituacao(ctx.empresaId, "Lead", todosLeadIds);
   const agora = agoraMs();
   const qs = new URLSearchParams(
     Object.entries(filtro).filter(([k, v]) => v && k !== "pagina") as [string, string][],
@@ -80,6 +83,7 @@ export async function KanbanLeads({
         entidade="Lead"
         usuarioId={ctx.usuarioId}
         superAdmin={Boolean(ctx.superAdmin)}
+        filtroServidor={filtro}
         colunas={colunas.map((c) => ({
           id: c.situacao.id,
           nome: c.situacao.nome,
@@ -112,9 +116,10 @@ export async function KanbanLeads({
               id: l.id,
               titulo: l.pessoa.nome,
               linhas: [formatarTelefone(l.pessoa.telefone), l.empreendimento?.nome ?? ""],
+              empreendimento: l.empreendimento?.nome ?? null,
               indicador: temperatura,
               responsavel: l.corretor?.nome ?? null,
-              dias: diasDesde(l.criadoEm),
+              dias: diasDesde(ultMudancaLead.get(l.id) ?? l.criadoEm),
               vencido: !!l.vencimentoEm && l.vencimentoEm.getTime() < agora,
               chatTarget,
               valorImovel,

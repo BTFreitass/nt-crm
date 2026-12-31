@@ -42,6 +42,7 @@ import {
 import { toast } from "sonner";
 import type { Perfil } from "@/generated/prisma/enums";
 import { cancelarAction, criarColunaKanbanAction, excluirColunaKanbanAction, moverAction, renomearColunaKanbanAction, reordenarColunasKanbanAction } from "@/app/actions/workflow";
+import { carregarMaisKanbanAction } from "@/app/actions/kanban";
 import { excluirLeadAction } from "@/app/actions/leads";
 import { excluirPreCadastroAction } from "@/app/actions/precadastros";
 import { listarMensagensAction, type MensagemChat } from "@/app/actions/mensagens";
@@ -57,6 +58,7 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { executarAcaoSegura } from "@/lib/acao-segura";
 import { Textarea } from "@/components/ui/textarea";
 
 const CORES_COLUNA = ["#0ea5e9", "#3b82f6", "#6366f1", "#8b5cf6", "#14b8a6", "#16a34a", "#eab308", "#f59e0b", "#f97316", "#dc2626", "#ec4899", "#64748b"];
@@ -65,6 +67,8 @@ export type CardKanban = {
   id: string;
   titulo: string;
   linhas: string[];
+  /** Nome explícito do empreendimento (corrige filtro Empreendimento que antes lia linhas[0] — Etapa 7.10). */
+  empreendimento?: string | null;
   indicador?: string;
   dias: number;
   responsavel?: string | null;
@@ -144,6 +148,8 @@ export type ColunaKanban = {
   cancela: boolean;
   permiteAnexoEtapa?: boolean;
   total: number;
+  /** Soma financeira calculada diretamente no banco para toda a coluna (Etapa 7.10). */
+  valorTotalBanco?: number;
   itens: CardKanban[];
 };
 
@@ -536,6 +542,7 @@ export function QuadroKanban({
   entidade,
   usuarioId,
   superAdmin = false,
+  filtroServidor = {},
   colunas: inicial,
 }: {
   perfil: Perfil;
@@ -544,6 +551,7 @@ export function QuadroKanban({
   entidade: EntidadeWorkflow;
   usuarioId?: string;
   superAdmin?: boolean;
+  filtroServidor?: Record<string, string | undefined>;
   colunas: ColunaKanban[];
 }) {
   const router = useRouter();
@@ -552,6 +560,39 @@ export function QuadroKanban({
   if (inicial !== anteriorProps) {
     setAnteriorProps(inicial);
     setColunas(inicial);
+  }
+  const [carregandoMaisColuna, setCarregandoMaisColuna] = useState<string | null>(null);
+
+  async function carregarMaisColuna(coluna: ColunaKanban) {
+    if (carregandoMaisColuna) return;
+    setCarregandoMaisColuna(coluna.id);
+    const r = await executarAcaoSegura(() =>
+      carregarMaisKanbanAction(perfil, entidade, coluna.id, coluna.itens.length, filtroServidor),
+    );
+    setCarregandoMaisColuna(null);
+    if (!r.ok) {
+      toast.error(r.erro);
+      return;
+    }
+    setColunas((prev) =>
+      prev.map((c) => {
+        if (c.id !== coluna.id) return c;
+        const existentes = new Set(c.itens.map((i) => i.id));
+        const novos = r.data.itens.filter((i) => !existentes.has(i.id));
+        return { ...c, total: r.data.total, itens: [...c.itens, ...novos] };
+      }),
+    );
+  }
+
+  function buscarNoServidor() {
+    const params = new URLSearchParams(
+      Object.entries(filtroServidor).filter(([, v]) => Boolean(v)) as [string, string][],
+    );
+    const q = buscaRapida.trim();
+    if (q) params.set("q", q);
+    else params.delete("q");
+    const qs = params.toString();
+    router.push(`${base}/${rota}/kanban${qs ? `?${qs}` : ""}`);
   }
   const [mesFiltro, setMesFiltro] = useState<string>("TODOS");
   const [agruparPorMes, setAgruparPorMes] = useState<boolean>(true);
@@ -916,7 +957,7 @@ export function QuadroKanban({
     const set = new Set<string>();
     for (const col of colunas) {
       for (const it of col.itens) {
-        const emp = it.linhas[0]?.trim();
+        const emp = (it.empreendimento !== undefined ? it.empreendimento : it.linhas[0])?.trim();
         if (emp) set.add(emp);
       }
     }
@@ -954,7 +995,7 @@ export function QuadroKanban({
     if (tagFiltro !== "TODOS" && !(it.tags ?? []).includes(tagFiltro)) return false;
     if (mesFiltro !== "TODOS" && it.mesChave !== mesFiltro) return false;
     if (corretorFiltro !== "TODOS" && (it.responsavel?.trim() ?? "") !== corretorFiltro) return false;
-    if (empFiltro !== "TODOS" && (it.linhas[0]?.trim() ?? "") !== empFiltro) return false;
+    if (empFiltro !== "TODOS" && ((it.empreendimento !== undefined ? it.empreendimento : it.linhas[0])?.trim() ?? "") !== empFiltro) return false;
     if (periodoFiltro === "HOJE" && it.dias > 0) return false;
     if (periodoFiltro === "7D" && it.dias > 7) return false;
     if (periodoFiltro === "30D" && it.dias > 30) return false;
@@ -996,7 +1037,10 @@ export function QuadroKanban({
     setColunas((e) => moverLocal(e, id, de, para));
     startTransition(async () => {
       ultimaAcaoLocalRef.current = Date.now();
-      const r = await chamada();
+      const r = await executarAcaoSegura(async () => {
+        const res = await chamada();
+        return res.ok ? { ok: true as const, data: undefined } : res;
+      });
       if (!r.ok) {
         setColunas(anterior);
         toast.error(r.erro);
@@ -1068,8 +1112,14 @@ export function QuadroKanban({
       const final = ehColunaFinal(c);
       const lista = c.itens.filter((it) => passaFiltrosBase(it, final));
       qtd += semFiltroCard ? c.total : lista.length;
+      if (semFiltroCard && c.valorTotalBanco !== undefined && c.valorTotalBanco > 0) {
+        valor += c.valorTotalBanco;
+      } else {
+        for (const it of lista) {
+          valor += it.valorImovel ?? 0;
+        }
+      }
       for (const it of lista) {
-        valor += it.valorImovel ?? 0;
         if (it.vencido) vencidos += 1;
         if (!final && it.dias >= 2) {
           parados48h += 1;
@@ -1228,16 +1278,34 @@ export function QuadroKanban({
       {(mostrarFiltros || temFiltroAtivo) && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-card px-3 py-2 text-xs">
           <div className="flex flex-wrap items-center gap-2">
-            <div className="relative min-w-44 flex-1 sm:max-w-56">
-              <Search className="pointer-events-none absolute left-2 top-1.5 size-3.5 text-muted-foreground" />
-              <input
-                type="search"
-                aria-label="Filtrar rápido no quadro"
-                value={buscaRapida}
-                onChange={(e) => setBuscaRapida(e.target.value)}
-                placeholder="Buscar no quadro…"
-                className="h-7 w-full rounded-md border bg-background pl-7 pr-2 text-xs focus:outline-none focus:ring-1 focus:ring-primary"
-              />
+            <div className="flex min-w-44 flex-1 items-center gap-1 sm:max-w-72">
+              <div className="relative flex-1">
+                <Search className="pointer-events-none absolute left-2 top-1.5 size-3.5 text-muted-foreground" />
+                <input
+                  type="search"
+                  aria-label="Filtrar rápido no quadro"
+                  value={buscaRapida}
+                  onChange={(e) => setBuscaRapida(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      buscarNoServidor();
+                    }
+                  }}
+                  placeholder="Buscar no quadro (Enter busca toda a base)…"
+                  className="h-7 w-full rounded-md border bg-background pl-7 pr-2 text-xs focus:outline-none focus:ring-1 focus:ring-primary"
+                />
+              </div>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="h-7 shrink-0 px-2 text-[11px]"
+                title="Pesquisar em toda a base no servidor"
+                onClick={buscarNoServidor}
+              >
+                Buscar base
+              </Button>
             </div>
 
             <select
@@ -1412,8 +1480,12 @@ export function QuadroKanban({
             )
               .slice()
               .sort((a, b) => compararCardsKanban(a, b, ordenacao));
-            const somaValor = itensFiltrados.reduce((acc, it) => acc + (it.valorImovel ?? 0), 0);
+            const somaValor =
+              !temFiltroAtivo && c.valorTotalBanco !== undefined && c.valorTotalBanco > 0
+                ? c.valorTotalBanco
+                : itensFiltrados.reduce((acc, it) => acc + (it.valorImovel ?? 0), 0);
             const qtdVisivel = !temFiltroAtivo ? c.total : itensFiltrados.length;
+            const faltamCarregar = Math.max(0, c.total - c.itens.length);
 
             // Agrupa por mês quando ativado e há metadados de mês nos cards
             const deveAgrupar = agruparPorMes && mesFiltro === "TODOS" && itensFiltrados.some((i) => i.mesChave);
@@ -1504,6 +1576,30 @@ export function QuadroKanban({
                       }
                     />
                   ))
+                )}
+                {faltamCarregar > 0 && (
+                  <div className="mt-1 grid gap-1.5 rounded-md border border-dashed bg-background/70 p-2 text-center">
+                    <p className="text-[11px] text-muted-foreground">
+                      Mostrando {c.itens.length} de {c.total}
+                    </p>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="h-7 w-full text-xs"
+                      disabled={carregandoMaisColuna === c.id}
+                      onMouseDown={(e) => e.stopPropagation()}
+                      onClick={() => void carregarMaisColuna(c)}
+                    >
+                      {carregandoMaisColuna === c.id ? (
+                        <>
+                          <Loader2 className="mr-1.5 size-3.5 animate-spin" /> Carregando…
+                        </>
+                      ) : (
+                        `Carregar mais (+${Math.min(100, faltamCarregar)})`
+                      )}
+                    </Button>
+                  </div>
                 )}
               </Coluna>
             );

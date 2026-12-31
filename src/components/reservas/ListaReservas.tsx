@@ -5,6 +5,7 @@ import { exigirContexto } from "@/lib/auth";
 import { agoraMs } from "@/lib/datas";
 import { diasDesde, formatarDataHora, formatarMoeda } from "@/lib/format";
 import { PAINEIS } from "@/lib/paineis";
+import { ultimasMudancasSituacao } from "@/modules/historico/historico.service";
 import { listarReservas, quadroReservas } from "@/modules/reservas/reservas.service";
 import { listarSituacoes } from "@/modules/workflow/workflow.service";
 import { opcoesEmpreendimentos } from "@/modules/empreendimentos/empreendimentos.service";
@@ -133,6 +134,8 @@ const MESES_CURTOS = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "S
 async function Quadro({ ctx, base, perfil, filtro }: { ctx: Ctx; base: string; perfil: Perfil; filtro: Record<string, string | undefined> }) {
   const colunas = await quadroReservas(ctx, filtro);
   const agora = agoraMs();
+  const todosIds = colunas.flatMap((c) => c.itens.map((x) => x.id));
+  const ultMudancaRes = await ultimasMudancasSituacao(ctx.empresaId, "Reserva", todosIds);
   return (
     <QuadroKanban
       perfil={perfil}
@@ -140,19 +143,22 @@ async function Quadro({ ctx, base, perfil, filtro }: { ctx: Ctx; base: string; p
       rota="reservas"
       entidade="Reserva"
       usuarioId={ctx.usuarioId}
+      filtroServidor={filtro}
       colunas={colunas.map((c) => ({
         id: c.situacao.id,
         nome: `${c.situacao.nome}${c.valor ? ` · ${formatarMoeda(c.valor).replace(",00", "")}` : ""}`,
         cor: c.situacao.cor,
         cancela: c.situacao.cancela,
         total: c.total,
+        valorTotalBanco: c.valor,
         itens: c.itens.map((x) => ({
           id: x.id,
           titulo: `${x.unidade.bloco.nome} · ${x.unidade.numero}`,
           linhas: [x.pessoa.nome, x.aprovada ? "✓ aprovada" : x.ativa ? "aguardando aprovação" : ""],
+          empreendimento: x.unidade.bloco.etapa.empreendimento.nome,
           indicador: formatarMoeda(x.valorTotal),
           responsavel: x.corretor.nome,
-          dias: diasDesde(x.criadoEm),
+          dias: diasDesde(ultMudancaRes.get(x.id) ?? x.criadoEm),
           vencido: x.ativa && !x.aprovada && x.validadeAte.getTime() < agora,
           valorImovel: Number(x.valorTotal) || null,
           mesChave: `${x.criadoEm.getFullYear()}-${String(x.criadoEm.getMonth() + 1).padStart(2, "0")}`,

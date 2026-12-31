@@ -7,6 +7,7 @@ import { diasDesde, formatarData, formatarMoeda } from "@/lib/format";
 import { PAINEIS } from "@/lib/paineis";
 import { prisma } from "@/lib/prisma";
 import { calcularParcelaEstimada } from "@/modules/match/match.regras";
+import { ultimasMudancasSituacao } from "@/modules/historico/historico.service";
 import { listarRepasses, quadroRepasses } from "@/modules/repasses/repasses.service";
 import { listarSituacoes } from "@/modules/workflow/workflow.service";
 import { opcoesEmpreendimentos } from "@/modules/empreendimentos/empreendimentos.service";
@@ -120,13 +121,15 @@ async function Quadro({ ctx, base, perfil, filtro }: { ctx: Ctx; base: string; p
   const colunas = await quadroRepasses(ctx, filtro);
   const agora = agoraMs();
   const ids = colunas.flatMap((c) => c.itens.map((x) => x.id));
-  const docs =
+  const [docs, ultimasMudancas] = await Promise.all([
     ids.length > 0
-      ? await prisma.documento.findMany({
+      ? prisma.documento.findMany({
           where: { empresaId: ctx.empresaId, entidade: "Repasse", entidadeId: { in: ids }, excluidoEm: null },
           select: { entidadeId: true, status: true },
         })
-      : [];
+      : [],
+    ultimasMudancasSituacao(ctx.empresaId, "Repasse", ids),
+  ]);
   const docMap = new Map<string, { total: number; aprovados: number; recusados: number }>();
   for (const d of docs) {
     const cur = docMap.get(d.entidadeId) ?? { total: 0, aprovados: 0, recusados: 0 };
@@ -143,12 +146,14 @@ async function Quadro({ ctx, base, perfil, filtro }: { ctx: Ctx; base: string; p
       rota="repasses"
       entidade="Repasse"
       usuarioId={ctx.usuarioId}
+      filtroServidor={filtro}
       colunas={colunas.map((c) => ({
         id: c.situacao.id,
         nome: c.situacao.nome,
         cor: c.situacao.cor,
         cancela: c.situacao.cancela,
         total: c.total,
+        valorTotalBanco: c.valor,
         itens: c.itens.map((x) => {
           const valorImovel = Number(x.valorFinanciado ?? 0) || null;
           const parcelaEstimada = valorImovel ? calcularParcelaEstimada(valorImovel) : null;
@@ -158,6 +163,7 @@ async function Quadro({ ctx, base, perfil, filtro }: { ctx: Ctx; base: string; p
           return {
             id: x.id,
             titulo: x.reserva.pessoa.nome,
+            empreendimento: x.reserva.unidade.bloco.etapa.empreendimento.nome,
             linhas: [
               `${x.reserva.unidade.bloco.nome} · ${x.reserva.unidade.numero}`,
               `${x.banco ?? "Banco não definido"}${x.correspondente?.razaoSocial ? ` · ${x.correspondente.razaoSocial}` : ""}`,
@@ -165,7 +171,7 @@ async function Quadro({ ctx, base, perfil, filtro }: { ctx: Ctx; base: string; p
             indicador: dc ? `Docs: ${dc.aprovados}/${dc.total} aprov.` : "0 docs",
             docsRecusados: dc?.recusados ?? 0,
             responsavel: x.reserva.corretor.nome,
-            dias: diasDesde(x.criadoEm),
+            dias: diasDesde(ultimasMudancas.get(x.id) ?? x.criadoEm),
             vencido: !!x.vencimentoEm && x.vencimentoEm.getTime() < agora && !x.situacao.finaliza,
             valorImovel,
             parcelaEstimada,

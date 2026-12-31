@@ -86,14 +86,8 @@ export interface SlideExtraApresentacao {
   posicao: "APOS_CREDIBILIDADE" | "APOS_OPERACAO" | "ANTES_PROPOSTA";
 }
 
-export const KPIS_CREDIBILIDADE_PADRAO: KpiCredibilidadeInput[] = [
-  { valor: "4+", unidade: "anos", label: "de experiência no mercado" },
-  { valor: "1.950", unidade: "+", label: "clientes atendidos" },
-  { valor: "R$ 45", unidade: "M+", label: "em créditos contemplados" },
-  { valor: "98", unidade: "%", label: "de satisfação dos clientes" },
-  { valor: "Embracon", unidade: "& VW", label: "parceiras oficiais autorizadas" },
-  { valor: "850", unidade: "+", label: "contemplações realizadas" },
-];
+/** 7.9: Sem números inventados por padrão — cada empresa cadastra os próprios indicadores reais. */
+export const KPIS_CREDIBILIDADE_PADRAO: KpiCredibilidadeInput[] = [];
 
 export interface ParametrosSimulacaoPro {
   modo: ModoSimulacao;

@@ -8,6 +8,8 @@ import type { z } from "zod";
 import { ChevronDown, Loader2, TriangleAlert } from "lucide-react";
 import { toast } from "sonner";
 import type { Perfil } from "@/generated/prisma/enums";
+import { executarAcaoSegura } from "@/lib/acao-segura";
+import { mesclarEnderecoCep } from "@/lib/cep";
 import { atualizarLeadAction, criarLeadAction, verificarDuplicidadeAction } from "@/app/actions/leads";
 import {
   dadosLeadSchema,
@@ -144,22 +146,36 @@ export function FormLead({
     }
   }
 
+  const [ultimoCepBuscado, setUltimoCepBuscado] = useState<string>(() => apenasDigitos(String(inicial?.cep ?? "")));
+
   async function buscarCep() {
     const cep = apenasDigitos(String(getValues("cep") ?? ""));
     if (cep.length !== 8) return;
+    // 7.5: Busca apenas se o CEP realmente mudou e nunca sobrescreve campo preenchido por vazio.
+    if (cep === ultimoCepBuscado) return;
     setBuscandoCep(true);
     try {
       const resp = await fetch(`https://viacep.com.br/ws/${cep}/json/`);
       const d = await resp.json();
       if (d.erro) toast.error("CEP não encontrado.");
       else {
-        setValue("endereco", d.logradouro || "");
-        setValue("bairro", d.bairro || "");
-        setValue("cidade", d.localidade || "");
-        setValue("uf", d.uf || "");
+        setUltimoCepBuscado(cep);
+        const mesclado = mesclarEnderecoCep(
+          {
+            endereco: String(getValues("endereco") ?? ""),
+            bairro: String(getValues("bairro") ?? ""),
+            cidade: String(getValues("cidade") ?? ""),
+            uf: String(getValues("uf") ?? ""),
+          },
+          d,
+        );
+        setValue("endereco", mesclado.endereco);
+        setValue("bairro", mesclado.bairro);
+        setValue("cidade", mesclado.cidade);
+        setValue("uf", mesclado.uf);
       }
     } catch {
-      toast.error("Não foi possível consultar o CEP agora.");
+      toast.error("Sem conexão. Não foi possível consultar o CEP agora.");
     } finally {
       setBuscandoCep(false);
     }
@@ -178,12 +194,12 @@ export function FormLead({
       startTransition(async () => {
         setErro(null);
         if (modo === "novo") {
-          const r = await criarLeadAction(perfil, dados);
+          const r = await executarAcaoSegura(() => criarLeadAction(perfil, dados));
           if (!r.ok) return setErro(r.erro);
           toast.success(r.data.pessoaReaproveitada ? "Lead criado. A pessoa já existia e o cadastro foi reaproveitado." : "Lead criado.");
           router.push(`${base}/leads/${r.data.id}`);
         } else {
-          const r = await atualizarLeadAction(perfil, leadId!, dados);
+          const r = await executarAcaoSegura(() => atualizarLeadAction(perfil, leadId!, dados));
           if (!r.ok) return setErro(r.erro);
           toast.success("Dados salvos.");
           router.refresh();

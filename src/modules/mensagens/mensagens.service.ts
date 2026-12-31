@@ -112,38 +112,77 @@ function normalizarMimeChat(mime: string, nome: string): string {
   return base;
 }
 
-export async function listarMensagens(ctx: Contexto, entidade: EntidadeChat, entidadeId: string) {
+export type OpcoesListarMensagens = {
+  limite?: number;
+  antesDe?: Date;
+  depoisDe?: Date;
+};
+
+/**
+ * 7.3: Busca sempre as mensagens MAIS RECENTES (orderBy desc + take) e devolve em ordem
+ * cronológica crescente, com suporte a cursor `antesDe` ("carregar anteriores") e `depoisDe` (incremental).
+ */
+export async function listarMensagensPaginado(
+  ctx: Contexto,
+  entidade: EntidadeChat,
+  entidadeId: string,
+  opts?: OpcoesListarMensagens,
+) {
+  const limite = Math.max(1, Math.min(200, opts?.limite ?? 80));
+  const filtroData: { lt?: Date; gt?: Date } = {};
+  if (opts?.antesDe) filtroData.lt = opts.antesDe;
+  if (opts?.depoisDe) filtroData.gt = opts.depoisDe;
+  const whereData = opts?.antesDe || opts?.depoisDe ? { criadoEm: filtroData } : {};
+
   if (entidade === "ErroSistema") {
     const alvoEmpresaId = ctx.superAdmin && entidadeId ? entidadeId : ctx.empresaId;
-    return prisma.mensagem.findMany({
+    const rows = await prisma.mensagem.findMany({
       where: {
         empresaId: alvoEmpresaId,
         entidade: "ErroSistema",
         entidadeId: alvoEmpresaId,
-        // Privacidade: usuários comuns só visualizam os próprios chamados; apenas Super-Admin vê todos
         ...(ctx.superAdmin ? {} : { autorId: ctx.usuarioId }),
+        ...whereData,
       },
       include: { autor: { select: { id: true, nome: true, superAdmin: true, perfis: { select: { perfil: true } } } } },
       orderBy: { criadoEm: "desc" },
-      take: 100,
+      take: limite + 1,
     });
+    const temMais = rows.length > limite;
+    return { itens: rows.slice(0, limite), temMais };
   }
+
   if (entidade === "Direto") {
     await validarAcessoChatDireto(ctx, entidadeId);
-    return prisma.mensagem.findMany({
-      where: { empresaId: ctx.empresaId, entidade: "Direto", entidadeId },
+  } else {
+    await exigirAcessoEntidade(ctx, entidade, entidadeId);
+  }
+
+  // Se for busca incremental (`depoisDe`), pega em ordem crescente direto
+  if (opts?.depoisDe && !opts.antesDe) {
+    const rows = await prisma.mensagem.findMany({
+      where: { empresaId: ctx.empresaId, entidade, entidadeId, ...whereData },
       include: { autor: { select: { id: true, nome: true, superAdmin: true, perfis: { select: { perfil: true } } } } },
       orderBy: { criadoEm: "asc" },
-      take: 500,
+      take: limite,
     });
+    return { itens: rows, temMais: false };
   }
-  await exigirAcessoEntidade(ctx, entidade, entidadeId);
-  return prisma.mensagem.findMany({
-    where: { empresaId: ctx.empresaId, entidade, entidadeId },
+
+  const rows = await prisma.mensagem.findMany({
+    where: { empresaId: ctx.empresaId, entidade, entidadeId, ...whereData },
     include: { autor: { select: { id: true, nome: true, superAdmin: true, perfis: { select: { perfil: true } } } } },
-    orderBy: { criadoEm: "asc" },
-    take: 500,
+    orderBy: { criadoEm: "desc" },
+    take: limite + 1,
   });
+  const temMais = rows.length > limite;
+  const recentesEmOrdem = rows.slice(0, limite).reverse();
+  return { itens: recentesEmOrdem, temMais };
+}
+
+export async function listarMensagens(ctx: Contexto, entidade: EntidadeChat, entidadeId: string) {
+  const { itens } = await listarMensagensPaginado(ctx, entidade, entidadeId, { limite: 100 });
+  return itens;
 }
 
 /** Participantes do registro: corretor responsável, usuários do correspondente e gestores. */
@@ -447,8 +486,14 @@ export async function responderErroSuperAdmin(
 }
 
 /** Mensagens no formato usado pelo componente de chat. */
-export async function mensagensParaChat(ctx: Contexto, entidade: EntidadeChat, entidadeId: string) {
-  return (await listarMensagens(ctx, entidade, entidadeId)).map((m) => ({
+export async function mensagensParaChatPaginado(
+  ctx: Contexto,
+  entidade: EntidadeChat,
+  entidadeId: string,
+  opts?: OpcoesListarMensagens,
+) {
+  const { itens, temMais } = await listarMensagensPaginado(ctx, entidade, entidadeId, opts);
+  const mensagens = itens.map((m) => ({
     id: m.id,
     texto: m.texto,
     anexoUrl: m.anexoUrl ? `/api/mensagens/anexo/${m.id}` : null,
@@ -469,6 +514,17 @@ export async function mensagensParaChat(ctx: Contexto, entidade: EntidadeChat, e
               : "Corretor",
     criadoEm: m.criadoEm.toISOString(),
   }));
+  return { mensagens, temMais };
+}
+
+export async function mensagensParaChat(
+  ctx: Contexto,
+  entidade: EntidadeChat,
+  entidadeId: string,
+  opts?: OpcoesListarMensagens,
+) {
+  const { mensagens } = await mensagensParaChatPaginado(ctx, entidade, entidadeId, opts);
+  return mensagens;
 }
 
 export interface ConversaInbox {

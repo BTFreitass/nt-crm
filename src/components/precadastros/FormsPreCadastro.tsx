@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import type { Perfil } from "@/generated/prisma/enums";
 import { atualizarPreCadastroAction, parecerAction } from "@/app/actions/precadastros";
+import { executarAcaoSegura } from "@/lib/acao-segura";
 import { BANCOS } from "@/modules/precadastros/precadastros.schema";
 import { mascaraMoeda } from "@/lib/format";
 import { Button } from "@/components/ui/button";
@@ -38,7 +39,10 @@ export function FormsPreCadastro({
   const [pendente, startTransition] = useTransition();
   const rodar = (fn: () => Promise<{ ok: true } | { ok: false; erro: string }>, msg: string) =>
     startTransition(async () => {
-      const r = await fn();
+      const r = await executarAcaoSegura(async () => {
+        const res = await fn();
+        return res.ok ? { ok: true as const, data: undefined } : res;
+      });
       if (!r.ok) return void toast.error(r.erro);
       toast.success(msg);
       router.refresh();

@@ -3,7 +3,12 @@
 import type { Perfil } from "@/generated/prisma/enums";
 import { exigirContexto } from "@/lib/auth";
 import { executar, type Resultado } from "@/lib/result";
-import { enviarMensagem, mensagensParaChat, type EntidadeChat } from "@/modules/mensagens/mensagens.service";
+import {
+  enviarMensagem,
+  mensagensParaChat,
+  mensagensParaChatPaginado,
+  type EntidadeChat,
+} from "@/modules/mensagens/mensagens.service";
 
 export type MensagemChat = {
   id: string;
@@ -48,6 +53,25 @@ export async function listarMensagensAction(
   perfil: Perfil,
   entidade: EntidadeChat,
   id: string,
+  opts?: { depoisDe?: string },
 ): Promise<Resultado<MensagemChat[]>> {
-  return executar(async () => mensagensParaChat(await exigirContexto(perfil), entidade, id));
+  return executar(async () =>
+    mensagensParaChat(await exigirContexto(perfil), entidade, id, {
+      depoisDe: opts?.depoisDe ? new Date(opts.depoisDe) : undefined,
+    }),
+  );
+}
+
+export async function listarMensagensPaginadasAction(
+  perfil: Perfil,
+  entidade: EntidadeChat,
+  id: string,
+  opts?: { antesDe?: string; limite?: number },
+): Promise<Resultado<{ mensagens: MensagemChat[]; temMais: boolean }>> {
+  return executar(async () =>
+    mensagensParaChatPaginado(await exigirContexto(perfil), entidade, id, {
+      antesDe: opts?.antesDe ? new Date(opts.antesDe) : undefined,
+      limite: opts?.limite,
+    }),
+  );
 }

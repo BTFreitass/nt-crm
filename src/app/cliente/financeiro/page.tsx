@@ -19,8 +19,10 @@ export default async function ClienteFinanceiroPage() {
   return (
     <div className="grid gap-4">
       <div>
-        <h1 className="text-2xl font-semibold">Financeiro e boletos</h1>
-        <p className="text-sm text-muted-foreground">Consulte parcelas, status de pagamento e copie a 2ª via do código de barras.</p>
+        <h1 className="text-2xl font-semibold">Financeiro</h1>
+        <p className="text-sm text-muted-foreground">
+          A emissão de boletos pelo portal ainda não está habilitada. Para segunda via ou dúvidas financeiras, fale diretamente com o atendimento da empresa.
+        </p>
       </div>
       <Card>
         <CardHeader>

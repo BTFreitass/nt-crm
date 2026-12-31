@@ -8,6 +8,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
+import { DialogoConfirmacao } from "@/components/shared/DialogoConfirmacao";
 import {
   criarComunicadoAction,
   criarMaterialAction,
@@ -31,6 +32,7 @@ export function CentralMateriais({
   templates: { id: string; titulo: string; texto: string }[];
 }) {
   const [pendente, startTransition] = useTransition();
+  const [excluindo, setExcluindo] = useState<{ tipo: "comunicado" | "material" | "template"; id: string; titulo: string } | null>(null);
 
   // Form Material
   const [matTitulo, setMatTitulo] = useState("");
@@ -143,7 +145,8 @@ export function CentralMateriais({
                         size="icon-sm"
                         variant="ghost"
                         disabled={pendente}
-                        onClick={() => startTransition(async () => { await excluirComunicadoAction(c.id); })}
+                        onClick={() => setExcluindo({ tipo: "comunicado", id: c.id, titulo: c.titulo })}
+                        title="Excluir comunicado"
                       >
                         <Trash2 className="size-4 text-destructive" />
                       </Button>
@@ -218,7 +221,9 @@ export function CentralMateriais({
                         <Button
                           size="icon-sm"
                           variant="ghost"
-                          onClick={() => startTransition(async () => { await excluirMaterialAction(m.id); })}
+                          disabled={pendente}
+                          onClick={() => setExcluindo({ tipo: "material", id: m.id, titulo: m.titulo })}
+                          title="Excluir material"
                         >
                           <Trash2 className="size-3.5 text-destructive" />
                         </Button>
@@ -276,7 +281,9 @@ export function CentralMateriais({
                   <Button
                     size="icon-sm"
                     variant="ghost"
-                    onClick={() => startTransition(async () => { await excluirTemplateAction(t.id); })}
+                    disabled={pendente}
+                    onClick={() => setExcluindo({ tipo: "template", id: t.id, titulo: t.titulo })}
+                    title="Excluir template"
                   >
                     <Trash2 className="size-4 text-destructive" />
                   </Button>
@@ -286,6 +293,36 @@ export function CentralMateriais({
           </CardContent>
         </Card>
       )}
+      <DialogoConfirmacao
+        aberto={Boolean(excluindo)}
+        onFechar={() => setExcluindo(null)}
+        titulo={
+          excluindo?.tipo === "comunicado"
+            ? "Excluir comunicado?"
+            : excluindo?.tipo === "material"
+              ? "Excluir material?"
+              : "Excluir template de WhatsApp?"
+        }
+        descricao={`Tem certeza que deseja excluir "${excluindo?.titulo ?? ""}"? Esta ação não pode ser desfeita.`}
+        rotuloConfirmar="Excluir"
+        destrutivo
+        carregando={pendente}
+        onConfirmar={() => {
+          if (!excluindo) return;
+          const alvo = excluindo;
+          startTransition(async () => {
+            const r =
+              alvo.tipo === "comunicado"
+                ? await excluirComunicadoAction(alvo.id)
+                : alvo.tipo === "material"
+                  ? await excluirMaterialAction(alvo.id)
+                  : await excluirTemplateAction(alvo.id);
+            setExcluindo(null);
+            if (!r.ok) toast.error(r.erro);
+            else toast.success("Item excluído.");
+          });
+        }}
+      />
     </div>
   );
 }

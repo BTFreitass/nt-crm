@@ -4,6 +4,7 @@ import type { Perfil } from "@/generated/prisma/enums";
 import { exigirContexto } from "@/lib/auth";
 import { diasDesde, formatarMoeda } from "@/lib/format";
 import { PAINEIS } from "@/lib/paineis";
+import { ultimasMudancasSituacao } from "@/modules/historico/historico.service";
 import { listarComissoes, quadroComissoes } from "@/modules/comissoes/comissoes.service";
 import { listarSituacoes } from "@/modules/workflow/workflow.service";
 import { QuadroKanban } from "@/components/shared/QuadroKanban";
@@ -99,24 +100,28 @@ const MESES_CURTOS = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "S
 
 async function Quadro({ ctx, base, perfil, filtro }: { ctx: Awaited<ReturnType<typeof exigirContexto>>; base: string; perfil: Perfil; filtro: Record<string, string | undefined> }) {
   const colunas = await quadroComissoes(ctx, filtro);
+  const todosIds = colunas.flatMap((c) => c.itens.map((x) => x.id));
+  const ultMudancaCom = await ultimasMudancasSituacao(ctx.empresaId, "Comissao", todosIds);
   return (
     <QuadroKanban
       perfil={perfil}
       base={base}
       rota="comissoes"
       entidade="Comissao"
+      filtroServidor={filtro}
       colunas={colunas.map((c) => ({
         id: c.situacao.id,
         nome: `${c.situacao.nome}${c.valor ? ` · ${formatarMoeda(c.valor).replace(",00", "")}` : ""}`,
         cor: c.situacao.cor,
         cancela: c.situacao.cancela,
         total: c.total,
+        valorTotalBanco: c.valor,
         itens: c.itens.map((x) => ({
           id: x.id,
           titulo: x.beneficiario === "IMOBILIARIA" ? (x.imobiliaria?.nomeFantasia ?? "Imobiliária") : (x.corretor?.nome ?? "Corretor"),
           linhas: [x.reserva.pessoa.nome, `${x.reserva.unidade.bloco.nome} · ${x.reserva.unidade.numero}`],
           indicador: formatarMoeda(x.valor),
-          dias: diasDesde(x.criadoEm),
+          dias: diasDesde(ultMudancaCom.get(x.id) ?? x.criadoEm),
           valorImovel: Number(x.valor) || null,
           mesChave: `${x.criadoEm.getFullYear()}-${String(x.criadoEm.getMonth() + 1).padStart(2, "0")}`,
           mesRotulo: `${MESES_CURTOS[x.criadoEm.getMonth()]}/${x.criadoEm.getFullYear()}`,

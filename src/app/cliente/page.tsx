@@ -1,11 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Building2, FileText, HardHat, Receipt, Wrench } from "lucide-react";
+import { Building2, FileText, Wrench } from "lucide-react";
 import { exigirContexto } from "@/lib/auth";
-import { formatarData, formatarMoeda } from "@/lib/format";
 import { resumoPortalCliente } from "@/modules/posvenda/portal.service";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { FormPesquisaCliente } from "@/components/cliente/AcoesCliente";
 
@@ -26,18 +24,17 @@ export default async function PortalClientePage() {
     );
   }
 
-  const boletosAbertos = dados.boletos.filter((b) => b.statusEfetivo === "ABERTO" || b.statusEfetivo === "VENCIDO");
   const chamadosAbertos = dados.chamados.filter((c) => c.status !== "CONCLUIDO" && c.status !== "CANCELADO");
 
   return (
     <div className="grid gap-6">
       <div>
         <h1 className="text-2xl font-semibold">Olá, {ctx.nome.split(" ")[0]}!</h1>
-        <p className="text-sm text-muted-foreground">Acompanhe sua unidade, boletos, evolução da obra e chamados de pós-venda.</p>
+        <p className="text-sm text-muted-foreground">Acompanhe sua unidade, documentos e chamados de pós-venda.</p>
       </div>
 
-      {/* Cards de resumo */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      {/* Cards de resumo (Etapa 7.13: sem promessas de boletos ou cronograma de obra) */}
+      <div className="grid gap-4 sm:grid-cols-3">
         <Card>
           <CardHeader className="pb-2">
             <CardDescription className="flex items-center gap-1.5">
@@ -54,29 +51,12 @@ export default async function PortalClientePage() {
         <Card>
           <CardHeader className="pb-2">
             <CardDescription className="flex items-center gap-1.5">
-              <Receipt className="size-4" /> Boletos em aberto
+              <FileText className="size-4" /> Documentos da compra
             </CardDescription>
-            <CardTitle className="text-2xl">{boletosAbertos.length}</CardTitle>
+            <CardTitle className="text-2xl">{dados.documentos.length}</CardTitle>
           </CardHeader>
           <CardContent>
-            <Button asChild size="sm" variant="link" className="px-0">
-              <Link href="/cliente/financeiro">Abrir financeiro →</Link>
-            </Button>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader className="pb-2">
-            <CardDescription className="flex items-center gap-1.5">
-              <HardHat className="size-4" /> Andamento da obra
-            </CardDescription>
-            <CardTitle className="text-2xl">
-              {dados.reservas[0]?.unidade.bloco.etapa.empreendimento.percentualObra ?? 0}%
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <Button asChild size="sm" variant="link" className="px-0">
-              <Link href="/cliente/obra">Ver cronograma →</Link>
-            </Button>
+            <span className="text-xs text-muted-foreground">Disponíveis para download abaixo</span>
           </CardContent>
         </Card>
         <Card>
@@ -109,56 +89,30 @@ export default async function PortalClientePage() {
         </Card>
       )}
 
-      {/* Próximos boletos e documentos */}
-      <div className="grid gap-6 lg:grid-cols-2">
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-base">Próximos vencimentos</CardTitle>
-          </CardHeader>
-          <CardContent className="grid gap-2">
-            {boletosAbertos.length === 0 ? (
-              <p className="text-sm text-muted-foreground">Nenhum boleto em aberto.</p>
-            ) : (
-              boletosAbertos.slice(0, 5).map((b) => (
-                <div key={b.id} className="flex items-center justify-between rounded-md border px-3 py-2 text-sm">
-                  <div>
-                    <p className="font-medium">{b.descricao}</p>
-                    <p className="text-xs text-muted-foreground">Vence em {formatarData(b.vencimento)}</p>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <span className="font-semibold">{formatarMoeda(b.valor)}</span>
-                    <Badge variant={b.statusEfetivo === "VENCIDO" ? "destructive" : "secondary"}>{b.statusEfetivo}</Badge>
-                  </div>
-                </div>
-              ))
-            )}
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-base">
-              <FileText className="size-4" /> Documentos da sua compra
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="grid gap-2">
-            {dados.documentos.length === 0 ? (
-              <p className="text-sm text-muted-foreground">Nenhum documento anexado ainda.</p>
-            ) : (
-              dados.documentos.slice(0, 6).map((d) => (
-                <div key={d.id} className="flex items-center justify-between rounded-md border px-3 py-2 text-sm">
-                  <span className="truncate">{d.nomeArquivo}</span>
-                  <Button asChild size="sm" variant="outline">
-                    <a href={`/api/documentos/${d.id}`} target="_blank" rel="noreferrer">
-                      Baixar
-                    </a>
-                  </Button>
-                </div>
-              ))
-            )}
-          </CardContent>
-        </Card>
-      </div>
+      {/* Documentos */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2 text-base">
+            <FileText className="size-4" /> Documentos da sua compra
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="grid gap-2">
+          {dados.documentos.length === 0 ? (
+            <p className="text-sm text-muted-foreground">Nenhum documento anexado ainda.</p>
+          ) : (
+            dados.documentos.slice(0, 6).map((d) => (
+              <div key={d.id} className="flex items-center justify-between rounded-md border px-3 py-2 text-sm">
+                <span className="truncate">{d.nomeArquivo}</span>
+                <Button asChild size="sm" variant="outline">
+                  <a href={`/api/documentos/${d.id}`} target="_blank" rel="noreferrer">
+                    Baixar
+                  </a>
+                </Button>
+              </div>
+            ))
+          )}
+        </CardContent>
+      </Card>
     </div>
   );
 }

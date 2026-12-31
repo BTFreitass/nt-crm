@@ -18,7 +18,9 @@ export default async function ClienteObraPage() {
     <div className="grid gap-4">
       <div>
         <h1 className="text-2xl font-semibold">Andamento da obra</h1>
-        <p className="text-sm text-muted-foreground">Acompanhe a evolução de cada etapa do seu empreendimento.</p>
+        <p className="text-sm text-muted-foreground">
+          O acompanhamento detalhado de cronograma de obra ainda não está habilitado nesta versão. Consulte o atendimento para atualizações.
+        </p>
       </div>
       {empreendimentos.length === 0 ? (
         <Card>

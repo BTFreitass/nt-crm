@@ -27,6 +27,7 @@ import { FormDadosClientePreCadastro } from "./FormDadosClientePreCadastro";
 import { ComprovanteAprovacao } from "./ComprovanteAprovacao";
 import { TIPO_COMPROVANTE_APROVACAO, TIPO_COMPROVANTE_CONDICIONADO, TIPO_COMPROVANTE_RESTRICAO } from "@/modules/documentos/catalogo-pf-pj";
 import { normalizarDependentesBanco } from "@/modules/leads/leads.schema";
+import { obterDataAprovacaoPreCadastro } from "@/modules/precadastros/validade-aprovacao";
 import { ehEtapaBloqueadaParaCorretor, ehEtapaQv } from "@/modules/workflow/bloqueio-corretor";
 
 const n = (v: unknown) => (v === null || v === undefined ? "" : String(Number(v)).replace(".", ","));
@@ -266,7 +267,17 @@ export async function FichaPreCadastro({ perfil, id }: { perfil: Perfil; id: str
             </div>
           )}
           {pc.situacao.finaliza && (() => {
-            const baseAprov = pc.atualizadoEm;
+            // 7.1: Data real em que entrou na etapa aprovada (via Historico), nunca atualizadoEm.
+            const baseAprov = obterDataAprovacaoPreCadastro(f.historico, pc.situacao.nome);
+            if (!baseAprov) {
+              return (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-muted-foreground/30 bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
+                  <span>
+                    <strong>Validade da Aprovação Caixa:</strong> data não confirmada no histórico.
+                  </span>
+                </div>
+              );
+            }
             const diasAprovado = Math.max(0, Math.floor((agoraMs() - baseAprov.getTime()) / 86_400_000));
             const restam90 = 90 - diasAprovado;
             const restam180 = 180 - diasAprovado;
@@ -350,7 +361,7 @@ export async function FichaPreCadastro({ perfil, id }: { perfil: Perfil; id: str
           <TabsTrigger value="mensagens">Mensagens ({mensagens.length})</TabsTrigger>
           <TabsTrigger value="historico">Histórico</TabsTrigger>
         </TabsList>
-        <TabsContent value="dados">
+        <TabsContent value="dados" forceMount className="data-[state=inactive]:hidden">
           <FormsPreCadastro
             perfil={perfil}
             id={pc.id}
@@ -389,7 +400,7 @@ export async function FichaPreCadastro({ perfil, id }: { perfil: Perfil; id: str
             cotistaFgtsInicial={pc.pessoa.tem3AnosCarteira === "Sim"}
           />
         </TabsContent>
-        <TabsContent value="documentos" className="grid gap-4">
+        <TabsContent value="documentos" forceMount className="grid gap-4 data-[state=inactive]:hidden">
           <FormDadosClientePreCadastro
             perfil={perfil}
             preCadastroId={pc.id}

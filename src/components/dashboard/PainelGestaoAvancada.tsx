@@ -15,6 +15,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { DialogoConfirmacao } from "@/components/shared/DialogoConfirmacao";
 
 export function PainelGestaoAvancada({ dados }: { dados: DadosGestaoAvancada }) {
   const router = useRouter();
@@ -27,6 +28,7 @@ export function PainelGestaoAvancada({ dados }: { dados: DadosGestaoAvancada }) 
   const [squadVgv, setSquadVgv] = useState("1000000");
   const [squadPastas, setSquadPastas] = useState("20");
   const [squadMembros, setSquadMembros] = useState<string[]>([]);
+  const [excluindoSquad, setExcluindoSquad] = useState<{ id: string; nome: string } | null>(null);
 
   function salvarInv(e: React.FormEvent) {
     e.preventDefault();
@@ -261,12 +263,9 @@ export function PainelGestaoAvancada({ dados }: { dados: DadosGestaoAvancada }) 
                   size="icon"
                   variant="ghost"
                   className="size-7 text-destructive"
-                  onClick={() =>
-                    startTransition(async () => {
-                      await excluirSquadAction(sq.id);
-                      router.refresh();
-                    })
-                  }
+                  disabled={pendente}
+                  onClick={() => setExcluindoSquad({ id: sq.id, nome: sq.nome })}
+                  title="Excluir Squad"
                 >
                   <Trash2 className="size-3.5" />
                 </Button>
@@ -275,6 +274,26 @@ export function PainelGestaoAvancada({ dados }: { dados: DadosGestaoAvancada }) 
           </CardContent>
         </Card>
       </div>
+      <DialogoConfirmacao
+        aberto={Boolean(excluindoSquad)}
+        onFechar={() => setExcluindoSquad(null)}
+        titulo="Excluir equipe / Squad?"
+        descricao={`Tem certeza que deseja excluir o Squad "${excluindoSquad?.nome ?? ""}"?`}
+        rotuloConfirmar="Excluir Squad"
+        destrutivo
+        carregando={pendente}
+        onConfirmar={() => {
+          if (!excluindoSquad) return;
+          const alvo = excluindoSquad;
+          startTransition(async () => {
+            const r = await excluirSquadAction(alvo.id);
+            setExcluindoSquad(null);
+            if (!r.ok) return void toast.error(r.erro);
+            toast.success("Squad excluído.");
+            router.refresh();
+          });
+        }}
+      />
     </div>
   );
 }

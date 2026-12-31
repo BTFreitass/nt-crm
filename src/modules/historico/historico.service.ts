@@ -84,3 +84,30 @@ export async function listarHistorico(ctx: Contexto, entidade: string, entidadeI
     take: 200,
   });
 }
+
+/**
+ * 7.2: Retorna a data da última mudança de situação (`campo = "situacao"`) por registro
+ * em uma única consulta agrupada (para calcular "dias parado na etapa" no Kanban).
+ */
+export async function ultimasMudancasSituacao(
+  empresaId: string,
+  entidade: string,
+  entidadeIds: string[],
+): Promise<Map<string, Date>> {
+  const mapa = new Map<string, Date>();
+  if (entidadeIds.length === 0) return mapa;
+  const linhas = await prisma.historico.groupBy({
+    by: ["entidadeId"],
+    where: {
+      empresaId,
+      entidade,
+      entidadeId: { in: entidadeIds },
+      campo: "situacao",
+    },
+    _max: { criadoEm: true },
+  });
+  for (const l of linhas) {
+    if (l._max.criadoEm) mapa.set(l.entidadeId, l._max.criadoEm);
+  }
+  return mapa;
+}

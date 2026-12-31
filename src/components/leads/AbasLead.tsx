@@ -79,7 +79,7 @@ export function AbasLead(props: {
         <TabsTrigger value="historico">Histórico</TabsTrigger>
       </TabsList>
 
-      <TabsContent value="atividades">
+      <TabsContent value="atividades" forceMount className="data-[state=inactive]:hidden">
         <Card>
           <CardContent className="grid gap-6">
             <form
@@ -122,7 +122,7 @@ export function AbasLead(props: {
         </Card>
       </TabsContent>
 
-      <TabsContent value="dados">
+      <TabsContent value="dados" forceMount className="data-[state=inactive]:hidden">
         <Card>
           <CardContent>
             <FormLead perfil={perfil} base={props.base} modo="editar" leadId={leadId} inicial={props.dados} empreendimentos={props.empreendimentos} />
@@ -153,7 +153,7 @@ export function AbasLead(props: {
         />
       </TabsContent>
 
-      <TabsContent value="tarefas">
+      <TabsContent value="tarefas" forceMount className="data-[state=inactive]:hidden">
         <Card>
           <CardContent className="grid gap-5">
             <form

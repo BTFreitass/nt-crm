@@ -82,11 +82,21 @@ export async function listarRepasses(ctx: Contexto, filtro: unknown) {
   return { itens, total: itens.length, valorFinanciado: Number(soma._sum.valorFinanciado ?? 0) };
 }
 
-export async function quadroRepasses(ctx: Contexto, filtro: unknown) {
+export async function quadroRepasses(
+  ctx: Contexto,
+  filtro: unknown,
+  paginacao?: { situacaoId?: string; skip?: number; take?: number },
+) {
   const f = filtroRepassesSchema.parse(filtro);
-  const situacoes = await listarSituacoes(ctx, "REPASSE");
+  const todasSituacoes = await listarSituacoes(ctx, "REPASSE");
+  const situacoes = paginacao?.situacaoId
+    ? todasSituacoes.filter((s) => s.id === paginacao.situacaoId)
+    : todasSituacoes;
   const base = whereRepasses(ctx, { ...f, situacao: undefined });
   if (!situacoes.length) return [];
+
+  const skip = Math.max(0, paginacao?.skip ?? 0);
+  const take = Math.min(100, Math.max(1, paginacao?.take ?? 100));
 
   const [listasPorColuna, totaisPorSituacao] = await Promise.all([
     Promise.all(
@@ -95,7 +105,8 @@ export async function quadroRepasses(ctx: Contexto, filtro: unknown) {
           where: { AND: [base, { situacaoId: s.id }] },
           include: incluirLista,
           orderBy: { atualizadoEm: "desc" },
-          take: 100,
+          skip,
+          take,
         }),
       ),
     ),

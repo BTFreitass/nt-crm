@@ -6,6 +6,7 @@ import { diasDesde, formatarMoeda, mascararCpf } from "@/lib/format";
 import { PAINEIS } from "@/lib/paineis";
 import { prisma } from "@/lib/prisma";
 import { calcularParcelaEstimada, calcularValorMaximoPorRenda } from "@/modules/match/match.regras";
+import { ultimasMudancasSituacao } from "@/modules/historico/historico.service";
 import { listarPreCadastros, quadroPreCadastros } from "@/modules/precadastros/precadastros.service";
 import { listarSituacoes } from "@/modules/workflow/workflow.service";
 import { opcoesEmpreendimentos } from "@/modules/empreendimentos/empreendimentos.service";
@@ -167,6 +168,7 @@ async function Quadro({ ctx, base, perfil, filtro }: { ctx: Awaited<ReturnType<t
     docMap.set(d.entidadeId, cur);
   }
 
+  const ultMudancaPc = await ultimasMudancasSituacao(ctx.empresaId, "PreCadastro", ids);
   return (
     <QuadroKanban
       perfil={perfil}
@@ -175,6 +177,7 @@ async function Quadro({ ctx, base, perfil, filtro }: { ctx: Awaited<ReturnType<t
       entidade="PreCadastro"
       usuarioId={ctx.usuarioId}
       superAdmin={Boolean(ctx.superAdmin)}
+      filtroServidor={filtro}
       colunas={colunas.map((c) => ({
         id: c.situacao.id,
         nome: c.situacao.nome,
@@ -183,6 +186,7 @@ async function Quadro({ ctx, base, perfil, filtro }: { ctx: Awaited<ReturnType<t
         cancela: c.situacao.cancela,
         permiteAnexoEtapa: c.situacao.permiteAnexoEtapa,
         total: c.total,
+        valorTotalBanco: c.valor,
         itens: c.itens.map((p) => {
           const valorImovel =
             Number(p.valorFinanciamento ?? 0) ||
@@ -200,10 +204,11 @@ async function Quadro({ ctx, base, perfil, filtro }: { ctx: Awaited<ReturnType<t
               p.empreendimento.nome,
               `CCA: ${p.correspondente?.razaoSocial ?? "não definido"} · Renda ${formatarMoeda(p.rendaComprovada)}`,
             ],
+            empreendimento: p.empreendimento.nome,
             indicador: dc ? `Docs: ${dc.aprovados}/${dc.total} aprov.` : "0 docs",
             docsRecusados: dc?.recusados ?? 0,
             responsavel: p.corretor.nome,
-            dias: diasDesde(p.criadoEm),
+            dias: diasDesde(ultMudancaPc.get(p.id) ?? p.criadoEm),
             valorImovel,
             parcelaEstimada,
             tags: p.etiquetas ?? [],

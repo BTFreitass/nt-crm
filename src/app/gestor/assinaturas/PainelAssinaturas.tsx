@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { DialogoConfirmacao } from "@/components/shared/DialogoConfirmacao";
 
 interface AssinaturaUI {
   id: string;
@@ -31,6 +32,7 @@ export function PainelAssinaturas({ documentos }: { documentos: AssinaturaUI[] }
   const [signatarioNome, setSignatarioNome] = useState("");
   const [signatarioEmail, setSignatarioEmail] = useState("");
   const [signatarioCpf, setSignatarioCpf] = useState("");
+  const [revogando, setRevogando] = useState<AssinaturaUI | null>(null);
   const [conteudoTexto, setConteudoTexto] = useState(
     "AUTORIZAÇÃO DE INTERMEDIAÇÃO / PROPOSTA DE COMPRA\n\nPelo presente instrumento, o signatário confirma a veracidade dos dados informados e concorda com as condições comerciais descritas nesta proposta, com registro eletrônico de data, hora, IP e integridade SHA-256.",
   );
@@ -182,14 +184,7 @@ export function PainelAssinaturas({ documentos }: { documentos: AssinaturaUI[] }
                         variant="ghost"
                         disabled={pendente}
                         className="h-7 gap-1 text-xs text-destructive hover:text-destructive"
-                        onClick={() =>
-                          startTransition(async () => {
-                            const r = await revogarPedidoAssinaturaAction(d.id);
-                            if (!r.ok) return void toast.error(r.erro);
-                            toast.success("Link de assinatura revogado.");
-                            router.refresh();
-                          })
-                        }
+                        onClick={() => setRevogando(d)}
                       >
                         <XCircle className="size-3.5" /> Revogar
                       </Button>
@@ -201,6 +196,26 @@ export function PainelAssinaturas({ documentos }: { documentos: AssinaturaUI[] }
           )}
         </div>
       </div>
+      <DialogoConfirmacao
+        aberto={Boolean(revogando)}
+        onFechar={() => setRevogando(null)}
+        titulo="Revogar link de assinatura?"
+        descricao={`O link do documento "${revogando?.titulo ?? ""}" para ${revogando?.signatarioNome ?? ""} deixará de aceitar assinatura.`}
+        rotuloConfirmar="Revogar link"
+        destrutivo
+        carregando={pendente}
+        onConfirmar={() => {
+          if (!revogando) return;
+          const alvo = revogando;
+          startTransition(async () => {
+            const r = await revogarPedidoAssinaturaAction(alvo.id);
+            setRevogando(null);
+            if (!r.ok) return void toast.error(r.erro);
+            toast.success("Link de assinatura revogado.");
+            router.refresh();
+          });
+        }}
+      />
     </div>
   );
 }

@@ -157,7 +157,7 @@ export function ApresentacaoPublicaSimulacao({
   // Slides ativos conforme módulos ligados + slides personalizados extras
   const slides: SlideItem[] = [
     { id: "capa", nome: "Introdução" },
-    ...(p.mostrarCredibilidade !== false ? [{ id: "credibilidade" as const, nome: "Credibilidade" }] : []),
+    ...(p.mostrarCredibilidade !== false && kpisEfetivos.length > 0 ? [{ id: "credibilidade" as const, nome: "Credibilidade" }] : []),
     ...extrasPos("APOS_CREDIBILIDADE"),
     ...(p.mostrarEducativo ? [{ id: "funil" as const, nome: "Como você chega ao seu crédito" }] : []),
     ...(p.mostrarLinhaDoTempo !== false ? [{ id: "operacao" as const, nome: "Resumo da operação" }] : []),

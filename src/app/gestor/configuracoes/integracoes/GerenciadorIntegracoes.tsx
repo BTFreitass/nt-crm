@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
+import Link from "next/link";
 import { FileSignature, MessageSquare, Send } from "lucide-react";
 import type { TipoIntegracao } from "@/generated/prisma/enums";
 import { Button } from "@/components/ui/button";
@@ -10,7 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
-import { PROVEDORES_ASSINATURA, PROVEDORES_WHATSAPP } from "@/modules/integracoes/integracoes.catalogo";
+import { PROVEDORES_WHATSAPP } from "@/modules/integracoes/integracoes.catalogo";
 import {
   TEMPLATE_ANIVERSARIO_PADRAO,
   TEMPLATE_BOAS_VINDAS_PADRAO,
@@ -256,11 +257,10 @@ function CardIntegracao({
 
 export function GerenciadorIntegracoes({
   whatsapp,
-  assinatura,
   logs,
 }: {
   whatsapp: ConfigUI;
-  assinatura: ConfigUI;
+  assinatura?: ConfigUI;
   logs: LogUI[];
 }) {
   return (
@@ -274,14 +274,21 @@ export function GerenciadorIntegracoes({
           inicial={whatsapp}
           placeholderDestino="Telefone de teste (ex.: 79999990000)"
         />
-        <CardIntegracao
-          titulo="Assinatura eletrônica"
-          descricao="Envio de contratos gerados na reserva para assinatura digital."
-          icone={<FileSignature className="size-4" />}
-          provedores={PROVEDORES_ASSINATURA}
-          inicial={assinatura}
-          placeholderDestino="E-mail de teste (ex.: cliente@email.com)"
-        />
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-base">
+              <FileSignature className="size-4" /> Assinatura eletrônica
+            </CardTitle>
+            <CardDescription>
+              Use o módulo nativo de Assinatura Eletrônica para enviar documentos com validade auditável (SHA-256 + IP). O envio direto de contratos a partir da ficha da reserva via provedores externos ainda não está ativo nesta versão.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <Button asChild variant="outline" size="sm">
+              <Link href="/gestor/assinaturas">Abrir Assinatura Eletrônica Nativa</Link>
+            </Button>
+          </CardContent>
+        </Card>
       </div>
 
       <Card>

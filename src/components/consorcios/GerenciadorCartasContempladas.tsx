@@ -10,6 +10,7 @@ import { formatarMoeda } from "@/lib/format";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { DialogoConfirmacao } from "@/components/shared/DialogoConfirmacao";
 
 export type CartaVitrineItem = {
   id: string;
@@ -40,6 +41,7 @@ export function GerenciadorCartasContempladas({
   const [parcelasRestantes, setParcelasRestantes] = useState("160");
   const [valorParcela, setValorParcela] = useState("1850");
   const [observacoes, setObservacoes] = useState("");
+  const [excluindo, setExcluindo] = useState<CartaVitrineItem | null>(null);
 
   function adicionar(e: React.FormEvent) {
     e.preventDefault();
@@ -129,12 +131,8 @@ export function GerenciadorCartasContempladas({
                   variant="ghost"
                   className="size-7 text-destructive"
                   disabled={pendente}
-                  onClick={() =>
-                    startTransition(async () => {
-                      await excluirCartaContempladaAction(perfil, c.id);
-                      router.refresh();
-                    })
-                  }
+                  onClick={() => setExcluindo(c)}
+                  title="Remover carta da vitrine"
                 >
                   <Trash2 className="size-3.5" />
                 </Button>
@@ -143,6 +141,26 @@ export function GerenciadorCartasContempladas({
           </div>
         )}
       </CardContent>
+      <DialogoConfirmacao
+        aberto={Boolean(excluindo)}
+        onFechar={() => setExcluindo(null)}
+        titulo="Remover carta contemplada da vitrine?"
+        descricao={`A carta ${excluindo ? `${excluindo.administradora} (${formatarMoeda(excluindo.valorCredito)})` : ""} será removida da vitrine pública.`}
+        rotuloConfirmar="Remover carta"
+        destrutivo
+        carregando={pendente}
+        onConfirmar={() => {
+          if (!excluindo) return;
+          const alvo = excluindo;
+          startTransition(async () => {
+            const r = await excluirCartaContempladaAction(perfil, alvo.id);
+            setExcluindo(null);
+            if (!r.ok) return void toast.error(r.erro);
+            toast.success("Carta removida da vitrine.");
+            router.refresh();
+          });
+        }}
+      />
     </Card>
   );
 }
