@@ -20,6 +20,26 @@ export type AtualizacaoSistema = {
  */
 export const ATUALIZACOES_SISTEMA: AtualizacaoSistema[] = [
   {
+    id: "2026-12-30-auditoria-onda4-sidebar-mobile-ux",
+    data: "30/12/2026",
+    titulo: "Auditoria Onda 4: Sidebar Recolhível, Mobile, Contraste e Cadastro Rápido",
+    resumo: "Menu lateral recolhível no desktop sem estouro de barra superior, contraste WCAG automático para cores white-label, rolagem suave no Kanban mobile, câmera direta no envio de documentos e cadastro rápido de leads.",
+    itens: [
+      {
+        tipo: "acrescentado",
+        texto: "Navegação e White-Label (VIS-01, VIS-07, VIS-08, VIS-15): nova barra lateral recolhível no desktop, topo limpo sem overflow em telas 1280px–1600px e cálculo automático de contraste (--primary-foreground) aplicado inclusive em modais e popovers.",
+      },
+      {
+        tipo: "modificado",
+        texto: "Experiência Mobile (VIS-04, VIS-05, VIS-11, VIS-25, VIS-26): arraste do Kanban isolado na alça para liberar rolagem vertical, botão direto de câmera no envio público de documentos, Central de Mensagens com 1 painel por vez no celular e cabeçalho Super-Admin responsivo.",
+      },
+      {
+        tipo: "modificado",
+        texto: "Produtividade e Conversão (VIS-23, VIS-24, VIS-27, VIS-29): cadastro rápido de Lead exige apenas Nome, Telefone, Origem e Empreendimento (mantendo ficha completa obrigatória no Pré-cadastro); avaliação de atendimento inicia sem nota pré-marcada; vitrine de cartas sempre exibe CTA de contato.",
+      },
+    ],
+  },
+  {
     id: "2026-12-30-auditoria-onda3-saas-metricas-bugs",
     data: "30/12/2026",
     titulo: "Auditoria Onda 3: Limites SaaS, Permissões, Kanban e Métricas Unificadas",

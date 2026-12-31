@@ -96,13 +96,13 @@ export async function Agenda({ perfil, searchParams }: { perfil: Perfil; searchP
       )}
 
       {visao === "semana" && (
-        <div className="grid gap-2 md:grid-cols-7">
+        <div className="grid min-w-0 gap-2 md:grid-cols-7">
           {dias.map((d, i) => (
-            <div key={d} className={cn("flex min-h-40 flex-col rounded-lg border bg-muted/30 p-2", d === hoje && "ring-2 ring-primary")}>
-              <Link href={href("dia", d)} className="mb-2 text-xs font-medium hover:underline">
+            <div key={d} className={cn("flex min-h-40 min-w-0 flex-col overflow-hidden rounded-lg border bg-muted/30 p-2", d === hoje && "ring-2 ring-primary")}>
+              <Link href={href("dia", d)} className="mb-2 truncate text-xs font-medium hover:underline">
                 {DIAS[i]} {d.slice(8)}/{d.slice(5, 7)}
               </Link>
-              <ul className="grid gap-1.5">
+              <ul className="grid min-w-0 gap-1.5">
                 {(porDia.get(d) ?? []).map((t) => (
                   <ItemTarefa key={t.id} t={t} perfil={perfil} base={base} mostrarResponsavel={verResponsavel} agora={agora} />
                 ))}

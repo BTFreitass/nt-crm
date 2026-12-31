@@ -194,51 +194,6 @@ function validarRegrasCondicionais(
   }
 }
 
-function validarLeadCompleto(
-  d: {
-    tipoPessoa?: "PF" | "PJ";
-    cpf?: string | null;
-    cnpj?: string | null;
-    razaoSocial?: string | null;
-    email?: string | null;
-    rg?: string | null;
-    nascimento?: Date | null;
-    estadoCivil?: string | null;
-    regimeBens?: string | null;
-    regimeTrabalho?: string | null;
-    profissao?: string | null;
-    ocupacao?: string | null;
-    tem3AnosCarteira?: string | null;
-    possuiDependentes?: string | null;
-    dependentes?: DependenteDados[];
-    rendaFamiliar?: number | null;
-  },
-  ctx: z.RefinementCtx,
-) {
-  validarRegrasCondicionais(d, ctx);
-  if (d.tipoPessoa === "PJ") {
-    if (!d.cnpj) ctx.addIssue({ code: "custom", path: ["cnpj"], message: "Informe o CNPJ." });
-    if (!d.razaoSocial?.trim()) ctx.addIssue({ code: "custom", path: ["razaoSocial"], message: "Informe a Razão Social." });
-  } else {
-    if (!d.cpf) ctx.addIssue({ code: "custom", path: ["cpf"], message: "Informe o CPF." });
-  }
-  if (!d.nascimento) ctx.addIssue({ code: "custom", path: ["nascimento"], message: "Informe a data de nascimento." });
-  if (!d.rg?.trim()) ctx.addIssue({ code: "custom", path: ["rg"], message: "Informe o RG." });
-  if (!d.regimeTrabalho?.trim()) ctx.addIssue({ code: "custom", path: ["regimeTrabalho"], message: "Informe o regime de trabalho (ex.: CLT, Autônomo…)." });
-  if (!d.profissao?.trim()) ctx.addIssue({ code: "custom", path: ["profissao"], message: "Informe a profissão." });
-  if (d.rendaFamiliar === null || d.rendaFamiliar === undefined || d.rendaFamiliar <= 0) {
-    ctx.addIssue({ code: "custom", path: ["rendaFamiliar"], message: "Informe a renda." });
-  }
-  if (!d.tem3AnosCarteira?.trim()) {
-    ctx.addIssue({ code: "custom", path: ["tem3AnosCarteira"], message: "Informe se tem 3 anos de carteira assinada." });
-  }
-  if (!d.email?.trim()) ctx.addIssue({ code: "custom", path: ["email"], message: "Informe o e-mail." });
-  if (!d.estadoCivil?.trim()) ctx.addIssue({ code: "custom", path: ["estadoCivil"], message: "Informe o estado civil." });
-  if (!d.possuiDependentes?.trim()) {
-    ctx.addIssue({ code: "custom", path: ["possuiDependentes"], message: "Informe se possui dependente(s)." });
-  }
-}
-
 export const pessoaCampos = {
   tipoPessoa: z.enum(["PF", "PJ"]).default("PF"),
   nome: textoObrigatorio("Informe o nome.").pipe(z.string().min(3, "Informe o nome completo (mín. 3 caracteres).")),
@@ -304,10 +259,17 @@ const novoLeadBase = z.object({
   corretorId: textoOpcional,
 });
 
-export const novoLeadSchema = novoLeadBase.superRefine(validarLeadCompleto);
+/**
+ * VIS-24: Cadastro rápido de Lead exige apenas Nome, Telefone, Origem e Empreendimento.
+ * Os demais dados (CPF, RG, nascimento, renda, estado civil, etc.) são opcionais no lead e exigidos
+ * na hora de avançar um Pré-cadastro para análise bancária (camposObrigatoriosFaltandoCliente).
+ */
+export const novoLeadSchema = novoLeadBase.superRefine(validarRegrasCondicionais);
 
 /** Lead criado no painel Consórcio: empreendimento opcional. */
-export const novoLeadSemEmpreendimentoSchema = novoLeadBase.extend({ empreendimentoId: textoOpcional }).superRefine(validarLeadCompleto);
+export const novoLeadSemEmpreendimentoSchema = novoLeadBase
+  .extend({ empreendimentoId: textoOpcional })
+  .superRefine(validarRegrasCondicionais);
 
 export const dadosLeadSchema = z
   .object({
@@ -319,7 +281,7 @@ export const dadosLeadSchema = z
     pdv: textoOpcional,
     tags,
   })
-  .superRefine(validarLeadCompleto);
+  .superRefine(validarRegrasCondicionais);
 
 export const dadosPessoaSchema = z.object({ ...pessoaCampos }).superRefine(validarRegrasCondicionais);
 

@@ -159,19 +159,15 @@ function Cartao({
           </div>
         ) : (
           <div
-            className="mt-0.5 shrink-0 cursor-grab text-muted-foreground/50 hover:text-primary active:cursor-grabbing touch-none"
+            className="mt-0.5 flex size-7 shrink-0 cursor-grab items-center justify-center rounded text-muted-foreground/60 hover:bg-accent hover:text-primary active:cursor-grabbing touch-none"
             title="Segure e arraste para mover de coluna"
             {...listeners}
             {...attributes}
           >
-            <GripVertical className="size-3.5" />
+            <GripVertical className="size-4" />
           </div>
         )}
-        <div
-          className={cn("min-w-0 flex-1", !bloqueadoMover && "cursor-grab touch-none active:cursor-grabbing")}
-          {...(bloqueadoMover ? {} : listeners)}
-          {...(bloqueadoMover ? {} : attributes)}
-        >
+        <div className="min-w-0 flex-1">
           <Link href={href} className="block truncate font-medium hover:underline" title={card.titulo} onPointerDown={(e) => e.stopPropagation()}>
             {card.titulo}
           </Link>

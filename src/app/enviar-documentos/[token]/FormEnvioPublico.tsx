@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Building2, CheckCircle2, FileUp, ShieldCheck, User } from "lucide-react";
+import { Building2, Camera, CheckCircle2, FileUp, ShieldCheck, User } from "lucide-react";
 import { toast } from "sonner";
 import { enviarDocumentoPublicoAction } from "./actions";
 import { Badge } from "@/components/ui/badge";
@@ -154,15 +154,38 @@ export function FormEnvioPublico({
           </select>
         </div>
 
-        <div className="grid gap-1">
-          <Label className="text-xs">Arquivo (foto ou PDF) *</Label>
-          <input
-            type="file"
-            accept="image/jpeg,image/png,image/webp,image/heic,application/pdf"
-            onChange={(e) => setArquivo(e.target.files?.[0] ?? null)}
-            className="rounded-md border bg-background p-2 text-xs"
-            required
-          />
+        <div className="grid gap-2">
+          <Label htmlFor="doc-arquivo-publico" className="text-xs">
+            Arquivo (foto ou PDF) *
+          </Label>
+          <div className="flex flex-wrap items-center gap-2">
+            <label
+              htmlFor="doc-camera-publico"
+              className="inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-md border border-primary/40 bg-primary/10 px-3 text-xs font-semibold text-primary hover:bg-primary/15 sm:hidden"
+            >
+              <Camera className="size-4" /> Tirar foto com a câmera
+              <input
+                id="doc-camera-publico"
+                type="file"
+                accept="image/*"
+                capture="environment"
+                onChange={(e) => setArquivo(e.target.files?.[0] ?? null)}
+                className="sr-only"
+              />
+            </label>
+            <input
+              id="doc-arquivo-publico"
+              type="file"
+              accept="image/jpeg,image/png,image/webp,image/heic,application/pdf"
+              onChange={(e) => setArquivo(e.target.files?.[0] ?? null)}
+              className="min-w-0 flex-1 rounded-md border bg-background p-2 text-xs"
+            />
+          </div>
+          {arquivo && (
+            <p className="text-xs font-medium text-emerald-700 dark:text-emerald-400">
+              Selecionado: {arquivo.name}
+            </p>
+          )}
           <p className="text-[11px] text-muted-foreground">PDF, JPG, PNG, WEBP ou HEIC, até 3,5 MB. Fotos grandes são reduzidas automaticamente.</p>
         </div>
 

@@ -201,7 +201,6 @@ export function menuDoPainel(perfil: Perfil, modulosDesativados: readonly string
             { titulo: "Pré-cadastros (kanban)", href: `${base}/pre-cadastros/kanban`, modulo: "precadastros" },
             { titulo: "Reservas", href: `${base}/reservas`, modulo: "reservas" },
             { titulo: "Reservas (kanban)", href: `${base}/reservas/kanban`, modulo: "reservas" },
-            { titulo: "Tabelas de preço", href: `${base}/tabelas-preco`, modulo: "disponibilidade" },
             { titulo: "Modelos de contrato", href: `${base}/contratos/modelos`, modulo: "contratos" },
             { titulo: "Assinatura eletrônica", href: `${base}/assinaturas`, modulo: "contratos" },
             { titulo: "Plantão / PDV", href: `${base}/plantao`, modulo: "plantao" },

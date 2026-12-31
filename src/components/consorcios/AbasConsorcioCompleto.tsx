@@ -10,13 +10,15 @@ export function AbasConsorcioCompleto({
   planilhaVirtus,
   base,
   perfilEhConsorcio,
+  abaInicial = "pro",
 }: {
   simuladorPro: React.ReactNode;
   planilhaVirtus: React.ReactNode;
   base: string;
   perfilEhConsorcio: boolean;
+  abaInicial?: "pro" | "planilha";
 }) {
-  const [aba, setAba] = useState<"pro" | "planilha">("pro");
+  const [aba, setAba] = useState<"pro" | "planilha">(abaInicial);
 
   return (
     <div className="grid gap-5">

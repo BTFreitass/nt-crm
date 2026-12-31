@@ -91,7 +91,7 @@ export default async function VitrineCartasContempladasPage({
                     </div>
                     {c.observacoes && <p className="mt-3 text-xs text-[#B7B1A6]">{c.observacoes}</p>}
                   </div>
-                  {wa && (
+                  {wa ? (
                     <a
                       href={wa}
                       target="_blank"
@@ -99,6 +99,14 @@ export default async function VitrineCartasContempladasPage({
                       className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-full bg-emerald-600 py-2.5 text-xs font-bold text-white hover:bg-emerald-500"
                     >
                       <MessageCircle className="size-4" /> Reservar esta carta no WhatsApp
+                    </a>
+                  ) : (
+                    <a
+                      href={`/vitrine/${slug}#contato`}
+                      className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-full py-2.5 text-xs font-bold text-[#121212] transition-opacity hover:opacity-90"
+                      style={{ backgroundColor: cor }}
+                    >
+                      Tenho interesse nesta carta →
                     </a>
                   )}
                 </div>

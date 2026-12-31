@@ -14,13 +14,18 @@ export function FormAvaliarAtendimento({
   token: string;
   notaInicial: number | null;
 }) {
-  const [nota, setNota] = useState<number>(notaInicial ?? 5);
+  // VIS-23: começa sem seleção para não enviesar a nota do cliente em 5 estrelas
+  const [nota, setNota] = useState<number | null>(notaInicial);
   const [comentario, setComentario] = useState("");
   const [enviado, setEnviado] = useState(notaInicial !== null);
   const [pendente, startTransition] = useTransition();
 
   function enviar(e: React.FormEvent) {
     e.preventDefault();
+    if (!nota) {
+      toast.error("Toque nas estrelas acima para escolher sua nota de 1 a 5.");
+      return;
+    }
     startTransition(async () => {
       const r = await responderPesquisaAtendimentoAction(token, nota, comentario);
       if (!r.ok) return void toast.error(r.erro);
@@ -43,23 +48,30 @@ export function FormAvaliarAtendimento({
 
   return (
     <form onSubmit={enviar} className="space-y-4">
-      <div className="flex justify-center gap-2 py-2">
+      <div className="flex justify-center gap-1.5 py-2" role="radiogroup" aria-label="Nota do atendimento">
         {[1, 2, 3, 4, 5].map((n) => (
           <button
             key={n}
             type="button"
             onClick={() => setNota(n)}
-            className="transition-transform hover:scale-110"
-            aria-label={`Nota ${n}`}
+            className="flex size-11 items-center justify-center rounded-full transition-transform hover:scale-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            aria-label={`Nota ${n} de 5`}
+            aria-pressed={nota === n}
           >
             <Star
-              className={`size-9 ${n <= nota ? "fill-amber-400 text-amber-400" : "text-muted-foreground/40"}`}
+              className={`size-9 ${nota !== null && n <= nota ? "fill-amber-400 text-amber-400" : "text-muted-foreground/40"}`}
             />
           </button>
         ))}
       </div>
       <p className="text-center text-xs font-medium text-muted-foreground">
-        Nota selecionada: <strong>{nota} de 5</strong>
+        {nota !== null ? (
+          <>
+            Nota selecionada: <strong>{nota} de 5</strong>
+          </>
+        ) : (
+          "Selecione de 1 a 5 estrelas para avaliar o atendimento"
+        )}
       </p>
       <Textarea
         rows={3}
@@ -67,7 +79,7 @@ export function FormAvaliarAtendimento({
         onChange={(e) => setComentario(e.target.value)}
         placeholder="Deixe um comentário opcional sobre o atendimento..."
       />
-      <Button type="submit" disabled={pendente} className="w-full">
+      <Button type="submit" disabled={pendente || nota === null} className="h-11 w-full">
         {pendente && <Loader2 className="mr-1.5 size-4 animate-spin" />}
         Enviar avaliação
       </Button>

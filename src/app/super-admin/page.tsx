@@ -24,7 +24,7 @@ export default async function SuperAdminPage() {
   return (
     <div className="min-h-screen bg-muted/30">
       <header className="border-b bg-background">
-        <div className="mx-auto flex h-14 max-w-[1400px] items-center justify-between px-4">
+        <div className="mx-auto flex min-h-14 max-w-[1400px] flex-wrap items-center justify-between gap-2 px-4 py-2">
           <div className="flex items-center gap-3">
             <Logo />
             <span className="inline-flex items-center gap-1 rounded-md bg-primary/10 px-2 py-0.5 text-xs font-semibold text-primary">

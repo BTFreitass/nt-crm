@@ -3,6 +3,8 @@ import { MessageSquare } from "lucide-react";
 import type { Perfil } from "@/generated/prisma/enums";
 import { Logo } from "@/components/shared/Logo";
 import { TopMenu } from "@/components/shared/TopMenu";
+import { SidebarNavegacao } from "@/components/shared/SidebarNavegacao";
+import { AplicadorCorMarca } from "@/components/shared/AplicadorCorMarca";
 import { BuscaGlobal } from "@/components/shared/BuscaGlobal";
 import { AjudaContextual } from "@/components/shared/AjudaContextual";
 import { TourSistema } from "@/components/shared/TourSistema";
@@ -21,6 +23,7 @@ import { MenuUsuario } from "@/components/shared/MenuUsuario";
 import { prisma } from "@/lib/prisma";
 import { SeletorPainel } from "@/components/shared/SeletorPainel";
 import { PAINEIS, menuDoPainel, perfisAcessiveis } from "@/lib/paineis";
+import { estiloMarcaWhiteLabel } from "@/lib/cor-marca";
 import { obterModulosDesativadosEfetivos } from "@/lib/modulos";
 import { exigirContexto, auth, obterMarcaEmpresaSessao } from "@/lib/auth";
 import { contarNotificacoesNaoLidas } from "@/modules/notificacoes/notificacoes.service";
@@ -56,13 +59,12 @@ export async function AppShell({ perfil, children }: { perfil: Perfil; children:
     : modulosDesativadosBase;
   const off = new Set(modulosDesativados);
 
-  const estiloMarca =
-    empresa?.corPrimaria && /^#[0-9a-fA-F]{6}$/.test(empresa.corPrimaria)
-      ? ({ ["--primary" as string]: empresa.corPrimaria } as React.CSSProperties)
-      : undefined;
+  const estiloMarca = estiloMarcaWhiteLabel(empresa?.corPrimaria);
+  const itensMenu = menuDoPainel(perfil, modulosDesativados);
 
   return (
     <div className="flex min-h-screen flex-col bg-muted/30" style={estiloMarca}>
+      <AplicadorCorMarca corPrimaria={empresa?.corPrimaria} />
       <a
         href="#conteudo-principal"
         className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-md focus:bg-primary focus:px-3 focus:py-2 focus:text-sm focus:font-semibold focus:text-primary-foreground focus:shadow-lg"
@@ -70,7 +72,8 @@ export async function AppShell({ perfil, children }: { perfil: Perfil; children:
         Pular para o conteúdo principal
       </a>
       <header className="no-print sticky top-0 z-40 border-b bg-background/95 backdrop-blur">
-        <div className="flex h-14 w-full items-center gap-1.5 px-2.5 sm:gap-3 sm:px-5">
+        <div className="flex h-14 w-full items-center gap-1.5 px-2.5 sm:gap-3 sm:px-4">
+          <TopMenu itens={itensMenu} />
           <Link href={painel.rota} className="flex shrink-0 items-center gap-2" aria-label="Início">
             {empresa?.logoUrl ? (
               // eslint-disable-next-line @next/next/no-img-element
@@ -83,7 +86,6 @@ export async function AppShell({ perfil, children }: { perfil: Perfil; children:
             )}
           </Link>
           <SeletorPainel perfilAtual={perfil} perfisDisponiveis={perfis} ehAdmin={ehSuperAdmin} />
-          <TopMenu itens={menuDoPainel(perfil, modulosDesativados)} />
           <div data-tour="atalhos-topo" className="ml-auto flex shrink-0 items-center gap-0.5 sm:gap-1">
             {perfil === "CORRETOR" && <BotaoOnlineRoleta inicial={usuarioOnline?.onlineRoleta ?? true} />}
             <BuscaGlobal perfil={perfil} />
@@ -104,11 +106,11 @@ export async function AppShell({ perfil, children }: { perfil: Perfil; children:
                 </Link>
               )}
             {!off.has("calculadora") && (
-              <div className="hidden sm:inline-flex">
+              <div className="hidden md:inline-flex">
                 <CalculadoraRapida />
               </div>
             )}
-            <div className="hidden md:inline-flex">
+            <div className="hidden xl:inline-flex">
               <BotaoPrivacidade />
             </div>
             <TourSistema
@@ -117,11 +119,15 @@ export async function AppShell({ perfil, children }: { perfil: Perfil; children:
               perfil={perfil}
               modulosDesativados={modulosDesativados}
             />
-            <div className="hidden md:inline-flex">
+            <div className="hidden xl:inline-flex">
               <AjudaContextual />
             </div>
-            <InstaladorPwa />
-            <BotaoPushPwa />
+            <div className="hidden md:inline-flex">
+              <InstaladorPwa />
+            </div>
+            <div className="hidden md:inline-flex">
+              <BotaoPushPwa />
+            </div>
             <ChatErrosSistema perfil={perfil} empresaId={ctx.empresaId} usuarioId={ctx.usuarioId} />
             <NovidadesSistema />
             <SinoNotificacoes perfil={perfil} naoLidas={naoLidas} />
@@ -155,7 +161,12 @@ export async function AppShell({ perfil, children }: { perfil: Perfil; children:
         </div>
       )}
       <RastreadorAcesso perfil={perfil} />
-      <main id="conteudo-principal" tabIndex={-1} className="w-full min-w-0 flex-1 overflow-x-hidden px-3 py-4 pb-24 focus:outline-none sm:px-5 sm:py-6 md:pb-6">{children}</main>
+      <div className="flex min-w-0 flex-1">
+        <SidebarNavegacao itens={itensMenu} />
+        <main id="conteudo-principal" tabIndex={-1} className="w-full min-w-0 flex-1 overflow-x-hidden px-3 py-4 pb-24 focus:outline-none sm:px-5 sm:py-6 md:pb-6">
+          {children}
+        </main>
+      </div>
       <BarraMobile perfil={perfil} modulosDesativados={modulosDesativados} />
       <ModalPromocaoFogos usuarioId={ctx.usuarioId} alerta={alertaPromocao} />
     </div>

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
-import { ExternalLink, Loader2, Lock, MessageSquare, RefreshCw, Search, UserPlus, Users, X } from "lucide-react";
+import { ArrowLeft, ExternalLink, Loader2, Lock, MessageSquare, RefreshCw, Search, UserPlus, Users, X } from "lucide-react";
 import { toast } from "sonner";
 import type { Perfil } from "@/generated/prisma/enums";
 import { enviarMensagemAction, listarMensagensAction, type MensagemChat } from "@/app/actions/mensagens";
@@ -102,6 +102,8 @@ export function CentralMensagens({
     }
     return iniciais[0]?.chave ?? null;
   });
+  // VIS-25: no mobile (< lg), mostra 1 painel por vez (lista OU conversa ativa)
+  const [mostrarChatMobile, setMostrarChatMobile] = useState<boolean>(Boolean(chatInicial));
   const [mensagens, setMensagens] = useState<MensagemChat[]>([]);
   const [texto, setTexto] = useState("");
   const [carregandoChat, setCarregandoChat] = useState(false);
@@ -324,7 +326,7 @@ export function CentralMensagens({
 
       <div className="grid min-h-[70vh] overflow-hidden rounded-xl border bg-card shadow-xs lg:grid-cols-[340px_1fr]">
         {/* Coluna esquerda: lista de conversas */}
-        <aside className="flex flex-col border-b lg:border-r lg:border-b-0">
+        <aside className={`${mostrarChatMobile ? "hidden lg:flex" : "flex"} flex-col border-b lg:border-r lg:border-b-0`}>
           <div className="grid gap-2 border-b p-3">
             <div className="relative">
               <Search className="pointer-events-none absolute left-2.5 top-2.5 size-4 text-muted-foreground" />
@@ -366,7 +368,10 @@ export function CentralMensagens({
                     <button
                       key={c.chave}
                       type="button"
-                      onClick={() => setSelecionadaChave(c.chave)}
+                      onClick={() => {
+                        setSelecionadaChave(c.chave);
+                        setMostrarChatMobile(true);
+                      }}
                       className={`flex w-full flex-col gap-1 p-3 text-left transition-colors hover:bg-muted/50 ${
                         ativa ? "bg-primary/10 border-l-2 border-l-primary" : ""
                       }`}
@@ -411,7 +416,10 @@ export function CentralMensagens({
                         <button
                           key={ct.id}
                           type="button"
-                          onClick={() => abrirConversaDireta(ct)}
+                          onClick={() => {
+                            abrirConversaDireta(ct);
+                            setMostrarChatMobile(true);
+                          }}
                           className="flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left text-xs transition-colors hover:bg-muted/70"
                         >
                           <div className="min-w-0">
@@ -437,7 +445,7 @@ export function CentralMensagens({
         </aside>
 
         {/* Coluna direita: chat ativo */}
-        <section className="flex flex-col">
+        <section className={`${mostrarChatMobile ? "flex" : "hidden lg:flex"} flex-col`}>
           {!selecionada ? (
             <div className="flex flex-1 flex-col items-center justify-center p-8 text-center text-muted-foreground">
               <MessageSquare className="mb-3 size-10 opacity-30" />
@@ -450,9 +458,18 @@ export function CentralMensagens({
             <>
               {/* Topo do chat */}
               <header className="flex flex-wrap items-center justify-between gap-2 border-b bg-muted/30 px-4 py-3">
-                <div>
+                <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
-                    <h2 className="text-sm font-bold">{selecionada.cliente}</h2>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      className="h-8 gap-1 px-2 text-xs lg:hidden"
+                      onClick={() => setMostrarChatMobile(false)}
+                    >
+                      <ArrowLeft className="size-3.5" /> Conversas
+                    </Button>
+                    <h2 className="truncate text-sm font-bold">{selecionada.cliente}</h2>
                     <Badge variant="secondary" className="gap-1 text-[10px]">
                       {selecionada.entidade === "Direto" && <Lock className="size-2.5" />}
                       {ROTULO_ENTIDADE[selecionada.entidade]}
