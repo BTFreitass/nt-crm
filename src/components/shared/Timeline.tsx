@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { CalendarCheck, FileText, Mail, MessageCircle, MessageSquare, Paperclip, Phone, StickyNote } from "lucide-react";
+import { CalendarCheck, FileText, Mail, MessageCircle, MessageSquare, Paperclip, Phone, StickyNote, Users } from "lucide-react";
 import { formatarDataHora } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -13,6 +13,7 @@ export const TIPOS_INTERACAO = {
   VISITA: { nome: "Visita", icone: CalendarCheck, cor: "text-teal-600" },
   SMS: { nome: "SMS", icone: MessageSquare, cor: "text-orange-600" },
   TAREFA: { nome: "Tarefa", icone: FileText, cor: "text-slate-500" },
+  REUNIAO: { nome: "Reunião", icone: Users, cor: "text-blue-600" },
 } as const;
 
 export type ItemTimeline = { id: string; tipo: keyof typeof TIPOS_INTERACAO; texto: string; autor: string; criadoEm: string; anexoUrl: string | null };

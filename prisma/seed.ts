@@ -283,6 +283,7 @@ async function main() {
     VISITA: ["Visitou o decorado com a família. Gostou da quadra B.", "Visita no estande, interesse na casa 3 quartos."],
     SMS: ["Lembrete da visita enviado."],
     TAREFA: ["Tarefa registrada."],
+    REUNIAO: ["Reunião de alinhamento com o cliente e gestão."],
   };
   const situacaoComVisita = new Set(["Visita realizada", "Pré-cadastro", "Com reserva", "Venda realizada"]);
   const leadsCriados = new Map<string, { id: string; pessoaId: string; corretorId: string; renda?: number }>();

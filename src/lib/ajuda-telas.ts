@@ -273,8 +273,9 @@ const AJUDA_POR_SUFIXO: Array<{ teste: (path: string) => boolean; ajuda: AjudaTe
   {
     teste: (p) => p.includes("/agenda"),
     ajuda: {
-      titulo: "Agenda e Tarefas",
-      resumo: "Organize visitas, ligações e retornos com alerta de tarefas atrasadas e do dia.",
+      titulo: "Agenda estilo Google Calendar",
+      resumo: "Agende reuniões, visitas e compromissos com Gestor ou Coordenador. Horários ocupados da liderança ficam protegidos contra sobreposição automaticamente.",
+      dica: "Clique direto em qualquer horário livre da grade semanal/diária ou selecione um Gestor/Coordenador na lateral para ver sua disponibilidade.",
     },
   },
   {

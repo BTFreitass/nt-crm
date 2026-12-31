@@ -292,13 +292,22 @@ export const interacaoSchema = z.object({
   anexoUrl: z.preprocess((v) => (v === "" ? null : v), z.string().url("Link do anexo inválido.").nullable().optional()),
 });
 
+export const CORES_AGENDA = ["azul", "verde", "roxo", "ambar", "vermelho", "rosa", "ciano"] as const;
+export type CorAgenda = (typeof CORES_AGENDA)[number];
+
 export const tarefaSchema = z.object({
-  titulo: z.string().trim().min(2, "Informe o título."),
-  tipo: z.enum(["TAREFA", "VISITA", "LIGACAO", "WHATSAPP", "EMAIL"]).default("TAREFA"),
+  titulo: z.string().trim().min(2, "Informe o título.").max(140, "Título muito longo."),
+  tipo: z.enum(["REUNIAO", "VISITA", "TAREFA", "LIGACAO", "WHATSAPP", "EMAIL"]).default("TAREFA"),
   dia: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Informe a data."),
   hora: z.string().regex(/^\d{2}:\d{2}$/, "Informe a hora."),
+  duracaoMinutos: z.coerce.number().int().min(15, "Duração mínima de 15 min.").max(480, "Duração máxima de 8h.").default(60),
   prioridade: z.enum(["BAIXA", "MEDIA", "ALTA"]).default("MEDIA"),
   responsavelId: textoOpcional,
+  participanteId: textoOpcional,
+  clienteNome: z.preprocess((v) => (typeof v === "string" && v.trim() === "" ? null : v), z.string().trim().max(120).nullable().optional()),
+  local: z.preprocess((v) => (typeof v === "string" && v.trim() === "" ? null : v), z.string().trim().max(160).nullable().optional()),
+  descricao: z.preprocess((v) => (typeof v === "string" && v.trim() === "" ? null : v), z.string().trim().max(1000).nullable().optional()),
+  cor: z.preprocess((v) => (v === "" || v === null ? null : v), z.enum(CORES_AGENDA).nullable().optional()),
 });
 
 export const GRUPOS = { novos: "Novos (7 dias)", ativos: "Ativos", finalizados: "Vendas", perdidos: "Perdidos" } as const;

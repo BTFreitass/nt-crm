@@ -28,7 +28,7 @@ type Hist = { id: string; campo: string; antes: string | null; depois: string | 
 const sel = "h-9 w-full rounded-md border border-input bg-background px-2 text-sm shadow-xs";
 const TIPOS_REGISTRO = ["ANOTACAO", "WHATSAPP", "LIGACAO", "EMAIL", "VISITA", "SMS"] as const;
 const PRIORIDADE = { BAIXA: "Baixa", MEDIA: "Média", ALTA: "Alta" };
-const TIPOS_TAREFA = { TAREFA: "Tarefa", VISITA: "Visita", LIGACAO: "Ligação", WHATSAPP: "WhatsApp", EMAIL: "E-mail" };
+const TIPOS_TAREFA = { REUNIAO: "Reunião", TAREFA: "Tarefa", VISITA: "Visita", LIGACAO: "Ligação", WHATSAPP: "WhatsApp", EMAIL: "E-mail" };
 
 export function AbasLead(props: {
   perfil: Perfil;

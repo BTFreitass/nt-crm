@@ -260,6 +260,7 @@ export function menuDoPainel(perfil: Perfil, modulosDesativados: readonly string
         { titulo: "Equipe", href: `${base}/equipe` },
         { titulo: "Grupos e permissões", href: `${base}/grupos` },
         { titulo: "Simulador", href: `${base}/simulador`, modulo: "simulador" },
+        agenda,
       ];
       break;
     case "CONSORCIO":
@@ -301,6 +302,7 @@ export function menuDoPainel(perfil: Perfil, modulosDesativados: readonly string
         disponibilidade,
         { titulo: "Recepção", href: `${base}/recepcao`, modulo: "plantao" },
         { titulo: "Corretor da vez", href: `${base}/corretor-da-vez`, modulo: "plantao" },
+        agenda,
       ];
       break;
     case "CLIENTE":

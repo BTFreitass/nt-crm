@@ -42,6 +42,7 @@ enum TipoInteracao {
   VISITA
   SMS
   TAREFA
+  REUNIAO
 }
 
 enum TipoEmpresa {
@@ -274,8 +275,9 @@ model Usuario {
   comissoes        Comissao[]      @relation("ComissaoCorretor")
   regrasComissao   ComissaoRegra[] @relation("RegraCorretor")
   interacoes       Interacao[]
-  tarefas          Tarefa[]
-  historicos       Historico[]
+  tarefas                  Tarefa[]
+  tarefasComoParticipante  Tarefa[]             @relation("TarefasParticipante")
+  historicos               Historico[]
   notificacoes     Notificacao[]
   documentos       Documento[]
   consorcios          ConsorcioCota[]      @relation("ConsorcioCorretor")
@@ -581,22 +583,32 @@ model Interacao {
 }
 
 model Tarefa {
-  id            String        @id @default(cuid())
-  empresaId     String
-  leadId        String?
-  reservaId     String?
-  tipo          TipoInteracao @default(TAREFA)
-  titulo        String
-  dataHora      DateTime
-  prioridade    Prioridade    @default(MEDIA)
-  concluida     Boolean       @default(false)
-  responsavelId String
-  criadoEm      DateTime      @default(now())
+  id             String        @id @default(cuid())
+  empresaId      String
+  leadId         String?
+  reservaId      String?
+  tipo           TipoInteracao @default(TAREFA)
+  titulo         String
+  dataHora       DateTime
+  dataFim        DateTime?
+  duracaoMinutos Int           @default(60)
+  prioridade     Prioridade    @default(MEDIA)
+  concluida      Boolean       @default(false)
+  responsavelId  String
+  participanteId String?
+  clienteNome    String?
+  local          String?
+  descricao      String?
+  cor            String?
+  criadoEm       DateTime      @default(now())
 
-  lead        Lead?   @relation(fields: [leadId], references: [id], onDelete: Cascade)
-  responsavel Usuario @relation(fields: [responsavelId], references: [id])
+  lead         Lead?    @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  responsavel  Usuario  @relation(fields: [responsavelId], references: [id])
+  participante Usuario? @relation("TarefasParticipante", fields: [participanteId], references: [id], onDelete: SetNull)
 
   @@index([empresaId, responsavelId, dataHora])
+  @@index([empresaId, participanteId, dataHora])
+  @@index([empresaId, dataHora])
   @@index([leadId])
 }
 

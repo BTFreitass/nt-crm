@@ -16,39 +16,61 @@ export type TarefaAgenda = {
   titulo: string;
   tipo: string;
   dataHora: Date;
+  dataFim?: Date | null;
+  duracaoMinutos?: number;
   prioridade: "BAIXA" | "MEDIA" | "ALTA";
   concluida: boolean;
   responsavel: { nome: string };
+  participante?: { nome: string } | null;
+  clienteNome?: string | null;
   lead: { id: string; pessoa: { nome: string } } | null;
 };
 
-const TIPO: Record<string, string> = { TAREFA: "Tarefa", VISITA: "Visita", LIGACAO: "Ligação", WHATSAPP: "WhatsApp", EMAIL: "E-mail" };
+const TIPO: Record<string, string> = {
+  REUNIAO: "Reunião",
+  TAREFA: "Tarefa",
+  VISITA: "Visita",
+  LIGACAO: "Ligação",
+  WHATSAPP: "WhatsApp",
+  EMAIL: "E-mail",
+};
 
 export function ItemTarefa({ t, perfil, base, mostrarData = false, mostrarResponsavel = false, agora }: { t: TarefaAgenda; perfil: Perfil; base: string; mostrarData?: boolean; mostrarResponsavel?: boolean; agora: number }) {
   const atrasada = !t.concluida && t.dataHora.getTime() < agora;
-  const fim = new Date(t.dataHora.getTime() + 60 * 60 * 1000);
+  const durMs = (t.duracaoMinutos && t.duracaoMinutos > 0 ? t.duracaoMinutos : 60) * 60_000;
+  const fim = t.dataFim && t.dataFim.getTime() > t.dataHora.getTime() ? t.dataFim : new Date(t.dataHora.getTime() + durMs);
+  const nomeCliente = t.lead?.pessoa.nome ?? t.clienteNome ?? null;
   const gcalUrl = `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent(
-    `${t.titulo}${t.lead ? ` · ${t.lead.pessoa.nome}` : ""}`,
+    `${t.titulo}${nomeCliente ? ` · ${nomeCliente}` : ""}`,
   )}&dates=${fmtGoogleCal(t.dataHora)}/${fmtGoogleCal(fim)}&details=${encodeURIComponent(
-    `Agendado via NT CRM (${TIPO[t.tipo] ?? t.tipo})`,
+    `Agendado via NT CRM (${TIPO[t.tipo] ?? t.tipo})${t.participante ? ` · Participante: ${t.participante.nome}` : ""}`,
   )}`;
-  const waMsg = `Olá${t.lead ? ` ${t.lead.pessoa.nome.split(" ")[0]}` : ""}! Passando para confirmar nosso compromisso (${t.titulo}) em ${formatarData(t.dataHora)} às ${horaSP(t.dataHora)}. Podemos confirmar?`;
+  const waMsg = `Olá${nomeCliente ? ` ${nomeCliente.split(" ")[0]}` : ""}! Passando para confirmar nosso compromisso (${t.titulo}) em ${formatarData(t.dataHora)} às ${horaSP(t.dataHora)}. Podemos confirmar?`;
   const waUrl = `https://wa.me/?text=${encodeURIComponent(waMsg)}`;
 
   return (
-    <li className={cn("flex items-start gap-2 rounded-md border bg-card p-2 text-sm", t.tipo === "VISITA" && "border-l-4 border-l-teal-500")}>
+    <li
+      className={cn(
+        "flex items-start gap-2 rounded-md border bg-card p-2 text-sm",
+        t.tipo === "VISITA" && "border-l-4 border-l-teal-500",
+        t.tipo === "REUNIAO" && "border-l-4 border-l-blue-500",
+      )}
+    >
       <BotaoConcluir perfil={perfil} id={t.id} concluida={t.concluida} titulo={t.titulo} />
       <div className="min-w-0 flex-1">
         <p className={cn("font-medium leading-tight", t.concluida && "text-muted-foreground line-through")}>{t.titulo}</p>
         <p className={cn("text-xs text-muted-foreground", atrasada && "text-destructive")}>
           {mostrarData && `${formatarData(t.dataHora)} `}
-          {horaSP(t.dataHora)} · {TIPO[t.tipo] ?? t.tipo}
+          {horaSP(t.dataHora)}–{horaSP(fim)} · {TIPO[t.tipo] ?? t.tipo}
           {mostrarResponsavel && ` · ${t.responsavel.nome}`}
+          {t.participante && ` · com ${t.participante.nome}`}
         </p>
-        {t.lead && (
+        {t.lead ? (
           <Link href={`${base}/leads/${t.lead.id}`} className="text-xs text-muted-foreground underline-offset-2 hover:text-foreground hover:underline">
             {t.lead.pessoa.nome}
           </Link>
+        ) : (
+          t.clienteNome && <span className="text-xs text-muted-foreground">{t.clienteNome}</span>
         )}
       </div>
       <div className="flex shrink-0 items-center gap-1">

@@ -34,18 +34,23 @@ export function escopoLead(ctx: Contexto): Prisma.LeadWhereInput {
   }
 }
 
-/** Tarefas visíveis: GESTOR todas; COORDENADOR todas (ou da imobiliária); IMOBILIARIA as dos seus corretores; demais só as próprias. */
+/** Tarefas visíveis: GESTOR todas; COORDENADOR todas (ou da imobiliária) + onde participa; IMOBILIARIA equipe + onde participa; demais próprias ou onde participa. */
 export function escopoTarefa(ctx: Contexto): Prisma.TarefaWhereInput {
   const base = { empresaId: ctx.empresaId };
   switch (ctx.perfil) {
     case "GESTOR":
       return base;
     case "COORDENADOR":
-      return ctx.imobiliariaId ? { ...base, responsavel: { imobiliariaId: ctx.imobiliariaId } } : base;
+      return ctx.imobiliariaId
+        ? { ...base, OR: [{ responsavel: { imobiliariaId: ctx.imobiliariaId } }, { participanteId: ctx.usuarioId }] }
+        : base;
     case "IMOBILIARIA":
-      return { ...base, responsavel: { imobiliariaId: ctx.imobiliariaId ?? NENHUM } };
+      return {
+        ...base,
+        OR: [{ responsavel: { imobiliariaId: ctx.imobiliariaId ?? NENHUM } }, { participanteId: ctx.usuarioId }],
+      };
     default:
-      return { ...base, responsavelId: ctx.usuarioId };
+      return { ...base, OR: [{ responsavelId: ctx.usuarioId }, { participanteId: ctx.usuarioId }] };
   }
 }
 

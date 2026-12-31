@@ -20,6 +20,30 @@ export type AtualizacaoSistema = {
  */
 export const ATUALIZACOES_SISTEMA: AtualizacaoSistema[] = [
   {
+    id: "2026-12-31-agenda-google-reunioes-anticolisao",
+    data: "31/12/2026",
+    titulo: "Nova Agenda estilo Google Calendar com bloqueio de conflito para Gestor e Coordenador",
+    resumo: "Calendário interativo completo com grade horária (Dia, Semana, Mês e Lista), mini calendário lateral, seleção de Gestor ou Coordenador participante e bloqueio automático contra sobreposição de horários.",
+    itens: [
+      {
+        tipo: "acrescentado",
+        texto: "Agenda interativa estilo Google Calendar disponível em todos os painéis operacionais: Gestor, Coordenador, Corretor, Imobiliária, Consórcio, Ponto de Venda (PDV) e Correspondente.",
+      },
+      {
+        tipo: "acrescentado",
+        texto: "Agendamento de Reuniões com participação do Gestor ou Coordenador: escolha quem da liderança vai participar, duração (30 min a 3h), cliente/lead, local ou link e cor do evento — com notificação automática ao participante.",
+      },
+      {
+        tipo: "acrescentado",
+        texto: "Bloqueio inteligente contra choque de horários (anti-colisão): o sistema impede marcar duas reuniões no mesmo horário para o mesmo Gestor ou Coordenador, mostra horários já ocupados na grade (sem expor clientes de outros corretores) e sugere o próximo horário livre em 1 clique.",
+      },
+      {
+        tipo: "modificado",
+        texto: "Grade horária interativa: clique direto em qualquer horário livre (07h às 21h) para abrir o agendamento já preenchido, visualize a linha do horário atual e filtre a agenda por Gestor, Coordenador ou tipo de compromisso.",
+      },
+    ],
+  },
+  {
     id: "2026-12-31-pacote-estabilidade-calculos-seguranca-desempenho",
     data: "31/12/2026",
     titulo: "Pacote Completo de Estabilidade, Cálculos, Segurança, LGPD e Desempenho",
