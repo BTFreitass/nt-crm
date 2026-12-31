@@ -8,6 +8,7 @@ import { z } from "zod";
 import { authConfig } from "@/auth.config";
 import type { Perfil } from "@/generated/prisma/enums";
 import { prisma } from "@/lib/prisma";
+import { extrairIpHeaders, verificarRateLimitPersistente } from "@/lib/protecao-ip";
 import { verificarCredenciais } from "@/modules/auth/auth.service";
 import { PAINEIS } from "@/lib/paineis";
 import type { Contexto } from "@/lib/scope";
@@ -26,6 +27,16 @@ const nextAuth = NextAuth({
       async authorize(raw) {
         const parsed = credenciaisSchema.safeParse(raw);
         if (!parsed.success) return null;
+        if (process.env.NODE_ENV !== "test") {
+          const ip = await extrairIpHeaders();
+          const rl = await verificarRateLimitPersistente(`auth_authorize:${ip}:${parsed.data.email.trim().toLowerCase()}`, ip, {
+            limite: 20,
+            janelaMs: 5 * 60_000,
+            strikesParaBloqueio: 3,
+            bloqueioMs: 15 * 60_000,
+          });
+          if (!rl.permitido) return null;
+        }
         const u = await verificarCredenciais(parsed.data.email, parsed.data.senha, parsed.data.codigoTotp, {
           consumirCodigoRecuperacao: true,
         });

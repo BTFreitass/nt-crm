@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { escopoPreCadastro } from "@/lib/scope";
 import { abrirArquivo } from "@/lib/storage";
 import { criarZipBuffer } from "@/lib/zip";
+import { registrarLogSistema } from "@/modules/auditoria/auditoria.service";
 
 function limparNomeArquivo(texto: string) {
   return texto
@@ -85,6 +86,19 @@ export async function GET(
 
   const zip = criarZipBuffer(entradas);
   const nomeZip = `Pasta_${limparNomeArquivo(pc.pessoa.nome || pc.id)}.zip`;
+  void registrarLogSistema({
+    empresaId: sessao.ctx.empresaId,
+    usuarioId: sessao.ctx.usuarioId,
+    perfil: sessao.ctx.perfil,
+    nivel: "INFO",
+    categoria: "SEGURANCA",
+    modulo: "Exportacao",
+    acao: "download_pasta_zip",
+    entidade: "PreCadastro",
+    entidadeId: pc.id,
+    mensagem: `Download ZIP da pasta de ${pc.pessoa.nome} (${entradas.length} arquivo(s)).`,
+    rota: `/api/precadastros/${id}/zip`,
+  });
 
   return new NextResponse(new Uint8Array(zip), {
     headers: {

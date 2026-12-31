@@ -1,6 +1,7 @@
 import "server-only";
 import { after } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { descriptografarSegredo } from "@/lib/cripto";
 import { despacharWhatsApp, type ConfigIntegracaoMapa } from "./integracoes.providers";
 import { extrairAutomacoesWhatsApp, renderizarTemplateWhatsApp } from "./whatsapp-automacao.regras";
 
@@ -27,7 +28,23 @@ export async function dispararAutomacaoWhatsApp(params: ParamsAutomacaoWhatsApp)
     });
     if (!cfg || !cfg.ativa) return { enviado: false };
 
-    const mapa = (cfg.config && typeof cfg.config === "object" ? cfg.config : {}) as ConfigIntegracaoMapa;
+    // Anti-flood por telefone (SEG-26): no máximo 1 disparo automático por telefone/evento a cada 15 min
+    const janelaThrottle = new Date(Date.now() - 15 * 60_000);
+    const envioRecente = await prisma.integracaoLog.findFirst({
+      where: {
+        empresaId: params.empresaId,
+        tipo: "WHATSAPP",
+        evento: `AUTO_${params.evento}`,
+        destino: digitos,
+        criadoEm: { gte: janelaThrottle },
+      },
+      select: { id: true },
+    });
+    if (envioRecente) return { enviado: false, status: "THROTTLED" };
+
+    const mapaBruto = (cfg.config && typeof cfg.config === "object" ? { ...(cfg.config as ConfigIntegracaoMapa) } : {}) as ConfigIntegracaoMapa;
+    if (mapaBruto.apiToken) mapaBruto.apiToken = descriptografarSegredo(mapaBruto.apiToken) ?? undefined;
+    const mapa = mapaBruto;
     const auto = extrairAutomacoesWhatsApp(mapa);
     const habilitado =
       params.evento === "BOAS_VINDAS_LEAD"

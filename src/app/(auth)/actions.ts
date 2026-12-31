@@ -8,7 +8,6 @@ import { PAINEIS } from "@/lib/paineis";
 import { loginSchema, recuperarSchema, redefinirSchema } from "@/modules/auth/auth.schema";
 import {
   confirmarAtivacaoTotp,
-  MINUTOS_BLOQUEIO_LOGIN,
   desativarTotp,
   iniciarConfiguracaoTotp,
   redefinirSenha,
@@ -54,21 +53,20 @@ export async function loginAction(
       mensagem: `Tentativa de login falhou para ${parsed.data.email}`,
       rota: "/login",
     });
-    return falha(parsed.data.codigoTotp ? "Código de autenticação inválido." : "E-mail ou senha incorretos.");
+    return falha("E-mail ou senha incorretos.");
   }
   if (usuario.bloqueado) {
     await registrarLogSistema({
-      empresaId: usuario.empresaId,
-      usuarioId: usuario.id,
-      usuarioNome: `${usuario.nome} (${usuario.email})`,
+      usuarioNome: parsed.data.email,
       nivel: "WARN",
       categoria: "SEGURANCA",
       modulo: "Auth",
       acao: "login_bloqueado",
-      mensagem: `Login bloqueado por excesso de tentativas (${usuario.email})`,
+      mensagem: `Login bloqueado por excesso de tentativas (${parsed.data.email})`,
       rota: "/login",
     });
-    return falha(`Muitas tentativas sem sucesso. Por segurança, o acesso foi bloqueado por ${MINUTOS_BLOQUEIO_LOGIN} minutos.`);
+    // Mensagem uniforme para não enumerar contas existentes/bloqueadas (SEG-14).
+    return falha("E-mail ou senha incorretos.");
   }
   if (usuario.exigeTotp) return { ok: true, data: { exigeTotp: true } };
   try {

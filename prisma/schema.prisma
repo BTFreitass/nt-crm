@@ -775,7 +775,8 @@ model PreCadastro {
   observacoes             String?
   observacoesDocumentacao String?
   etiquetas               String[] @default([])
-  tokenAcompanhamento     String?  @unique
+  tokenAcompanhamento         String?  @unique
+  tokenAcompanhamentoExpiraEm DateTime?
   criadoEm                DateTime @default(now())
   atualizadoEm       DateTime @updatedAt
 
@@ -814,6 +815,7 @@ model Reserva {
   /// true enquanto a reserva prende a unidade (não vendida nem cancelada)
   ativa                 Boolean   @default(true)
   vendidaEm             DateTime?
+  tokenPublico          String?   @unique
   motivoCancelamento    String?
   distratadaEm          DateTime?
   motivoDistrato        String?
@@ -1496,7 +1498,10 @@ model AssinaturaDocumento {
   signatarioNome      String
   signatarioEmail     String?
   signatarioCpf       String?
+  cpfInformado        String?
   status              String    @default("PENDENTE") // PENDENTE | ASSINADO | CANCELADO
+  expiraEm            DateTime?
+  revogadoEm          DateTime?
   assinadoEm          DateTime?
   assinaturaIp        String?
   assinaturaUserAgent String?
@@ -1579,6 +1584,7 @@ model EnvioDocumentoToken {
 model ContratoLocacao {
   id                String   @id @default(cuid())
   empresaId         String
+  corretorId        String?
   imovelReferencia  String
   proprietarioNome  String
   inquilinoNome     String
@@ -1599,6 +1605,7 @@ model ContratoLocacao {
   empresa Empresa @relation(fields: [empresaId], references: [id])
 
   @@index([empresaId, status])
+  @@index([empresaId, corretorId])
 }
 
 /// Cota / Carta de Consórcio Imobiliário (fiel à planilha da Virtus: taxas, embutido, lances e contemplação).
@@ -1803,6 +1810,8 @@ model TermoVisita {
   assinaturaDataUrl  String?
   assinadoEm         DateTime?
   ipAssinatura       String?
+  expiraEm           DateTime?
+  revogadoEm         DateTime?
   criadoEm           DateTime  @default(now())
 
   @@index([empresaId, leadId])
@@ -1957,4 +1966,17 @@ model LogSistema {
   @@index([usuarioId, criadoEm])
   @@index([categoria, criadoEm])
   @@index([criadoEm])
+}
+
+/// Estado persistente de rate limit e bloqueio temporário de IP (compartilhado entre instâncias serverless).
+model RateLimitRegistro {
+  chave        String    @id
+  contador     Int       @default(0)
+  janelaAte    DateTime
+  strikes      Int       @default(0)
+  bloqueadoAte DateTime?
+  atualizadoEm DateTime  @updatedAt
+
+  @@index([janelaAte])
+  @@index([bloqueadoAte])
 }

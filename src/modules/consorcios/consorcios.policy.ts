@@ -6,8 +6,18 @@ import { STATUS_CONSORCIO } from "./calculadora-consorcio";
 /** Painéis que têm a tela de Consórcios. Cliente e PDV ficam de fora. */
 export const PERFIS_CONSORCIO: readonly Perfil[] = ["GESTOR", "COORDENADOR", "IMOBILIARIA", "CORRESPONDENTE", "CORRETOR", "CONSORCIO"];
 
+/** Painéis que têm acesso à gestão/operação completa do módulo Consórcio Pro (templates, grupos, vitrine, simulações). */
+export const PERFIS_GESTAO_CONSORCIO: readonly Perfil[] = ["GESTOR", "COORDENADOR", "CONSORCIO"];
+
 export function exigirPerfilConsorcio(perfil: Perfil) {
   if (!PERFIS_CONSORCIO.includes(perfil)) throw new ErroNegocio("Seu perfil não tem acesso a consórcios.");
+}
+
+export function exigirGestaoConsorcio(ctx: Pick<Contexto, "perfil" | "superAdmin">) {
+  if (ctx.superAdmin) return;
+  if (!PERFIS_GESTAO_CONSORCIO.includes(ctx.perfil)) {
+    throw new ErroNegocio("Somente o perfil Consórcio ou Liderança podem gerenciar esta área.");
+  }
 }
 
 /**

@@ -3,6 +3,7 @@ import { auth } from "@/lib/auth";
 import type { Perfil } from "@/generated/prisma/enums";
 import { abrirArquivo, TIPOS_EXIBICAO_SEGURA } from "@/lib/storage";
 import { ErroNegocio } from "@/lib/erro-negocio";
+import { registrarLogSistema } from "@/modules/auditoria/auditoria.service";
 import { documentoParaDownload } from "@/modules/documentos/documentos.service";
 
 /** Download de documento: confere sessão e escopo; redireciona para URL assinada (Supabase) ou serve o arquivo local. */
@@ -30,6 +31,20 @@ export async function GET(req: NextRequest, { params }: RouteContext<"/api/docum
       id,
     );
     if (!d) return NextResponse.json({ erro: "Documento não encontrado." }, { status: 404 });
+    void registrarLogSistema({
+      empresaId: u.empresaId,
+      usuarioId: u.id,
+      usuarioNome: `${u.name} (${u.email})`,
+      perfil: perfilEfetivo,
+      nivel: "INFO",
+      categoria: "SEGURANCA",
+      modulo: "Documentos",
+      acao: forcarDownload ? "download_documento" : "visualizar_documento",
+      entidade: d.entidade,
+      entidadeId: d.entidadeId,
+      mensagem: `${forcarDownload ? "Download" : "Abertura"} de documento "${d.tipo}" (${d.nomeArquivo}).`,
+      rota: `/api/documentos/${id}`,
+    });
     const arq = await abrirArquivo(d.url);
     if ("redirecionar" in arq) return NextResponse.redirect(arq.redirecionar);
     const mime = (d.mimeType ?? "").toLowerCase();

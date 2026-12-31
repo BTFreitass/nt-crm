@@ -4,6 +4,31 @@ import type { Contexto } from "@/lib/scope";
 
 type Valor = string | number | boolean | Date | null | undefined | { toString(): string };
 
+const CAMPOS_CPF = new Set(["cpf", "cpfconjuge"]);
+const CAMPOS_OCULTOS = new Set([
+  "rg",
+  "rendafamiliar",
+  "rendacomprovada",
+  "senha",
+  "senhahash",
+  "totpsecret",
+  "apitoken",
+]);
+
+function sanitizarParaHistorico(campo: string, bruto: string | null): string | null {
+  if (bruto === null) return null;
+  const chave = campo.toLowerCase().replace(/[^a-z]/g, "");
+  if (CAMPOS_CPF.has(chave)) {
+    const d = bruto.replace(/\D/g, "");
+    if (d.length === 11) return `***.${d.slice(3, 6)}.${d.slice(6, 9)}-**`;
+    return "[CPF oculto]";
+  }
+  if (CAMPOS_OCULTOS.has(chave)) {
+    return "[dado sensível oculto]";
+  }
+  return bruto;
+}
+
 function texto(v: Valor): string | null {
   if (v === null || v === undefined || v === "") return null;
   if (v instanceof Date) return v.toISOString();
@@ -21,7 +46,15 @@ export async function registrarHistorico(
   depois: Valor,
 ) {
   await tx.historico.create({
-    data: { empresaId: ctx.empresaId, entidade, entidadeId, campo, antes: texto(antes), depois: texto(depois), usuarioId: ctx.usuarioId },
+    data: {
+      empresaId: ctx.empresaId,
+      entidade,
+      entidadeId,
+      campo,
+      antes: sanitizarParaHistorico(campo, texto(antes)),
+      depois: sanitizarParaHistorico(campo, texto(depois)),
+      usuarioId: ctx.usuarioId,
+    },
   });
 }
 

@@ -1,8 +1,8 @@
 "use server";
 
-import { headers } from "next/headers";
 import type { Perfil } from "@/generated/prisma/enums";
 import { exigirContexto } from "@/lib/auth";
+import { exigirLimiteIpAction, extrairIpHeaders } from "@/lib/protecao-ip";
 import { executar, type Resultado } from "@/lib/result";
 import {
   assinarTermoVisitaPublico,
@@ -40,8 +40,15 @@ export async function assinarTermoVisitaPublicoAction(
   assinaturaDataUrl: string,
 ): Promise<Resultado<{ assinadoEm: string }>> {
   return executar(async () => {
-    const h = await headers();
-    const ip = h.get("x-forwarded-for")?.split(",")[0]?.trim() ?? null;
+    await exigirLimiteIpAction({
+      escopo: "assinar_visita",
+      rota: "/visita",
+      limite: 15,
+      janelaMs: 10 * 60_000,
+      strikesParaBloqueio: 3,
+      bloqueioMs: 15 * 60_000,
+    });
+    const ip = await extrairIpHeaders();
     return assinarTermoVisitaPublico(token, assinaturaDataUrl, ip);
   });
 }

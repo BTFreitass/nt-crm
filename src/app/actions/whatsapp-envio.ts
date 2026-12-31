@@ -3,11 +3,14 @@
 import { revalidatePath } from "next/cache";
 import type { Perfil } from "@/generated/prisma/enums";
 import { exigirContexto } from "@/lib/auth";
+import { descriptografarSegredo } from "@/lib/cripto";
 import { apenasDigitos } from "@/lib/format";
 import { PAINEIS } from "@/lib/paineis";
 import { prisma } from "@/lib/prisma";
-import { executar, type Resultado } from "@/lib/result";
+import { ErroNegocio, executar, type Resultado } from "@/lib/result";
 import { escopoLead } from "@/lib/scope";
+import { despacharWhatsApp, type ConfigIntegracaoMapa } from "@/modules/integracoes/integracoes.providers";
+import { fetchExternoSeguro, validarUrlWebhookExternoComDns } from "@/lib/ssrf";
 
 /**
  * Envia mensagem WhatsApp real via integração configurada (Evolution API / Z-API / Cloud API)
@@ -37,43 +40,77 @@ export async function enviarWhatsAppLeadAction(
       where: { empresaId_tipo: { empresaId: ctx.empresaId, tipo: "WHATSAPP" } },
     });
 
-    const dadosCfg = (cfg?.config ?? {}) as Record<string, string | undefined>;
-    const endpoint = dadosCfg.endpoint || dadosCfg.url || "";
-    const apiKey = dadosCfg.apiKey || dadosCfg.token || "";
+    const dadosCfg = (cfg?.config && typeof cfg.config === "object"
+      ? { ...(cfg.config as Record<string, string | undefined>) }
+      : {}) as Record<string, string | undefined>;
+    if (dadosCfg.apiToken) dadosCfg.apiToken = descriptografarSegredo(dadosCfg.apiToken) ?? undefined;
+    if (dadosCfg.apiKey) dadosCfg.apiKey = descriptografarSegredo(dadosCfg.apiKey) ?? undefined;
+    if (dadosCfg.token) dadosCfg.token = descriptografarSegredo(dadosCfg.token) ?? undefined;
+
+    const endpointLegado = dadosCfg.endpoint || dadosCfg.url || "";
+    const apiKeyLegado = dadosCfg.apiKey || dadosCfg.token || dadosCfg.apiToken || "";
 
     let modo: "api" | "web" = "web";
 
-    if (cfg?.ativa && !cfg.modoSimulacao && endpoint) {
-      const resp = await fetch(endpoint, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          ...(apiKey ? { apikey: apiKey, Authorization: `Bearer ${apiKey}` } : {}),
-        },
-        body: JSON.stringify({
-          number: numeroIntl,
-          phone: numeroIntl,
-          text: texto,
-          message: texto,
-        }),
-      });
-      await prisma.integracaoLog.create({
-        data: {
-          empresaId: ctx.empresaId,
-          tipo: "WHATSAPP",
+    if (cfg?.ativa && !cfg.modoSimulacao) {
+      // Usa provedor padrão (baseUrl/apiToken/instancia ou Meta Cloud) ou endpoint legado validado contra SSRF (SEG-23 + FUN-22)
+      if (cfg.provedor === "META_CLOUD" || (cfg.provedor === "EVOLUTION" && dadosCfg.baseUrl)) {
+        const res = await despacharWhatsApp({
           provedor: cfg.provedor,
-          evento: "ENVIO_MENSAGEM",
-          entidade: "Lead",
-          entidadeId: lead.id,
-          destino: numeroIntl,
-          status: resp.ok ? "SUCESSO" : "ERRO",
-          detalhes: resp.ok ? "Enviado pela ficha do lead" : `HTTP ${resp.status}`,
-        },
-      });
-      if (!resp.ok) {
-        throw new Error(`Falha ao enviar via API WhatsApp (${cfg.provedor}): HTTP ${resp.status}.`);
+          modoSimulacao: false,
+          config: dadosCfg as ConfigIntegracaoMapa,
+          telefone: numeroIntl,
+          texto,
+        });
+        await prisma.integracaoLog.create({
+          data: {
+            empresaId: ctx.empresaId,
+            tipo: "WHATSAPP",
+            provedor: cfg.provedor,
+            evento: "ENVIO_MENSAGEM",
+            entidade: "Lead",
+            entidadeId: lead.id,
+            destino: numeroIntl,
+            status: res.status,
+            detalhes: res.detalhes,
+          },
+        });
+        if (!res.ok) throw new ErroNegocio(res.detalhes);
+        modo = "api";
+      } else if (endpointLegado) {
+        const check = await validarUrlWebhookExternoComDns(endpointLegado);
+        if (!check.ok) throw new ErroNegocio(check.erro);
+        const resp = await fetchExternoSeguro(check.url, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            ...(apiKeyLegado ? { apikey: apiKeyLegado, Authorization: `Bearer ${apiKeyLegado}` } : {}),
+          },
+          body: JSON.stringify({
+            number: numeroIntl,
+            phone: numeroIntl,
+            text: texto,
+            message: texto,
+          }),
+        });
+        await prisma.integracaoLog.create({
+          data: {
+            empresaId: ctx.empresaId,
+            tipo: "WHATSAPP",
+            provedor: cfg.provedor,
+            evento: "ENVIO_MENSAGEM",
+            entidade: "Lead",
+            entidadeId: lead.id,
+            destino: numeroIntl,
+            status: resp.ok ? "SUCESSO" : "ERRO",
+            detalhes: resp.ok ? "Enviado pela ficha do lead" : `HTTP ${resp.status}`,
+          },
+        });
+        if (!resp.ok) {
+          throw new ErroNegocio(`Falha ao enviar via API WhatsApp (${cfg.provedor}): HTTP ${resp.status}.`);
+        }
+        modo = "api";
       }
-      modo = "api";
     }
 
     await prisma.interacao.create({

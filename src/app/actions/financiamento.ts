@@ -2,6 +2,8 @@
 
 import type { Perfil } from "@/generated/prisma/enums";
 import { exigirContexto } from "@/lib/auth";
+import { prisma } from "@/lib/prisma";
+import { escopoLead, escopoPreCadastro } from "@/lib/scope";
 import {
   criarSimulacaoFinanciamento,
   listarSimulacoesFinanciamento,
@@ -27,6 +29,20 @@ export async function criarSimulacaoFinanciamentoAction(
     if (!dados.entradaCalculo.valorImovel || dados.entradaCalculo.valorImovel <= 0) {
       return { ok: false, erro: "Informe o valor do imóvel para salvar a simulação." };
     }
+    if (dados.leadId) {
+      const lead = await prisma.lead.findFirst({
+        where: { AND: [escopoLead(sessao), { id: dados.leadId }] },
+        select: { id: true },
+      });
+      if (!lead) return { ok: false, erro: "Lead não encontrado ou sem permissão." };
+    }
+    if (dados.preCadastroId) {
+      const pc = await prisma.preCadastro.findFirst({
+        where: { AND: [escopoPreCadastro(sessao), { id: dados.preCadastroId }] },
+        select: { id: true },
+      });
+      if (!pc) return { ok: false, erro: "Pré-cadastro não encontrado ou sem permissão." };
+    }
     const criado = await criarSimulacaoFinanciamento({
       empresaId: sessao.empresaId,
       corretorId: sessao.usuarioId,
@@ -49,8 +65,28 @@ export async function listarSimulacoesFinanciamentoAction(
 ): Promise<Res<SimulacaoFinanciamentoResumo[]>> {
   try {
     const sessao = await exigirContexto(perfil);
+    if (filtros.leadId) {
+      const lead = await prisma.lead.findFirst({
+        where: { AND: [escopoLead(sessao), { id: filtros.leadId }] },
+        select: { id: true },
+      });
+      if (!lead) return { ok: false, erro: "Lead não encontrado ou sem permissão." };
+    }
+    if (filtros.preCadastroId) {
+      const pc = await prisma.preCadastro.findFirst({
+        where: { AND: [escopoPreCadastro(sessao), { id: filtros.preCadastroId }] },
+        select: { id: true },
+      });
+      if (!pc) return { ok: false, erro: "Pré-cadastro não encontrado ou sem permissão." };
+    }
+    const semFiltroEntidade = !filtros.leadId && !filtros.preCadastroId;
+    const podeVerTodas =
+      sessao.perfil === "GESTOR" ||
+      (sessao.perfil === "COORDENADOR" && !sessao.imobiliariaId) ||
+      Boolean(sessao.superAdmin);
     const lista = await listarSimulacoesFinanciamento({
       empresaId: sessao.empresaId,
+      corretorId: semFiltroEntidade && !podeVerTodas ? sessao.usuarioId : undefined,
       leadId: filtros.leadId,
       preCadastroId: filtros.preCadastroId,
     });

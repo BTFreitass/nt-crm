@@ -1,14 +1,14 @@
 import type { Perfil } from "@/generated/prisma/enums";
 import { exigirContexto } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { exigirPerfilLocacao } from "@/modules/locacoes/locacoes.policy";
+import { escopoLocacao, exigirPerfilLocacao } from "@/modules/locacoes/locacoes.policy";
 import { PainelLocacoes } from "./PainelLocacoes";
 
 export async function PaginaLocacoes({ perfil }: { perfil: Perfil }) {
   const ctx = await exigirContexto(perfil);
   exigirPerfilLocacao(ctx.perfil);
   const contratos = await prisma.contratoLocacao.findMany({
-    where: { empresaId: ctx.empresaId },
+    where: escopoLocacao(ctx),
     orderBy: [{ status: "asc" }, { criadoEm: "desc" }],
   });
 

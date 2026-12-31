@@ -1,16 +1,22 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { mascararCpf } from "@/lib/format";
 import { obterDocumentoPorToken } from "@/modules/assinatura/assinatura.service";
 import { Logo } from "@/components/shared/Logo";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { TelaAssinarPublica } from "./TelaAssinarPublica";
 
-export const metadata: Metadata = { title: "Assinatura Eletrônica · NT CRM" };
+export const metadata: Metadata = {
+  title: "Assinatura Eletrônica · NT CRM",
+  robots: { index: false, follow: false },
+};
 
 export default async function AssinarPublicoPage({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
   const doc = await obterDocumentoPorToken(token);
   if (!doc) notFound();
+  const expirado = Boolean(doc.expiraEm && doc.expiraEm < new Date() && doc.status !== "ASSINADO");
+  const cancelado = doc.status === "CANCELADO" || Boolean(doc.revogadoEm);
 
   return (
     <div className="min-h-screen bg-muted/30">
@@ -39,9 +45,9 @@ export default async function AssinarPublicoPage({ params }: { params: Promise<{
             </div>
             <TelaAssinarPublica
               token={doc.token}
-              status={doc.status}
+              status={cancelado ? "CANCELADO" : expirado ? "EXPIRADO" : doc.status}
               signatarioNome={doc.signatarioNome}
-              signatarioCpf={doc.signatarioCpf}
+              signatarioCpfMascarado={doc.signatarioCpf ? mascararCpf(doc.signatarioCpf) : null}
               hashSha256={doc.hashSha256}
               assinadoEm={doc.assinadoEm ? doc.assinadoEm.toISOString() : null}
               assinaturaIp={doc.assinaturaIp}

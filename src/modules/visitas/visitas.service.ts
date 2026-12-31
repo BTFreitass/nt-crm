@@ -1,8 +1,9 @@
 import "server-only";
 import crypto from "node:crypto";
 import { prisma } from "@/lib/prisma";
+import { mascararCpf } from "@/lib/format";
 import { ErroNegocio } from "@/lib/result";
-import type { Contexto } from "@/lib/scope";
+import { escopoLead, type Contexto } from "@/lib/scope";
 import { notificar } from "@/modules/notificacoes/notificacoes.service";
 
 export type TermoVisitaResumo = {
@@ -66,6 +67,11 @@ export async function criarTermoVisita(
 ): Promise<TermoVisitaResumo> {
   const emp = dados.empreendimentoNome.trim();
   if (!emp) throw new ErroNegocio("Informe o empreendimento ou imóvel visitado.");
+  const leadPermitido = await prisma.lead.findFirst({
+    where: { AND: [escopoLead(ctx), { id: dados.leadId }] },
+    select: { id: true },
+  });
+  if (!leadPermitido) throw new ErroNegocio("Lead não encontrado ou sem permissão.");
   const assinatura =
     dados.assinaturaDataUrl && dados.assinaturaDataUrl.startsWith("data:image/")
       ? dados.assinaturaDataUrl.slice(0, 250_000)
@@ -89,6 +95,7 @@ export async function criarTermoVisita(
       observacoes: dados.observacoes?.trim() || null,
       assinaturaDataUrl: assinatura,
       assinadoEm: assinatura ? new Date() : null,
+      expiraEm: new Date(Date.now() + 15 * 86_400_000),
     },
   });
 
@@ -96,8 +103,13 @@ export async function criarTermoVisita(
 }
 
 export async function listarTermosVisitaLead(ctx: Contexto, leadId: string): Promise<TermoVisitaResumo[]> {
+  const leadPermitido = await prisma.lead.findFirst({
+    where: { AND: [escopoLead(ctx), { id: leadId }] },
+    select: { id: true },
+  });
+  if (!leadPermitido) return [];
   const linhas = await prisma.termoVisita.findMany({
-    where: { empresaId: ctx.empresaId, leadId },
+    where: { empresaId: ctx.empresaId, leadId: leadPermitido.id },
     orderBy: { criadoEm: "desc" },
     take: 20,
   });
@@ -107,12 +119,15 @@ export async function listarTermosVisitaLead(ctx: Contexto, leadId: string): Pro
 export async function obterTermoVisitaPublico(token: string) {
   const termo = await prisma.termoVisita.findUnique({ where: { tokenPublico: token } });
   if (!termo) return null;
+  if (termo.revogadoEm) return null;
+  if (termo.expiraEm && termo.expiraEm < new Date() && !termo.assinadoEm) return null;
   const [empresa, corretor] = await Promise.all([
     prisma.empresa.findUnique({ where: { id: termo.empresaId }, select: { nome: true, corPrimaria: true } }),
     prisma.usuario.findUnique({ where: { id: termo.corretorId }, select: { nome: true, telefone: true } }),
   ]);
   return {
     ...serializar(termo),
+    clienteCpf: termo.clienteCpf ? mascararCpf(termo.clienteCpf) : null,
     empresaNome: empresa?.nome ?? "NT CRM",
     empresaCor: empresa?.corPrimaria ?? "#e3261c",
     corretorNome: corretor?.nome ?? "Corretor",
@@ -125,7 +140,10 @@ export async function assinarTermoVisitaPublico(token: string, assinaturaDataUrl
     throw new ErroNegocio("Assinatura inválida. Desenhe sua assinatura no quadro antes de confirmar.");
   }
   const termo = await prisma.termoVisita.findUnique({ where: { tokenPublico: token } });
-  if (!termo) throw new ErroNegocio("Termo de visita não encontrado.");
+  if (!termo || termo.revogadoEm) throw new ErroNegocio("Termo de visita não encontrado.");
+  if (termo.expiraEm && termo.expiraEm < new Date() && !termo.assinadoEm) {
+    throw new ErroNegocio("Este link de termo de visita expirou.");
+  }
   if (termo.assinadoEm) throw new ErroNegocio("Este termo de visita já foi assinado.");
 
   const agora = new Date();

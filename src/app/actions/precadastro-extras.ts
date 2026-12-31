@@ -5,8 +5,11 @@ import { headers } from "next/headers";
 import { revalidatePath } from "next/cache";
 import type { Perfil } from "@/generated/prisma/enums";
 import { exigirContexto } from "@/lib/auth";
+import { mascararCpf } from "@/lib/format";
 import { prisma } from "@/lib/prisma";
+import { exigirLimiteIpAction, extrairIpHeaders } from "@/lib/protecao-ip";
 import { ErroNegocio, executar, type Resultado } from "@/lib/result";
+import { escopoPreCadastro } from "@/lib/scope";
 import { PAINEIS } from "@/lib/paineis";
 import { extrairEAplicarOcrDocumento, type DadosOcrDocumento } from "@/modules/ia/ia.ocr";
 import { notificar, notificarLideranca } from "@/modules/notificacoes/notificacoes.service";
@@ -33,16 +36,21 @@ export async function gerarLinkAcompanhamentoAction(
   return executar(async () => {
     const ctx = await exigirContexto(perfil);
     const pc = await prisma.preCadastro.findFirst({
-      where: { id: preCadastroId, empresaId: ctx.empresaId },
-      select: { id: true, tokenAcompanhamento: true },
+      where: { AND: [escopoPreCadastro(ctx), { id: preCadastroId }] },
+      select: { id: true, tokenAcompanhamento: true, tokenAcompanhamentoExpiraEm: true },
     });
     if (!pc) throw new ErroNegocio("Pré-cadastro não encontrado.");
-    if (pc.tokenAcompanhamento) return { token: pc.tokenAcompanhamento };
+    if (pc.tokenAcompanhamento && (!pc.tokenAcompanhamentoExpiraEm || pc.tokenAcompanhamentoExpiraEm > new Date())) {
+      return { token: pc.tokenAcompanhamento };
+    }
 
     const token = randomBytes(14).toString("hex");
     await prisma.preCadastro.update({
       where: { id: pc.id },
-      data: { tokenAcompanhamento: token },
+      data: {
+        tokenAcompanhamento: token,
+        tokenAcompanhamentoExpiraEm: new Date(Date.now() + 30 * 86_400_000),
+      },
     });
     return { token };
   });
@@ -57,7 +65,7 @@ export async function gerarAutorizacaoCreditoAction(
     const ctx = await exigirContexto(perfil);
     const [pc, empresa] = await Promise.all([
       prisma.preCadastro.findFirst({
-        where: { id: preCadastroId, empresaId: ctx.empresaId },
+        where: { AND: [escopoPreCadastro(ctx), { id: preCadastroId }] },
         include: {
           pessoa: { select: { nome: true, cpf: true, email: true } },
           empreendimento: { select: { nome: true } },
@@ -76,7 +84,7 @@ export async function gerarAutorizacaoCreditoAction(
 
     const conteudoTexto = `AUTORIZAÇÃO DE CONSULTA DE CRÉDITO E TRATAMENTO DE DADOS (LGPD)
 
-Eu, ${pc.pessoa.nome}${pc.pessoa.cpf ? `, portador(a) do CPF ${pc.pessoa.cpf}` : ""}, autorizo expressamente a ${empresa?.nome ?? "Imobiliária"} e seus correspondentes bancários credenciados a:
+Eu, ${pc.pessoa.nome}${pc.pessoa.cpf ? `, portador(a) do CPF ${mascararCpf(pc.pessoa.cpf)}` : ""}, autorizo expressamente a ${empresa?.nome ?? "Imobiliária"} e seus correspondentes bancários credenciados a:
 
 1. Consultar minhas informações cadastrais, restritivas e de crédito junto à Caixa Econômica Federal, instituições financeiras parceiras, SCR (Sistema de Informações de Crédito do Banco Central), SPC e Serasa, exclusivamente para fins de análise e aprovação de financiamento imobiliário${pc.empreendimento?.nome ? ` referente ao empreendimento ${pc.empreendimento.nome}` : ""}.
 2. Tratar e armazenar os documentos pessoais e financeiros fornecidos por mim em conformidade com a Lei Geral de Proteção de Dados (Lei nº 13.709/2018 — LGPD).
@@ -97,8 +105,9 @@ Declaro serem verdadeiras todas as informações e documentos apresentados.`;
         hashSha256,
         signatarioNome: pc.pessoa.nome,
         signatarioEmail: pc.pessoa.email,
-        signatarioCpf: pc.pessoa.cpf,
+        signatarioCpf: pc.pessoa.cpf?.replace(/\D/g, "") || null,
         status: "PENDENTE",
+        expiraEm: new Date(Date.now() + 15 * 86_400_000),
       },
       select: { token: true, status: true },
     });
@@ -111,8 +120,17 @@ Declaro serem verdadeiras todas as informações e documentos apresentados.`;
 export async function assinarAutorizacaoCreditoPublicaAction(
   token: string,
   assinaturaImagem: string,
+  cpfConfirmado?: string,
 ): Promise<Resultado<{ assinadoEm: string }>> {
   return executar(async () => {
+    await exigirLimiteIpAction({
+      escopo: "assinar_credito",
+      rota: "/assinar-credito",
+      limite: 15,
+      janelaMs: 10 * 60_000,
+      strikesParaBloqueio: 3,
+      bloqueioMs: 15 * 60_000,
+    });
     if (!assinaturaImagem.startsWith("data:image/png;base64,")) {
       throw new ErroNegocio("Por favor, assine no quadro antes de confirmar.");
     }
@@ -120,12 +138,23 @@ export async function assinarAutorizacaoCreditoPublicaAction(
       where: { token },
     });
     if (!doc) throw new ErroNegocio("Documento não encontrado.");
+    if (doc.status === "CANCELADO" || doc.revogadoEm) {
+      throw new ErroNegocio("Este link de autorização foi cancelado ou revogado.");
+    }
+    if (doc.expiraEm && doc.expiraEm < new Date() && doc.status !== "ASSINADO") {
+      throw new ErroNegocio("Este link de autorização expirou. Solicite um novo ao seu corretor.");
+    }
     if (doc.status === "ASSINADO") {
       return { assinadoEm: (doc.assinadoEm ?? new Date()).toISOString() };
     }
+    const cpfEsperado = doc.signatarioCpf?.replace(/\D/g, "") ?? "";
+    const cpfDigitos = cpfConfirmado?.replace(/\D/g, "") ?? "";
+    if (cpfEsperado.length === 11 && cpfDigitos !== cpfEsperado) {
+      throw new ErroNegocio("O CPF informado não confere com o cadastro do titular.");
+    }
 
     const h = await headers();
-    const ip = h.get("x-forwarded-for")?.split(",")[0]?.trim() || h.get("x-real-ip") || "desconhecido";
+    const ip = await extrairIpHeaders();
     const ua = h.get("user-agent")?.slice(0, 200) || null;
     const agora = new Date();
 
@@ -134,10 +163,11 @@ export async function assinarAutorizacaoCreditoPublicaAction(
         where: { id: doc.id },
         data: {
           status: "ASSINADO",
+          cpfInformado: cpfDigitos || null,
           assinadoEm: agora,
           assinaturaIp: ip,
           assinaturaUserAgent: ua,
-          assinaturaImagem,
+          assinaturaImagem: assinaturaImagem.slice(0, 120_000),
         },
       });
 

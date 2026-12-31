@@ -3,6 +3,7 @@ import { exigirSessaoApi } from "@/lib/api-auth";
 import { prisma } from "@/lib/prisma";
 import { escopoPreCadastro } from "@/lib/scope";
 import { csvCelulaSegura } from "@/lib/seguranca";
+import { registrarLogSistema } from "@/modules/auditoria/auditoria.service";
 
 export async function GET() {
   const sessao = await exigirSessaoApi(
@@ -56,6 +57,17 @@ export async function GET() {
   ]);
 
   const csv = "\uFEFF" + [cabecalho.join(";"), ...linhas.map((r) => r.join(";"))].join("\r\n");
+  void registrarLogSistema({
+    empresaId: sessao.ctx.empresaId,
+    usuarioId: sessao.ctx.usuarioId,
+    perfil: sessao.ctx.perfil,
+    nivel: "INFO",
+    categoria: "SEGURANCA",
+    modulo: "Exportacao",
+    acao: "exportar_precadastros_csv",
+    mensagem: `Exportação CSV de ${pastas.length} pasta(s) de pré-cadastro.`,
+    rota: "/api/exportar/pre-cadastros",
+  });
   return new NextResponse(csv, {
     status: 200,
     headers: {

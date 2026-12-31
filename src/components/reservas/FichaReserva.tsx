@@ -48,7 +48,7 @@ export async function FichaReserva({ perfil, id }: { perfil: Perfil; id: string 
         </Link>
         <div className="flex items-center gap-2">
           <Link
-            href={`/proposta/${r.id}`}
+            href={`/proposta/${r.tokenPublico ?? r.id}`}
             target="_blank"
             className="inline-flex h-8 items-center rounded-md border bg-background px-3 text-xs font-medium hover:bg-accent"
           >

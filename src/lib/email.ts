@@ -1,4 +1,5 @@
 import "server-only";
+import { ErroNegocio } from "@/lib/result";
 
 export type DadosEmail = {
   para: string;
@@ -9,14 +10,18 @@ export type DadosEmail = {
 
 /**
  * Envio de e-mail transacional via Resend (https://resend.com).
- * Se RESEND_API_KEY não estiver configurada, registra o envio no log do servidor (modo desenvolvimento).
+ * Em produção, nunca grava links/tokens sensíveis em console.info quando RESEND_API_KEY falta (SEG-20).
  */
 export async function enviarEmail(dados: DadosEmail): Promise<{ ok: boolean; provedor: "RESEND" | "CONSOLE"; id?: string }> {
   const apiKey = process.env.RESEND_API_KEY;
   const from = process.env.EMAIL_FROM || "NT CRM <no-reply@ntcrm.com.br>";
 
   if (!apiKey) {
-    console.info(`[e-mail/console] Para: ${dados.para} · Assunto: ${dados.assunto} · Texto: ${dados.texto ?? "(html)"}`);
+    if (process.env.NODE_ENV === "production") {
+      console.error(`[e-mail] RESEND_API_KEY não configurada em produção (assunto: ${dados.assunto}).`);
+      throw new ErroNegocio("Serviço de envio de e-mail indisponível no momento. Contate o suporte.");
+    }
+    console.info(`[e-mail/dev] Para: ${dados.para} · Assunto: ${dados.assunto}`);
     return { ok: true, provedor: "CONSOLE" };
   }
 

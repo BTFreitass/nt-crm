@@ -1,32 +1,54 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { executar, type Resultado } from "@/lib/result";
+import { exigirLimiteIpAction } from "@/lib/protecao-ip";
+import { ErroNegocio, executar, type Resultado } from "@/lib/result";
 
 /**
- * Aceite online de proposta comercial pelo comprador (página pública /proposta/[id]).
+ * Aceite online de proposta comercial pelo comprador (página pública /proposta/[token]).
  * Grava auditoria no Histórico e notifica o corretor e os gestores da empresa.
  */
 export async function aceitarPropostaOnlineAction(
-  reservaId: string,
+  tokenOuId: string,
   nomeConfirmacao: string,
   observacao?: string,
 ): Promise<Resultado<{ aceitoEm: string }>> {
   return executar(async () => {
+    await exigirLimiteIpAction({
+      escopo: "aceitar_proposta",
+      rota: "/proposta",
+      limite: 15,
+      janelaMs: 10 * 60_000,
+      strikesParaBloqueio: 3,
+      bloqueioMs: 15 * 60_000,
+    });
     const nomeLimpo = nomeConfirmacao.trim();
     if (nomeLimpo.length < 3) {
-      throw new Error("Informe seu nome completo para confirmar o aceite.");
+      throw new ErroNegocio("Informe seu nome completo para confirmar o aceite.");
     }
 
-    const reserva = await prisma.reserva.findUnique({
-      where: { id: reservaId },
+    let reserva = await prisma.reserva.findUnique({
+      where: { tokenPublico: tokenOuId },
       include: {
         pessoa: { select: { nome: true } },
         unidade: { include: { bloco: { include: { etapa: { include: { empreendimento: { select: { nome: true } } } } } } } },
       },
     });
-    if (!reserva) throw new Error("Proposta não encontrada.");
+    if (!reserva) {
+      const session = await auth();
+      if (session?.user?.empresaId) {
+        reserva = await prisma.reserva.findFirst({
+          where: { id: tokenOuId, empresaId: session.user.empresaId },
+          include: {
+            pessoa: { select: { nome: true } },
+            unidade: { include: { bloco: { include: { etapa: { include: { empreendimento: { select: { nome: true } } } } } } } },
+          },
+        });
+      }
+    }
+    if (!reserva) throw new ErroNegocio("Proposta não encontrada.");
 
     const jaAceita = await prisma.historico.findFirst({
       where: {

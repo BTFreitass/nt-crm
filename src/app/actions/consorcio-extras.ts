@@ -7,6 +7,7 @@ import { exigirContexto } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { ErroNegocio, executar, type Resultado } from "@/lib/result";
 import { PAINEIS } from "@/lib/paineis";
+import { exigirGestaoConsorcio } from "@/modules/consorcios/consorcios.policy";
 
 /** Item 29: Salva as configurações de apresentação como template padrão da empresa. */
 export async function salvarTemplateApresentacaoAction(
@@ -15,6 +16,7 @@ export async function salvarTemplateApresentacaoAction(
 ): Promise<Resultado<{ ok: boolean }>> {
   return executar(async () => {
     const ctx = await exigirContexto(perfil);
+    exigirGestaoConsorcio(ctx);
     await prisma.empresa.update({
       where: { id: ctx.empresaId },
       data: { templateApresentacaoConsorcio: template as Prisma.InputJsonValue },
@@ -40,6 +42,7 @@ export async function salvarCartaContempladaAction(
 ): Promise<Resultado<{ id: string }>> {
   return executar(async () => {
     const ctx = await exigirContexto(perfil);
+    exigirGestaoConsorcio(ctx);
     if (!dados.administradora.trim()) throw new ErroNegocio("Informe a administradora.");
     if (!(dados.valorCredito > 0)) throw new ErroNegocio("Informe o valor do crédito.");
     const criada = await prisma.cartaContempladaVitrine.create({
@@ -67,6 +70,7 @@ export async function excluirCartaContempladaAction(
 ): Promise<Resultado<{ ok: boolean }>> {
   return executar(async () => {
     const ctx = await exigirContexto(perfil);
+    exigirGestaoConsorcio(ctx);
     await prisma.cartaContempladaVitrine.deleteMany({
       where: { id, empresaId: ctx.empresaId },
     });

@@ -1,20 +1,13 @@
+import "server-only";
 import { randomBytes } from "node:crypto";
-import { validarUrlWebhookExterno } from "@/lib/seguranca";
+import { fetchExternoSeguro, validarUrlWebhookExternoComDns } from "@/lib/ssrf";
+import {
+  PROVEDORES_ASSINATURA,
+  PROVEDORES_WHATSAPP,
+  type ConfigIntegracaoMapa,
+} from "./integracoes.catalogo";
 
-export const PROVEDORES_WHATSAPP = [
-  { id: "SIMULACAO", nome: "Modo simulação (sem custo)" },
-  { id: "META_CLOUD", nome: "WhatsApp Business Cloud API (Meta)" },
-  { id: "EVOLUTION", nome: "Evolution API / Parceiro" },
-] as const;
-
-export const PROVEDORES_ASSINATURA = [
-  { id: "SIMULACAO", nome: "Modo simulação (sem custo)" },
-  { id: "ZAPSIGN", nome: "ZapSign" },
-  { id: "CLICKSIGN", nome: "Clicksign" },
-  { id: "D4SIGN", nome: "D4Sign" },
-] as const;
-
-export type ConfigIntegracaoMapa = Record<string, string | undefined>;
+export { PROVEDORES_ASSINATURA, PROVEDORES_WHATSAPP, type ConfigIntegracaoMapa };
 
 export async function despacharWhatsApp(params: {
   provedor: string;
@@ -41,7 +34,7 @@ export async function despacharWhatsApp(params: {
     if (!apiToken || !phoneNumberId) {
       return { ok: false, status: "ERRO", detalhes: "Informe apiToken e phoneNumberId da Meta Cloud API." };
     }
-    const resp = await fetch(`https://graph.facebook.com/v21.0/${encodeURIComponent(phoneNumberId)}/messages`, {
+    const resp = await fetchExternoSeguro(`https://graph.facebook.com/v21.0/${encodeURIComponent(phoneNumberId)}/messages`, {
       method: "POST",
       headers: { Authorization: `Bearer ${apiToken}`, "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -63,11 +56,11 @@ export async function despacharWhatsApp(params: {
     if (!baseUrl || !apiToken || !instancia) {
       return { ok: false, status: "ERRO", detalhes: "Informe baseUrl, apiToken e instancia da Evolution API." };
     }
-    const urlCheck = validarUrlWebhookExterno(baseUrl);
+    const urlCheck = await validarUrlWebhookExternoComDns(baseUrl);
     if (!urlCheck.ok) {
       return { ok: false, status: "ERRO", detalhes: urlCheck.erro };
     }
-    const resp = await fetch(`${urlCheck.url.toString().replace(/\/$/, "")}/message/sendText/${encodeURIComponent(instancia)}`, {
+    const resp = await fetchExternoSeguro(`${urlCheck.url.toString().replace(/\/$/, "")}/message/sendText/${encodeURIComponent(instancia)}`, {
       method: "POST",
       headers: { apikey: apiToken, "Content-Type": "application/json" },
       body: JSON.stringify({ number: foneE164, text: params.texto }),

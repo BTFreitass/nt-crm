@@ -117,6 +117,7 @@ export async function criarSimulacaoFinanciamento(params: {
 
 export async function listarSimulacoesFinanciamento(params: {
   empresaId: string;
+  corretorId?: string;
   leadId?: string | null;
   preCadastroId?: string | null;
 }): Promise<SimulacaoFinanciamentoResumo[]> {
@@ -127,6 +128,7 @@ export async function listarSimulacoesFinanciamento(params: {
   const linhas = await prisma.simulacaoFinanciamento.findMany({
     where: {
       empresaId: params.empresaId,
+      ...(params.corretorId ? { corretorId: params.corretorId } : {}),
       ...(filtros.length > 0 ? { OR: filtros } : {}),
     },
     orderBy: { criadoEm: "desc" },

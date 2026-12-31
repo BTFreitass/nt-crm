@@ -43,8 +43,8 @@ export function corHexSegura(raw: string | null | undefined, padrao = "#e3261c")
   return /^#[0-9a-fA-F]{6}$/.test(limpo) ? limpo : padrao;
 }
 
-function ehIpPrivadoOuLoopback(host: string): boolean {
-  const h = host.toLowerCase().replace(/^\[|\]$/g, "");
+export function ehIpPrivadoOuLoopback(host: string): boolean {
+  const h = host.toLowerCase().replace(/^\[|\]$/g, "").replace(/^::ffff:/, "");
   if (
     h === "localhost" ||
     h.endsWith(".localhost") ||
@@ -52,6 +52,7 @@ function ehIpPrivadoOuLoopback(host: string): boolean {
     h.endsWith(".internal") ||
     h === "0.0.0.0" ||
     h === "::1" ||
+    h === "::" ||
     h.startsWith("fe80:") ||
     h.startsWith("fc") ||
     h.startsWith("fd")

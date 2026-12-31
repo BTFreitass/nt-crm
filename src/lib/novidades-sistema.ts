@@ -20,6 +20,26 @@ export type AtualizacaoSistema = {
  */
 export const ATUALIZACOES_SISTEMA: AtualizacaoSistema[] = [
   {
+    id: "2026-12-30-auditoria-onda2-seguranca-lgpd",
+    data: "30/12/2026",
+    titulo: "Auditoria Onda 2: Escopo, Rate Limit Persistente, Cripto e LGPD",
+    resumo: "Blindagem completa contra vazamentos de escopo, rate limit compartilhado em banco, criptografia AES-256-GCM de segredos, validação de CPF/revogação na assinatura eletrônica e conformidade LGPD.",
+    itens: [
+      {
+        tipo: "corrigido",
+        texto: "Isolamento de escopo (SEG-06 a SEG-13, SEG-22, SEG-30): ações em massa de leads, simulações, OCR, links de pasta, busca global, termos de visita, gestão de Consórcio Pro e contratos de locação agora respeitam rigorosamente o escopo de cada perfil.",
+      },
+      {
+        tipo: "acrescentado",
+        texto: "Segurança de infraestrutura (SEG-10, SEG-14, SEG-21, SEG-23, SEG-29): rate limit persistente no banco (incluindo login direto), IP confiável anti-spoof, criptografia AES-256-GCM para tokens WhatsApp e 2FA, SSRF com validação DNS e checagem de assinatura real (magic bytes) nos uploads.",
+      },
+      {
+        tipo: "acrescentado",
+        texto: "Assinatura eletrônica e LGPD (SEG-15, SEG-16, SEG-19, SEG-27, SEG-28): verificação obrigatória de CPF na assinatura, expiração e botão Revogar em links pendentes, proposta por token opaco, anonimização completa de histórico/documentos, log de auditoria em downloads/exportações e banner de consentimento para Meta Pixel/GA4.",
+      },
+    ],
+  },
+  {
     id: "2026-12-30-auditoria-onda1-seguranca-integridade",
     data: "30/12/2026",
     titulo: "Auditoria Onda 1: Blindagem de Sessão, Reservas, MCMV e Cadastros",

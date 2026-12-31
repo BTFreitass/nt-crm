@@ -5,7 +5,10 @@ import { Logo } from "@/components/shared/Logo";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { FormEnvioPublico } from "./FormEnvioPublico";
 
-export const metadata: Metadata = { title: "Envio de Documentos · NT CRM" };
+export const metadata: Metadata = {
+  title: "Envio de Documentos · NT CRM",
+  robots: { index: false, follow: false },
+};
 
 export default async function EnviarDocumentosPublicoPage({
   params,

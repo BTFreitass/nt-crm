@@ -58,6 +58,31 @@ export default function PrivacidadePage() {
             · Prazo de resposta: até 15 dias úteis conforme Art. 19 da LGPD.
           </p>
         </section>
+
+        <section className="space-y-2">
+          <h2 className="text-base font-semibold">5. Suboperadores e Transferência Internacional de Dados</h2>
+          <p>
+            Para operar com segurança, disponibilidade e recursos inteligentes, o NT CRM utiliza os seguintes suboperadores
+            técnicos, sujeitos a cláusulas de proteção de dados e criptografia em trânsito (TLS) e em repouso:
+          </p>
+          <ul className="list-disc space-y-1 pl-5 text-muted-foreground">
+            <li>
+              <strong className="text-foreground">Supabase</strong> — banco de dados PostgreSQL gerenciado e armazenamento privado de documentos com URLs assinadas temporárias.
+            </li>
+            <li>
+              <strong className="text-foreground">Vercel</strong> — hospedagem de aplicação, borda global (CDN) e proteção contra abuso.
+            </li>
+            <li>
+              <strong className="text-foreground">Google (Gemini API)</strong> — processamento sob demanda de leitura OCR de documentos e assistente de análise de crédito quando acionado pela equipe.
+            </li>
+            <li>
+              <strong className="text-foreground">Resend</strong> — envio de e-mails transacionais (recuperação de senha e avisos operacionais).
+            </li>
+          </ul>
+          <p className="text-xs text-muted-foreground">
+            Cookies analíticos e de marketing (Meta Pixel e Google Analytics 4) nos portais públicos das empresas só são carregados após consentimento explícito do visitante.
+          </p>
+        </section>
       </article>
     </div>
   );

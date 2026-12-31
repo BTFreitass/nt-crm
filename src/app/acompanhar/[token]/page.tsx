@@ -6,6 +6,7 @@ import { formatarData, linkWhatsApp } from "@/lib/format";
 
 export const metadata: Metadata = {
   title: "Acompanhamento da Análise de Crédito",
+  robots: { index: false, follow: false },
 };
 
 function etapaNumerica(situacaoNome: string, finaliza: boolean, cancela: boolean): number {
@@ -37,6 +38,7 @@ export default async function AcompanharPastaPublicaPage({
     },
   });
   if (!pc) notFound();
+  if (pc.tokenAcompanhamentoExpiraEm && pc.tokenAcompanhamentoExpiraEm < new Date()) notFound();
 
   const docs = await prisma.documento.findMany({
     where: {

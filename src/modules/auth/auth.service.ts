@@ -2,6 +2,7 @@ import "server-only";
 import { createHash, randomBytes } from "node:crypto";
 import bcrypt from "bcryptjs";
 import { prisma } from "@/lib/prisma";
+import { criptografarSegredo, descriptografarSegredo } from "@/lib/cripto";
 import { enviarEmail } from "@/lib/email";
 import { ErroNegocio } from "@/lib/result";
 import { gerarCodigosBackup, gerarSegredoTotp, hashCodigoBackup, montarOtpAuthUri, verificarCodigoTotp } from "./totp";
@@ -27,6 +28,9 @@ async function registrarFalhaLogin(usuarioId: string, falhasAtuais: number) {
   });
 }
 
+/** Hash fictício para comparação em tempo constante quando o usuário não existe (evita enumeração por timing). */
+const DUMMY_BCRYPT_HASH = "$2b$10$CwTycUXWue0Thq9StjUM0uJ8uQ7hM5e8qG2P8m4n9R6xL1vK2sW6S";
+
 /**
  * Valida e-mail/senha (e 2FA quando ativo). Retorna o usuário com perfis, `{ bloqueado }` ou null.
  *
@@ -45,8 +49,12 @@ export async function verificarCredenciais(
     where: { email: email.trim().toLowerCase() },
     include: { perfis: true, empresa: { select: { ativa: true } } },
   });
-  if (!usuario || !usuario.ativo || !usuario.empresa.ativa) return null;
+  if (!usuario || !usuario.ativo || !usuario.empresa.ativa) {
+    await bcrypt.compare(senha, DUMMY_BCRYPT_HASH);
+    return null;
+  }
   if (usuario.bloqueadoAte && usuario.bloqueadoAte > new Date()) {
+    await bcrypt.compare(senha, DUMMY_BCRYPT_HASH);
     return { bloqueado: true as const, exigeTotp: false as const };
   }
   const confere = await bcrypt.compare(senha, usuario.senhaHash);
@@ -56,11 +64,13 @@ export async function verificarCredenciais(
   }
 
   if (usuario.totpAtivo && usuario.totpSecret) {
+    const segredoTotp = descriptografarSegredo(usuario.totpSecret);
+    if (!segredoTotp) return null;
     const codigo = codigoTotp?.trim() ?? "";
     if (!codigo) {
       return { exigeTotp: true as const };
     }
-    const okTotp = verificarCodigoTotp(usuario.totpSecret, codigo);
+    const okTotp = verificarCodigoTotp(segredoTotp, codigo);
     if (!okTotp) {
       const h = hashCodigoBackup(codigo);
       if (!usuario.totpBackupHashes.includes(h)) {
@@ -76,8 +86,9 @@ export async function verificarCredenciais(
     }
   }
 
-  // PERMITIR_SENHA_PADRAO=1 só para desenvolvimento/testes automáticos com os dados de demonstração.
-  const usaSenhaPadrao = SENHAS_PADRAO.has(senha) && process.env.PERMITIR_SENHA_PADRAO !== "1";
+  // PERMITIR_SENHA_PADRAO=1 é estritamente ignorado em produção (SEG-01).
+  const permitirPadrao = process.env.NODE_ENV !== "production" && process.env.PERMITIR_SENHA_PADRAO === "1";
+  const usaSenhaPadrao = SENHAS_PADRAO.has(senha) && !permitirPadrao;
   if (usuario.falhasLogin > 0 || usuario.bloqueadoAte || (usaSenhaPadrao && !usuario.deveTrocarSenha)) {
     await prisma.usuario.update({
       where: { id: usuario.id },
@@ -171,15 +182,19 @@ export async function iniciarConfiguracaoTotp(usuarioId: string) {
   if (!usuario) throw new ErroNegocio("Usuário não encontrado.");
   if (usuario.totpAtivo) throw new ErroNegocio("A autenticação em duas etapas já está ativa.");
   const segredo = gerarSegredoTotp();
-  await prisma.usuario.update({ where: { id: usuarioId }, data: { totpSecret: segredo, totpAtivo: false } });
+  await prisma.usuario.update({
+    where: { id: usuarioId },
+    data: { totpSecret: criptografarSegredo(segredo), totpAtivo: false },
+  });
   return { segredo, uri: montarOtpAuthUri(usuario.email, segredo) };
 }
 
 /** Confirma o código de 6 dígitos do aplicativo autenticador, ativa o 2FA e gera códigos de recuperação. */
 export async function confirmarAtivacaoTotp(usuarioId: string, codigo: string) {
   const usuario = await prisma.usuario.findUnique({ where: { id: usuarioId }, select: { totpSecret: true } });
-  if (!usuario?.totpSecret) throw new ErroNegocio("Inicie a configuração do 2FA primeiro.");
-  if (!verificarCodigoTotp(usuario.totpSecret, codigo)) {
+  const segredo = descriptografarSegredo(usuario?.totpSecret);
+  if (!segredo) throw new ErroNegocio("Inicie a configuração do 2FA primeiro.");
+  if (!verificarCodigoTotp(segredo, codigo)) {
     throw new ErroNegocio("Código inválido. Confira o relógio do celular e tente novamente.");
   }
   const { codigos, hashes } = gerarCodigosBackup(8);

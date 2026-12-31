@@ -5,6 +5,7 @@ import { escopoPreCadastro, type Contexto } from "@/lib/scope";
 import { notificar, notificarLideranca } from "@/modules/notificacoes/notificacoes.service";
 import { PAINEIS } from "@/lib/paineis";
 import { apagarArquivo, nomeSeguro, salvarArquivo, TAMANHO_MAXIMO, TIPOS_ACEITOS } from "@/lib/storage";
+import { validarMagicBytesDocumento } from "@/lib/magic-bytes";
 import { DOCUMENTOS_PF, DOCUMENTOS_PJ, inferirCategoriaDocumento, type CategoriaDocumento } from "./catalogo-pf-pj";
 
 export const CHECKLIST_CREDITO = DOCUMENTOS_PF;
@@ -97,9 +98,13 @@ export async function registrarDocumentoPublico(
       ? dados.categoriaPessoa
       : inferirCategoriaDocumento(tipo);
 
+  const conteudoBuf = await arquivo.arrayBuffer();
+  const assinatura = validarMagicBytesDocumento(conteudoBuf, arquivo.type);
+  if (!assinatura.ok) return { ok: false as const, erro: assinatura.erro };
+
   const tokReg = await prisma.envioDocumentoToken.findUniqueOrThrow({ where: { token }, select: { empresaId: true } });
   const chave = `${tokReg.empresaId}/PreCadastro/${info.preCadastro.id}/${randomUUID()}-${nomeSeguro(arquivo.name)}`;
-  const ref = await salvarArquivo(chave, await arquivo.arrayBuffer(), arquivo.type);
+  const ref = await salvarArquivo(chave, conteudoBuf, assinatura.mimeDetectado);
 
   try {
     await prisma.$transaction(async (tx) => {
@@ -112,7 +117,7 @@ export async function registrarDocumentoPublico(
           tipo,
           nomeArquivo: arquivo.name.slice(0, 180),
           url: ref,
-          mimeType: arquivo.type,
+          mimeType: assinatura.mimeDetectado,
           tamanho: arquivo.size,
           enviadoPorId: info.preCadastro.corretorId,
         },

@@ -13,7 +13,7 @@ export function TelaAssinarPublica({
   token,
   status,
   signatarioNome,
-  signatarioCpf,
+  signatarioCpfMascarado,
   hashSha256,
   assinadoEm,
   assinaturaIp,
@@ -22,7 +22,7 @@ export function TelaAssinarPublica({
   token: string;
   status: string;
   signatarioNome: string;
-  signatarioCpf: string | null;
+  signatarioCpfMascarado: string | null;
   hashSha256: string;
   assinadoEm: string | null;
   assinaturaIp: string | null;
@@ -32,7 +32,8 @@ export function TelaAssinarPublica({
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [desenhando, setDesenhando] = useState(false);
   const [temTraco, setTemTraco] = useState(false);
-  const [cpf, setCpf] = useState(signatarioCpf ?? "");
+  // Nunca pré-preenche o CPF em página pública (SEG-15): o signatário precisa digitá-lo para confirmar identidade.
+  const [cpf, setCpf] = useState("");
   const [pendente, startTransition] = useTransition();
 
   function pos(e: React.PointerEvent<HTMLCanvasElement>) {
@@ -83,6 +84,16 @@ export function TelaAssinarPublica({
     });
   }
 
+  if (status === "CANCELADO" || status === "EXPIRADO") {
+    return (
+      <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-5 text-sm text-amber-800 dark:text-amber-200">
+        {status === "CANCELADO"
+          ? "Este documento foi cancelado ou revogado pela empresa emissora."
+          : "Este link de assinatura expirou. Solicite um novo link ao seu consultor."}
+      </div>
+    );
+  }
+
   if (status === "ASSINADO") {
     return (
       <div className="grid gap-4 rounded-xl border border-emerald-500/40 bg-emerald-500/10 p-5">
@@ -105,7 +116,7 @@ export function TelaAssinarPublica({
             <ShieldCheck className="size-4 text-emerald-600" />
             Trilha de Auditoria (MP 2.200-2/2001 · Lei 14.063/2020)
           </p>
-          <p>Signatário: {signatarioNome} · CPF: {signatarioCpf ?? "—"}</p>
+          <p>Signatário: {signatarioNome} · CPF: {signatarioCpfMascarado ?? "—"}</p>
           <p>Data/Hora: {assinadoEm ? new Date(assinadoEm).toLocaleString("pt-BR") : "—"} · IP: {assinaturaIp ?? "—"}</p>
           <p className="break-all">Hash SHA-256: {hashSha256}</p>
         </div>

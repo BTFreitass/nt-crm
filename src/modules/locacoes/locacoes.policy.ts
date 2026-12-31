@@ -1,10 +1,22 @@
-import type { Perfil } from "@/generated/prisma/enums";
+import type { Perfil, Prisma } from "@/generated/prisma/client";
+import type { Contexto } from "@/lib/scope";
 import { ErroNegocio } from "@/lib/erro-negocio";
 
 /** Painéis que têm a tela de Locações. Cliente, PDV e correspondente não mexem em contratos de aluguel. */
 export const PERFIS_LOCACAO: readonly Perfil[] = ["GESTOR", "COORDENADOR", "IMOBILIARIA", "CORRETOR"];
 /** Reajuste muda o valor cobrado do inquilino: só a liderança aplica. */
 export const PERFIS_REAJUSTE_LOCACAO: readonly Perfil[] = ["GESTOR", "COORDENADOR", "IMOBILIARIA"];
+
+/** Escopo de visualização/edição de locações: CORRETOR vê apenas contratos sob sua responsabilidade (SEG-30). */
+export function escopoLocacao(ctx: Contexto): Prisma.ContratoLocacaoWhereInput {
+  if (ctx.superAdmin || ctx.perfil === "GESTOR" || ctx.perfil === "COORDENADOR" || ctx.perfil === "IMOBILIARIA") {
+    return { empresaId: ctx.empresaId };
+  }
+  if (ctx.perfil === "CORRETOR") {
+    return { empresaId: ctx.empresaId, corretorId: ctx.usuarioId };
+  }
+  return { empresaId: ctx.empresaId, id: "__sem_acesso__" };
+}
 
 export const VALORES_LOCACAO = {
   status: ["ATIVO", "ENCERRADO"],

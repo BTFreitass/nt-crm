@@ -2,8 +2,9 @@ import "server-only";
 import { z } from "zod";
 import type { Prisma, TipoIntegracao } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
+import { criptografarSegredo, descriptografarSegredo } from "@/lib/cripto";
 import { ErroNegocio } from "@/lib/result";
-import { validarUrlWebhookExterno } from "@/lib/seguranca";
+import { validarUrlWebhookExternoComDns } from "@/lib/ssrf";
 import { escopoLead, escopoReserva, type Contexto } from "@/lib/scope";
 import { registrarHistorico } from "@/modules/historico/historico.service";
 import { recalcularScore } from "@/modules/leads/leads.service";
@@ -39,14 +40,21 @@ export async function listarIntegracoes(ctx: Contexto) {
       take: 25,
     }),
   ]);
-  return { configs, logs };
+  return {
+    configs: configs.map((c) => {
+      const cfg = (c.config && typeof c.config === "object" ? { ...(c.config as ConfigIntegracaoMapa) } : {}) as ConfigIntegracaoMapa;
+      if (cfg.apiToken) cfg.apiToken = "••••••••";
+      return { ...c, config: cfg };
+    }),
+    logs,
+  };
 }
 
 export async function salvarIntegracao(ctx: Contexto, dados: unknown) {
   if (ctx.perfil !== "GESTOR") throw new ErroNegocio("Somente o gestor configura integrações.");
   const d = salvarIntegracaoSchema.parse(dados);
   if (d.baseUrl) {
-    const check = validarUrlWebhookExterno(d.baseUrl);
+    const check = await validarUrlWebhookExternoComDns(d.baseUrl);
     if (!check.ok) throw new ErroNegocio(check.erro);
   }
 
@@ -55,11 +63,14 @@ export async function salvarIntegracao(ctx: Contexto, dados: unknown) {
   });
   const cfgAtual = (atual?.config && typeof atual.config === "object" ? atual.config : {}) as ConfigIntegracaoMapa;
 
+  const tokenInformado = d.apiToken && d.apiToken !== "••••••••" ? criptografarSegredo(d.apiToken) : undefined;
+  const tokenFinal = tokenInformado || (cfgAtual.apiToken ? criptografarSegredo(cfgAtual.apiToken) : undefined);
+
   const novaConfig: ConfigIntegracaoMapa = {
     baseUrl: d.baseUrl || cfgAtual.baseUrl || undefined,
     phoneNumberId: d.phoneNumberId || cfgAtual.phoneNumberId || undefined,
     instancia: d.instancia || cfgAtual.instancia || undefined,
-    apiToken: d.apiToken || cfgAtual.apiToken || undefined,
+    apiToken: tokenFinal,
     ...(d.tipo === "WHATSAPP"
       ? {
           autoBoasVindasLead:
@@ -101,11 +112,13 @@ export async function salvarIntegracao(ctx: Contexto, dados: unknown) {
 
 async function obterConfig(empresaId: string, tipo: TipoIntegracao) {
   const cfg = await prisma.integracaoConfig.findUnique({ where: { empresaId_tipo: { empresaId, tipo } } });
+  const raw = (cfg?.config && typeof cfg.config === "object" ? { ...(cfg.config as ConfigIntegracaoMapa) } : {}) as ConfigIntegracaoMapa;
+  if (raw.apiToken) raw.apiToken = descriptografarSegredo(raw.apiToken) ?? undefined;
   return {
     provedor: cfg?.provedor ?? "SIMULACAO",
     ativa: cfg?.ativa ?? true,
     modoSimulacao: cfg?.modoSimulacao ?? true,
-    config: (cfg?.config && typeof cfg.config === "object" ? cfg.config : {}) as ConfigIntegracaoMapa,
+    config: raw,
   };
 }
 

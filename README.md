@@ -52,9 +52,9 @@ npm run dev                   # http://localhost:3000
 
 `npm run db:seed:recriar` apaga tudo e recria os dados de demonstração (bloqueado em produção e em qualquer banco com usuários reais).
 
-## Usuários de demonstração
+## Usuários de demonstração (somente desenvolvimento local)
 
-Senha de todos: `ntcrm123` (ou `SEED_SENHA`). Só para desenvolvimento: fora dele, quem entra com essa senha é obrigado a trocá-la. Para os testes no navegador, `PERMITIR_SENHA_PADRAO=1` (já definido no `playwright.config.ts`).
+Defina `SEED_SENHA` no `.env` local (o seed é bloqueado em produção). Em produção, `PERMITIR_SENHA_PADRAO` é sempre ignorado e senhas padrão exigem troca imediata no primeiro acesso. Para os testes automatizados locais no navegador, `PERMITIR_SENHA_PADRAO=1` é definido apenas no `playwright.config.ts`.
 
 | E-mail | Perfil |
 |---|---|

@@ -635,17 +635,23 @@ export async function excluirLead(ctx: Contexto, id: string) {
   });
 }
 
-/** Anonimiza dados pessoais identificáveis da Pessoa vinculada ao Lead (LGPD Art. 18), preservando o histórico financeiro. */
+/** Anonimiza dados pessoais identificáveis da Pessoa, Pré-cadastros, Documentos e Histórico (LGPD Art. 18), preservando o histórico financeiro. */
 export async function anonimizarPessoaDoLead(ctx: Contexto, leadId: string) {
   if (ctx.perfil !== "GESTOR" && !ctx.superAdmin) {
     throw new ErroNegocio("Somente Gestor ou Super-Admin podem anonimizar dados pessoais (LGPD).");
   }
+  const urlsParaApagar: string[] = [];
   await prisma.$transaction(async (tx) => {
     const lead = await tx.lead.findFirst({
       where: { id: leadId, empresaId: ctx.empresaId },
-      include: { pessoa: { select: { id: true, nome: true } } },
+      include: {
+        pessoa: { select: { id: true, nome: true } },
+        preCadastros: { select: { id: true } },
+      },
     });
     if (!lead) throw new ErroNegocio("Lead não encontrado.");
+
+    const pcIds = lead.preCadastros.map((p) => p.id);
 
     await tx.pessoa.update({
       where: { id: lead.pessoaId },
@@ -671,8 +677,94 @@ export async function anonimizarPessoaDoLead(ctx: Contexto, leadId: string) {
         observacoes: "Dados pessoais anonimizados conforme solicitação LGPD (Art. 18).",
       },
     });
-    await registrarHistorico(tx, ctx, "Lead", leadId, "lgpd_anonimizacao", lead.pessoa.nome, "Titular Anonimizado (LGPD)");
+
+    if (pcIds.length > 0) {
+      await tx.preCadastro.updateMany({
+        where: { id: { in: pcIds }, empresaId: ctx.empresaId },
+        data: {
+          observacoes: "Dados anonimizados (LGPD Art. 18).",
+          observacoesDocumentacao: null,
+          tokenAcompanhamento: null,
+        },
+      });
+      await tx.assinaturaDocumento.updateMany({
+        where: { empresaId: ctx.empresaId, preCadastroId: { in: pcIds } },
+        data: {
+          signatarioNome: "Titular Anonimizado (LGPD)",
+          signatarioEmail: null,
+          signatarioCpf: null,
+          cpfInformado: null,
+          revogadoEm: new Date(),
+        },
+      });
+      await tx.envioDocumentoToken.updateMany({
+        where: { empresaId: ctx.empresaId, preCadastroId: { in: pcIds } },
+        data: { ativo: false },
+      });
+    }
+
+    await tx.termoVisita.updateMany({
+      where: { empresaId: ctx.empresaId, leadId: lead.id },
+      data: {
+        clienteNome: "Titular Anonimizado (LGPD)",
+        clienteCpf: null,
+        clienteTelefone: null,
+        observacoes: null,
+        revogadoEm: new Date(),
+      },
+    });
+
+    await tx.interacao.updateMany({
+      where: { empresaId: ctx.empresaId, leadId: lead.id },
+      data: { texto: "[Conteúdo anonimizado conforme LGPD Art. 18]" },
+    });
+
+    const docs = await tx.documento.findMany({
+      where: {
+        empresaId: ctx.empresaId,
+        OR: [
+          { entidade: "Lead", entidadeId: lead.id },
+          ...(pcIds.length > 0 ? [{ entidade: "PreCadastro", entidadeId: { in: pcIds } }] : []),
+        ],
+      },
+      select: { id: true, url: true },
+    });
+    for (const d of docs) urlsParaApagar.push(d.url);
+    if (docs.length > 0) {
+      await tx.documento.deleteMany({ where: { id: { in: docs.map((d) => d.id) } } });
+    }
+
+    await tx.mensagem.updateMany({
+      where: {
+        empresaId: ctx.empresaId,
+        OR: [
+          { entidade: "Lead", entidadeId: lead.id },
+          ...(pcIds.length > 0 ? [{ entidade: "PreCadastro", entidadeId: { in: pcIds } }] : []),
+        ],
+      },
+      data: { texto: "[Mensagem anonimizada conforme LGPD Art. 18]", anexoUrl: null, anexoNome: null },
+    });
+
+    // Redige histórico anterior do lead e seus pré-cadastros para não manter PII residual (SEG-19)
+    await tx.historico.updateMany({
+      where: {
+        empresaId: ctx.empresaId,
+        OR: [
+          { entidade: "Lead", entidadeId: lead.id },
+          ...(pcIds.length > 0 ? [{ entidade: "PreCadastro", entidadeId: { in: pcIds } }] : []),
+        ],
+      },
+      data: { antes: "[anonimizado LGPD]", depois: "[anonimizado LGPD]" },
+    });
+
+    await registrarHistorico(tx, ctx, "Lead", leadId, "lgpd_anonimizacao", "titular", "Titular Anonimizado (LGPD)");
   });
+
+  if (urlsParaApagar.length > 0) {
+    const { apagarArquivo } = await import("@/lib/storage");
+    await Promise.allSettled(urlsParaApagar.map((u) => apagarArquivo(u)));
+  }
+
   void registrarLogSistema({
     empresaId: ctx.empresaId,
     usuarioId: ctx.usuarioId,
@@ -683,6 +775,6 @@ export async function anonimizarPessoaDoLead(ctx: Contexto, leadId: string) {
     acao: "anonimizar_titular",
     entidade: "Lead",
     entidadeId: leadId,
-    mensagem: "Dados pessoais de titular anonimizados irreversivelmente (LGPD Art. 18).",
+    mensagem: `Dados pessoais de titular anonimizados irreversivelmente (LGPD Art. 18; ${urlsParaApagar.length} documento(s) removido(s)).`,
   });
 }

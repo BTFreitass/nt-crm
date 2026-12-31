@@ -3,9 +3,9 @@
 import { useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { CheckCircle2, Copy, ExternalLink, FileSignature, Plus, ShieldCheck } from "lucide-react";
+import { CheckCircle2, Copy, ExternalLink, FileSignature, Plus, ShieldCheck, XCircle } from "lucide-react";
 import { toast } from "sonner";
-import { criarPedidoAssinaturaAction } from "./actions";
+import { criarPedidoAssinaturaAction, revogarPedidoAssinaturaAction } from "./actions";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -176,6 +176,24 @@ export function PainelAssinaturas({ documentos }: { documentos: AssinaturaUI[] }
                         <ExternalLink className="size-3.5" /> Abrir / Comprovante
                       </Link>
                     </Button>
+                    {d.status === "PENDENTE" && (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        disabled={pendente}
+                        className="h-7 gap-1 text-xs text-destructive hover:text-destructive"
+                        onClick={() =>
+                          startTransition(async () => {
+                            const r = await revogarPedidoAssinaturaAction(d.id);
+                            if (!r.ok) return void toast.error(r.erro);
+                            toast.success("Link de assinatura revogado.");
+                            router.refresh();
+                          })
+                        }
+                      >
+                        <XCircle className="size-3.5" /> Revogar
+                      </Button>
+                    )}
                   </div>
                 </CardContent>
               </Card>

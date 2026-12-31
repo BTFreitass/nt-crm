@@ -1,7 +1,7 @@
 import "server-only";
 import { prisma } from "@/lib/prisma";
 import { apenasDigitos } from "@/lib/format";
-import { escopoEmpreendimento, escopoLead, type Contexto } from "@/lib/scope";
+import { escopoEmpreendimento, escopoLead, escopoPreCadastro, type Contexto } from "@/lib/scope";
 import { PAINEIS } from "@/lib/paineis";
 
 export type ResultadoBusca = {
@@ -33,22 +33,20 @@ export async function buscaGlobal(ctx: Contexto, termo: string): Promise<Resulta
   const [leads, empreendimentos, pastas, cotas] = await Promise.all([
     podeVerLeads
       ? prisma.lead.findMany({
-          where: { ...escopoLead(ctx), pessoa: filtroPessoa },
+          where: { AND: [escopoLead(ctx), { pessoa: filtroPessoa }] },
           include: { pessoa: true, situacao: true, empreendimento: { select: { nome: true } } },
           orderBy: { criadoEm: "desc" },
           take: 6,
         })
       : Promise.resolve([]),
     prisma.empreendimento.findMany({
-      where: { ...escopoEmpreendimento(ctx), nome: { contains: q, mode: "insensitive" } },
+      where: { AND: [escopoEmpreendimento(ctx), { nome: { contains: q, mode: "insensitive" } }] },
       take: 4,
     }),
     podeVerPastas
       ? prisma.preCadastro.findMany({
           where: {
-            empresaId: ctx.empresaId,
-            ...(ctx.perfil === "CORRETOR" ? { corretorId: ctx.usuarioId } : {}),
-            pessoa: filtroPessoa,
+            AND: [escopoPreCadastro(ctx), { pessoa: filtroPessoa }],
           },
           include: { pessoa: { select: { nome: true } }, situacao: { select: { nome: true } } },
           orderBy: { atualizadoEm: "desc" },

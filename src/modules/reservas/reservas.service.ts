@@ -1,4 +1,5 @@
 import "server-only";
+import { randomBytes } from "node:crypto";
 import type { Prisma } from "@/generated/prisma/client";
 import { prisma, type Tx } from "@/lib/prisma";
 import { ErroNegocio } from "@/lib/result";
@@ -235,6 +236,7 @@ export async function criarReserva(ctx: Contexto, dados: unknown) {
       const reserva = await tx.reserva.create({
         data: {
           empresaId: ctx.empresaId,
+          tokenPublico: randomBytes(12).toString("hex"),
           unidadeId: unidade.id,
           pessoaId,
           leadId,

@@ -5,7 +5,9 @@ import { revalidatePath } from "next/cache";
 import type { Perfil } from "@/generated/prisma/enums";
 import { exigirContexto } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { exigirLimiteIpAction } from "@/lib/protecao-ip";
 import { ErroNegocio, executar, type Resultado } from "@/lib/result";
+import { escopoLead } from "@/lib/scope";
 import { notificar } from "@/modules/notificacoes/notificacoes.service";
 import { PAINEIS } from "@/lib/paineis";
 
@@ -17,7 +19,7 @@ export async function gerarPesquisaAtendimentoAction(
   return executar(async () => {
     const ctx = await exigirContexto(perfil);
     const lead = await prisma.lead.findFirst({
-      where: { id: leadId, empresaId: ctx.empresaId },
+      where: { AND: [escopoLead(ctx), { id: leadId }] },
       include: { pessoa: { select: { nome: true } } },
     });
     if (!lead) throw new ErroNegocio("Lead não encontrado.");
@@ -50,6 +52,14 @@ export async function responderPesquisaAtendimentoAction(
   comentario?: string,
 ): Promise<Resultado<{ ok: boolean }>> {
   return executar(async () => {
+    await exigirLimiteIpAction({
+      escopo: "pesquisa_atendimento",
+      rota: "/avaliar",
+      limite: 10,
+      janelaMs: 10 * 60_000,
+      strikesParaBloqueio: 3,
+      bloqueioMs: 15 * 60_000,
+    });
     const n = Math.max(1, Math.min(5, Math.round(nota)));
     const p = await prisma.pesquisaAtendimento.findUnique({ where: { token } });
     if (!p) throw new ErroNegocio("Pesquisa não encontrada.");

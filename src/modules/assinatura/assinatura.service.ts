@@ -29,6 +29,7 @@ export async function criarPedidoAssinatura(ctx: Contexto, raw: z.input<typeof c
   const d = parsed.data;
   const token = randomBytes(18).toString("hex");
   const hashSha256 = createHash("sha256").update(`${ctx.empresaId}:${d.titulo}:${d.conteudoTexto}`).digest("hex");
+  const expiraEm = new Date(Date.now() + 15 * 86_400_000);
 
   const doc = await prisma.assinaturaDocumento.create({
     data: {
@@ -40,11 +41,31 @@ export async function criarPedidoAssinatura(ctx: Contexto, raw: z.input<typeof c
       signatarioNome: d.signatarioNome.trim(),
       signatarioEmail: d.signatarioEmail?.trim() || null,
       signatarioCpf: d.signatarioCpf?.replace(/\D/g, "") || null,
+      expiraEm,
     },
     select: { id: true, token: true },
   });
 
   return { ok: true as const, id: doc.id, token: doc.token };
+}
+
+export async function revogarPedidoAssinatura(ctx: Contexto, id: string) {
+  if (ctx.perfil !== "GESTOR" && ctx.perfil !== "COORDENADOR" && !ctx.superAdmin) {
+    return { ok: false as const, erro: "Somente a liderança pode revogar pedidos de assinatura." };
+  }
+  const doc = await prisma.assinaturaDocumento.findFirst({
+    where: { id, empresaId: ctx.empresaId },
+    select: { id: true, status: true },
+  });
+  if (!doc) return { ok: false as const, erro: "Documento não encontrado." };
+  if (doc.status === "ASSINADO") {
+    return { ok: false as const, erro: "Documento já assinado não pode ser revogado." };
+  }
+  await prisma.assinaturaDocumento.update({
+    where: { id: doc.id },
+    data: { status: "CANCELADO", revogadoEm: new Date() },
+  });
+  return { ok: true as const };
 }
 
 export async function obterDocumentoPorToken(token: string) {
@@ -61,11 +82,21 @@ export async function concluirAssinaturaPublica(
   const doc = await prisma.assinaturaDocumento.findUnique({ where: { token } });
   if (!doc) return { ok: false as const, erro: "Documento não encontrado." };
   if (doc.status === "ASSINADO") return { ok: false as const, erro: "Este documento já foi assinado." };
-  if (doc.status === "CANCELADO") return { ok: false as const, erro: "Este documento foi cancelado." };
+  if (doc.status === "CANCELADO" || doc.revogadoEm) {
+    return { ok: false as const, erro: "Este link de assinatura foi cancelado ou revogado." };
+  }
+  if (doc.expiraEm && doc.expiraEm < new Date()) {
+    return { ok: false as const, erro: "Este link de assinatura expirou. Solicite um novo ao seu consultor." };
+  }
 
   const cpfDigitos = dados.cpfConfirmado.replace(/\D/g, "");
   if (cpfDigitos.length !== 11) {
     return { ok: false as const, erro: "Informe um CPF válido (11 dígitos) para confirmar a assinatura." };
+  }
+  // Exige correspondência exata do CPF quando o documento já possui CPF vinculado (SEG-15)
+  const cpfEsperado = doc.signatarioCpf?.replace(/\D/g, "") ?? "";
+  if (cpfEsperado.length === 11 && cpfDigitos !== cpfEsperado) {
+    return { ok: false as const, erro: "O CPF informado não confere com o cadastro do signatário." };
   }
   if (!dados.assinaturaImagem.startsWith("data:image/png;base64,")) {
     return { ok: false as const, erro: "Desenhe sua assinatura no quadro antes de confirmar." };
@@ -77,6 +108,7 @@ export async function concluirAssinaturaPublica(
       data: {
         status: "ASSINADO",
         signatarioCpf: doc.signatarioCpf || cpfDigitos,
+        cpfInformado: cpfDigitos,
         assinadoEm: new Date(),
         assinaturaIp: dados.ip.slice(0, 80),
         assinaturaUserAgent: dados.userAgent.slice(0, 250),

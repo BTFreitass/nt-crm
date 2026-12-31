@@ -6,7 +6,8 @@ import { exigirContexto } from "@/lib/auth";
 import { PAINEIS } from "@/lib/paineis";
 import { prisma } from "@/lib/prisma";
 import { ErroNegocio, executar, type Resultado } from "@/lib/result";
-import { escopoLead, escopoPreCadastro } from "@/lib/scope";
+import { escopoLead, escopoPreCadastro, escopoUsuario } from "@/lib/scope";
+import { registrarHistorico } from "@/modules/historico/historico.service";
 import { ehEtapaBloqueadaParaCorretor, mensagemBloqueioCorretor } from "@/modules/workflow/bloqueio-corretor";
 
 /** Item 8: Atualiza etiquetas (tags) de um Lead ou Pré-cadastro. */
@@ -83,7 +84,7 @@ export async function acaoEmMassaLeadsAction(
       }
       const leadsAlvo = await prisma.lead.findMany({
         where: { AND: [escopoLead(ctx), { id: { in: ids } }] },
-        select: { id: true, situacao: { select: { nome: true, finaliza: true, cancela: true } } },
+        select: { id: true, situacaoId: true, situacao: { select: { nome: true, finaliza: true, cancela: true } } },
       });
       if (ctx.perfil === "CORRETOR" && !ctx.superAdmin) {
         const bloqueado = leadsAlvo.find((l) => ehEtapaBloqueadaParaCorretor(l.situacao));
@@ -91,41 +92,82 @@ export async function acaoEmMassaLeadsAction(
           throw new ErroNegocio(mensagemBloqueioCorretor(bloqueado.situacao.nome, "mexer"));
         }
       }
-      const res = await prisma.lead.updateMany({
-        where: { id: { in: leadsAlvo.map((l) => l.id) }, empresaId: ctx.empresaId },
-        data: { situacaoId: sit.id },
-      });
+      const alteraveis = leadsAlvo.filter((l) => l.situacaoId !== sit.id);
+      if (alteraveis.length > 0) {
+        await prisma.$transaction(async (tx) => {
+          await tx.lead.updateMany({
+            where: { id: { in: alteraveis.map((l) => l.id) }, empresaId: ctx.empresaId },
+            data: { situacaoId: sit.id },
+          });
+          for (const l of alteraveis) {
+            await registrarHistorico(tx, ctx, "Lead", l.id, "situacao", l.situacao.nome, sit.nome);
+          }
+        });
+      }
       revalidatePath(PAINEIS[perfil].rota, "layout");
-      return { atualizados: res.count };
+      return { atualizados: alteraveis.length };
     }
 
     if (dados.acao === "CORRETOR") {
-      if (perfil === "CORRETOR" && !ctx.superAdmin) {
-        throw new ErroNegocio("Somente Gestor ou Coordenador pode transferir leads em massa.");
+      if (
+        !ctx.superAdmin &&
+        ctx.perfil !== "GESTOR" &&
+        ctx.perfil !== "COORDENADOR" &&
+        ctx.perfil !== "IMOBILIARIA"
+      ) {
+        throw new ErroNegocio("Somente Gestor, Coordenador ou Imobiliária podem transferir leads em massa.");
       }
-      const res = await prisma.lead.updateMany({
-        where: { id: { in: ids }, empresaId: ctx.empresaId },
-        data: { corretorId: dados.valor },
+      const destino = await prisma.usuario.findFirst({
+        where: { AND: [escopoUsuario(ctx), { id: dados.valor, ativo: true }] },
+        select: { id: true, nome: true, imobiliariaId: true },
       });
+      if (!destino) {
+        throw new ErroNegocio("Corretor de destino inválido, inativo ou fora do seu escopo.");
+      }
+      const leadsAlvo = await prisma.lead.findMany({
+        where: { AND: [escopoLead(ctx), { id: { in: ids } }] },
+        select: { id: true, corretorId: true, corretor: { select: { nome: true } } },
+      });
+      if (leadsAlvo.length > 0) {
+        await prisma.$transaction(async (tx) => {
+          await tx.lead.updateMany({
+            where: { id: { in: leadsAlvo.map((l) => l.id) }, empresaId: ctx.empresaId },
+            data: { corretorId: destino.id, imobiliariaId: destino.imobiliariaId },
+          });
+          for (const l of leadsAlvo) {
+            await registrarHistorico(tx, ctx, "Lead", l.id, "corretor", l.corretor?.nome ?? null, destino.nome);
+          }
+        });
+      }
       revalidatePath(PAINEIS[perfil].rota, "layout");
-      return { atualizados: res.count };
+      return { atualizados: leadsAlvo.length };
     }
 
     // ETIQUETA
     const tag = dados.valor.trim().slice(0, 32);
     if (!tag) throw new ErroNegocio("Informe a etiqueta.");
     const leads = await prisma.lead.findMany({
-      where: { id: { in: ids }, empresaId: ctx.empresaId },
-      select: { id: true, tags: true },
+      where: { AND: [escopoLead(ctx), { id: { in: ids } }] },
+      select: { id: true, tags: true, situacao: { select: { nome: true, finaliza: true, cancela: true } } },
     });
-    await prisma.$transaction(
-      leads.map((l) =>
-        prisma.lead.update({
-          where: { id: l.id },
-          data: { tags: Array.from(new Set([...l.tags, tag])).slice(0, 10) },
-        }),
-      ),
-    );
+    if (ctx.perfil === "CORRETOR" && !ctx.superAdmin) {
+      const bloqueado = leads.find((l) => ehEtapaBloqueadaParaCorretor(l.situacao));
+      if (bloqueado) {
+        throw new ErroNegocio(mensagemBloqueioCorretor(bloqueado.situacao.nome, "mexer"));
+      }
+    }
+    if (leads.length > 0) {
+      await prisma.$transaction(async (tx) => {
+        for (const l of leads) {
+          const novas = Array.from(new Set([...l.tags, tag])).slice(0, 10);
+          await tx.lead.update({
+            where: { id: l.id },
+            data: { tags: novas },
+          });
+          await registrarHistorico(tx, ctx, "Lead", l.id, "etiqueta", null, tag);
+        }
+      });
+    }
     revalidatePath(PAINEIS[perfil].rota, "layout");
     return { atualizados: leads.length };
   });

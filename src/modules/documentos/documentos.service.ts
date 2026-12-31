@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { ErroNegocio } from "@/lib/result";
 import { escopoComissao, escopoLead, escopoPreCadastro, escopoRepasse, escopoReserva, type Contexto } from "@/lib/scope";
 import { TAMANHO_MAXIMO, TIPOS_ACEITOS, apagarArquivo, nomeSeguro, salvarArquivo } from "@/lib/storage";
+import { validarMagicBytesDocumento } from "@/lib/magic-bytes";
 import { registrarHistorico } from "@/modules/historico/historico.service";
 import { ehEtapaBloqueadaParaCorretor, mensagemBloqueioCorretor } from "@/modules/workflow/bloqueio-corretor";
 import {
@@ -105,8 +106,12 @@ export async function enviarDocumento(
       tipoLimpo === TIPO_COMPROVANTE_RESTRICAO) &&
     podeAvaliarDocumentos(ctx, entidade);
 
+  const conteudoBuf = await arquivo.arrayBuffer();
+  const assinatura = validarMagicBytesDocumento(conteudoBuf, arquivo.type);
+  if (!assinatura.ok) throw new ErroNegocio(assinatura.erro);
+
   const chave = `${ctx.empresaId}/${entidade}/${entidadeId}/${randomUUID()}-${nomeSeguro(arquivo.name)}`;
-  const ref = await salvarArquivo(chave, await arquivo.arrayBuffer(), arquivo.type || "application/octet-stream");
+  const ref = await salvarArquivo(chave, conteudoBuf, assinatura.mimeDetectado);
   return prisma.$transaction(async (tx) => {
     const d = await tx.documento.create({
       data: {
@@ -118,7 +123,7 @@ export async function enviarDocumento(
         nomeArquivo: arquivo.name.slice(0, 200),
         url: ref,
         tamanho: arquivo.size,
-        mimeType: arquivo.type || null,
+        mimeType: assinatura.mimeDetectado,
         status: aprovadoAutomatico ? "OK" : "PENDENTE",
         enviadoPorId: ctx.usuarioId,
       },

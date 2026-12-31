@@ -8,14 +8,18 @@ import { Logo } from "@/components/shared/Logo";
 import { BotaoImprimir } from "@/components/shared/BotaoImprimir";
 import { AceitePropostaOnline } from "@/components/proposta/AceitePropostaOnline";
 
-export const metadata: Metadata = { title: "Proposta Comercial · NT CRM" };
+export const metadata: Metadata = {
+  title: "Proposta Comercial · NT CRM",
+  robots: { index: false, follow: false },
+};
 
 export default async function PropostaComercialPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const session = await auth();
 
-  const r = await prisma.reserva.findUnique({
-    where: { id },
+  // Proposta pública exige tokenPublico opaco; acesso por ID interno só para usuário autenticado da própria empresa (SEG-16).
+  let r = await prisma.reserva.findUnique({
+    where: { tokenPublico: id },
     include: {
       empresa: { select: { nome: true } },
       pessoa: true,
@@ -25,6 +29,20 @@ export default async function PropostaComercialPage({ params }: { params: Promis
       parcelas: { orderBy: [{ vencimento: "asc" }, { numero: "asc" }] },
     },
   });
+
+  if (!r && session?.user?.empresaId) {
+    r = await prisma.reserva.findFirst({
+      where: { id, empresaId: session.user.empresaId },
+      include: {
+        empresa: { select: { nome: true } },
+        pessoa: true,
+        corretor: { select: { nome: true, telefone: true, email: true, creci: true } },
+        imobiliaria: { select: { nomeFantasia: true } },
+        unidade: { include: { bloco: { include: { etapa: { include: { empreendimento: true } } } } } },
+        parcelas: { orderBy: [{ vencimento: "asc" }, { numero: "asc" }] },
+      },
+    });
+  }
 
   if (!r) notFound();
   if (session?.user?.empresaId && session.user.empresaId !== r.empresaId) notFound();
@@ -121,7 +139,7 @@ export default async function PropostaComercialPage({ params }: { params: Promis
         </div>
 
         <AceitePropostaOnline
-          reservaId={r.id}
+          reservaId={r.tokenPublico ?? r.id}
           nomeSugerido={r.pessoa.nome}
           aceiteAnterior={
             aceiteAnterior

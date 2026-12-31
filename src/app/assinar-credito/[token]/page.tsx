@@ -1,11 +1,13 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { FileSignature, ShieldCheck } from "lucide-react";
+import { mascararCpf } from "@/lib/format";
 import { prisma } from "@/lib/prisma";
 import { FormAssinarCredito } from "@/components/precadastros/FormAssinarCredito";
 
 export const metadata: Metadata = {
   title: "Autorização de Consulta de Crédito & LGPD",
+  robots: { index: false, follow: false },
 };
 
 export default async function AssinarCreditoPublicoPage({
@@ -19,6 +21,13 @@ export default async function AssinarCreditoPublicoPage({
     include: { empresa: { select: { nome: true } } },
   });
   if (!doc) notFound();
+  const expirado = Boolean(doc.expiraEm && doc.expiraEm < new Date() && doc.status !== "ASSINADO");
+  const cancelado = doc.status === "CANCELADO" || Boolean(doc.revogadoEm);
+  const cpfMascarado = doc.signatarioCpf ? mascararCpf(doc.signatarioCpf) : null;
+  // Oculta CPF completo caso exista no texto legado do termo (SEG-16)
+  const conteudoSeguro = doc.signatarioCpf
+    ? doc.conteudoTexto.replaceAll(doc.signatarioCpf, cpfMascarado ?? "***.***.***-**")
+    : doc.conteudoTexto;
 
   return (
     <div className="min-h-screen bg-muted/30 px-4 py-8">
@@ -30,17 +39,18 @@ export default async function AssinarCreditoPublicoPage({
           <h1 className="text-xl font-bold">{doc.titulo}</h1>
           <p className="text-xs text-muted-foreground">
             Signatário: <strong>{doc.signatarioNome}</strong>
-            {doc.signatarioCpf ? ` · CPF ${doc.signatarioCpf}` : ""}
+            {cpfMascarado ? ` · CPF ${cpfMascarado}` : ""}
           </p>
         </header>
 
         <div className="whitespace-pre-wrap rounded-xl border bg-muted/20 p-4 text-xs leading-relaxed text-foreground">
-          {doc.conteudoTexto}
+          {conteudoSeguro}
         </div>
 
         <FormAssinarCredito
           token={doc.token}
-          statusInicial={doc.status}
+          statusInicial={cancelado ? "CANCELADO" : expirado ? "EXPIRADO" : doc.status}
+          exigeCpf={Boolean(doc.signatarioCpf)}
           assinaturaInicial={doc.assinaturaImagem}
           assinadoEmInicial={doc.assinadoEm?.toISOString() ?? null}
           ipInicial={doc.assinaturaIp}

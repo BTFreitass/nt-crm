@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { ErroNegocio } from "@/lib/result";
 import type { Contexto } from "@/lib/scope";
 import { registrarHistorico } from "@/modules/historico/historico.service";
+import { exigirGestaoConsorcio } from "./consorcios.policy";
 import { calcularSimulacaoPro, normalizarParametrosPro, type ParametrosSimulacaoPro } from "./motor-pro";
 
 function escopoSimulacao(ctx: Contexto): Prisma.SimulacaoConsorcioWhereInput {
@@ -22,6 +23,7 @@ function escopoComissaoConsorcio(ctx: Contexto): Prisma.ComissaoConsorcioWhereIn
 }
 
 export async function listarSimulacoesConsorcio(ctx: Contexto) {
+  exigirGestaoConsorcio(ctx);
   const itens = await prisma.simulacaoConsorcio.findMany({
     where: escopoSimulacao(ctx),
     include: { corretor: { select: { id: true, nome: true } } },
@@ -65,6 +67,7 @@ export async function listarSimulacoesConsorcio(ctx: Contexto) {
 }
 
 export async function obterSimulacaoConsorcio(ctx: Contexto, id: string) {
+  exigirGestaoConsorcio(ctx);
   const s = await prisma.simulacaoConsorcio.findFirst({
     where: { AND: [escopoSimulacao(ctx), { id }] },
     include: { corretor: { select: { id: true, nome: true } } },
@@ -109,6 +112,7 @@ export async function salvarSimulacaoConsorcio(
     parametros: ParametrosSimulacaoPro;
   },
 ) {
+  exigirGestaoConsorcio(ctx);
   const nome = dados.nome.trim();
   const clienteNome = dados.clienteNome.trim();
   if (nome.length < 2) throw new ErroNegocio("Informe o nome da simulação.");
@@ -163,6 +167,7 @@ export async function salvarSimulacaoConsorcio(
 }
 
 export async function alterarStatusSimulacaoConsorcio(ctx: Contexto, id: string, status: string) {
+  exigirGestaoConsorcio(ctx);
   if (!["RASCUNHO", "EM_ANALISE", "APROVADA", "REJEITADA", "VENDIDA"].includes(status)) {
     throw new ErroNegocio("Status inválido.");
   }
@@ -205,6 +210,7 @@ export async function alterarStatusSimulacaoConsorcio(ctx: Contexto, id: string,
 }
 
 export async function duplicarSimulacaoConsorcio(ctx: Contexto, id: string) {
+  exigirGestaoConsorcio(ctx);
   const s = await prisma.simulacaoConsorcio.findFirst({
     where: { AND: [escopoSimulacao(ctx), { id }] },
   });
@@ -238,6 +244,7 @@ export async function duplicarSimulacaoConsorcio(ctx: Contexto, id: string) {
 }
 
 export async function excluirSimulacaoConsorcio(ctx: Contexto, id: string) {
+  exigirGestaoConsorcio(ctx);
   const s = await prisma.simulacaoConsorcio.findFirst({
     where: { AND: [escopoSimulacao(ctx), { id }] },
     select: { id: true },
@@ -373,6 +380,7 @@ export type RegistroLanceGrupo = {
 };
 
 export async function listarGruposConsorcio(ctx: Contexto) {
+  exigirGestaoConsorcio(ctx);
   const grupos = await prisma.grupoConsorcio.findMany({
     where: { empresaId: ctx.empresaId, ativo: true },
     orderBy: [{ administradora: "asc" }, { valorCredito: "asc" }],
@@ -419,6 +427,7 @@ export async function salvarGrupoConsorcio(
     diaAssembleia?: number | null;
   },
 ) {
+  exigirGestaoConsorcio(ctx);
   if (!dados.administradora.trim()) throw new ErroNegocio("Informe a administradora.");
   if (!dados.codigoGrupo.trim()) throw new ErroNegocio("Informe o código do grupo.");
   if (!(dados.valorCredito > 0)) throw new ErroNegocio("Informe um valor de crédito válido.");
@@ -459,6 +468,7 @@ export async function registrarLanceGrupoConsorcio(
   grupoId: string,
   registro: RegistroLanceGrupo,
 ) {
+  exigirGestaoConsorcio(ctx);
   const g = await prisma.grupoConsorcio.findFirst({
     where: { id: grupoId, empresaId: ctx.empresaId },
     select: { id: true, historicoLances: true, assembleiasRealizadas: true },
@@ -483,6 +493,7 @@ export async function registrarLanceGrupoConsorcio(
 
 /** Item 15: Dispara alerta no sino para a equipe de consórcio sobre assembleias nos próximos 5 dias. */
 export async function dispararAlertaAssembleiasProximas(ctx: Contexto) {
+  exigirGestaoConsorcio(ctx);
   const grupos = await prisma.grupoConsorcio.findMany({
     where: { empresaId: ctx.empresaId, ativo: true, diaAssembleia: { not: null } },
     select: { administradora: true, codigoGrupo: true, diaAssembleia: true },
@@ -530,6 +541,7 @@ export async function atualizarPosVendaCotaConsorcio(
     novoLancePct?: number | null;
   },
 ) {
+  exigirGestaoConsorcio(ctx);
   const cota = await prisma.consorcioCota.findFirst({
     where: { id: cotaId, empresaId: ctx.empresaId },
     select: { id: true, lancesOfertados: true, contempladaEm: true, faturadaEm: true },
@@ -561,6 +573,7 @@ export async function atualizarPosVendaCotaConsorcio(
 }
 
 export async function excluirGrupoConsorcio(ctx: Contexto, id: string) {
+  exigirGestaoConsorcio(ctx);
   await prisma.grupoConsorcio.updateMany({
     where: { id, empresaId: ctx.empresaId },
     data: { ativo: false },
@@ -570,6 +583,7 @@ export async function excluirGrupoConsorcio(ctx: Contexto, id: string) {
 // ───────────────────── Gestão de Comissões & Estornos ─────────────────────
 
 export async function listarComissoesConsorcio(ctx: Contexto) {
+  exigirGestaoConsorcio(ctx);
   const itens = await prisma.comissaoConsorcio.findMany({
     where: escopoComissaoConsorcio(ctx),
     include: { corretor: { select: { id: true, nome: true } } },
@@ -612,6 +626,7 @@ export async function criarComissaoConsorcio(
     dataVenda?: string | null;
   },
 ) {
+  exigirGestaoConsorcio(ctx);
   if (!dados.clienteNome.trim()) throw new ErroNegocio("Informe o nome do cliente.");
   if (!dados.administradora.trim()) throw new ErroNegocio("Informe a administradora.");
   if (!(dados.valorCredito > 0)) throw new ErroNegocio("Informe o valor do crédito.");

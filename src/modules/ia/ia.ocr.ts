@@ -1,7 +1,7 @@
 import "server-only";
 import { prisma } from "@/lib/prisma";
 import { ErroNegocio } from "@/lib/result";
-import type { Contexto } from "@/lib/scope";
+import { escopoPreCadastro, type Contexto } from "@/lib/scope";
 import { abrirArquivo } from "@/lib/storage";
 import { obterConsumoIAMes } from "./ia.service";
 
@@ -41,7 +41,7 @@ export async function extrairEAplicarOcrDocumento(
 
   const [pc, doc] = await Promise.all([
     prisma.preCadastro.findFirst({
-      where: { id: preCadastroId, empresaId: ctx.empresaId },
+      where: { AND: [escopoPreCadastro(ctx), { id: preCadastroId }] },
       include: { pessoa: true },
     }),
     prisma.documento.findFirst({
