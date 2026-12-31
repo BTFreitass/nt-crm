@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { protegerApiPorIp } from "@/lib/protecao-ip";
 import { registrarLogSistema } from "@/modules/auditoria/auditoria.service";
 import { notificarLideranca } from "@/modules/notificacoes/notificacoes.service";
+import { deveBloquearPorInadimplencia } from "@/modules/saas/planos.regras";
 import { resolverPlanoPorNomeOuCodigo } from "@/modules/saas/planos.service";
 
 const CREDITO_INDICACAO_PADRAO = 100;
@@ -15,8 +16,12 @@ function tokenIgual(recebido: string, esperado: string) {
 }
 
 /**
- * Webhook do Asaas para baixa automática de faturas SaaS e controle de inadimplência.
- * Configure a URL /api/webhooks/asaas no painel do Asaas e ASAAS_WEBHOOK_TOKEN na Vercel (obrigatório em produção).
+ * Webhook do Asaas para baixa automática de faturas SaaS e controle de inadimplência (Etapa 10.1 / 10.4).
+ *
+ * Regras de idempotência e ordenação (conforme documentação Asaas, eventos podem ser reenviados ou fora de ordem):
+ * - PAYMENT_RECEIVED / PAYMENT_CONFIRMED: só aplica efeitos na transição atômica status != "PAGA" -> "PAGA" (`updateMany` com `count === 1`).
+ * - PAYMENT_OVERDUE: só marca como VENCIDA se ainda estiver ABERTA (jamais regride fatura PAGA ou CANCELADA) e respeita tolerância de 7 dias.
+ * - PAYMENT_REFUNDED / PAYMENT_PARTIALLY_REFUNDED / PAYMENT_CHARGEBACK_REQUESTED: marca estorno/cancelamento e notifica liderança + Super-Admin.
  */
 export async function POST(request: Request) {
   const bloqueio = await protegerApiPorIp(request, {
@@ -30,7 +35,15 @@ export async function POST(request: Request) {
 
   const tokenEsperado = process.env.ASAAS_WEBHOOK_TOKEN;
   if (!tokenEsperado) {
-    // Sem token configurado, qualquer um poderia dar baixa em faturas ou bloquear empresas.
+    // Etapa 10.4: sempre registra no log quando faltar ASAAS_WEBHOOK_TOKEN
+    void registrarLogSistema({
+      nivel: "ERROR",
+      categoria: "SEGURANCA",
+      modulo: "WebhookAsaas",
+      acao: "token_ausente",
+      mensagem: "ASAAS_WEBHOOK_TOKEN não configurado no ambiente.",
+      rota: "/api/webhooks/asaas",
+    });
     if (process.env.NODE_ENV === "production") {
       return NextResponse.json({ ok: false, erro: "ASAAS_WEBHOOK_TOKEN não configurado." }, { status: 503 });
     }
@@ -64,16 +77,24 @@ export async function POST(request: Request) {
   }
 
   const evento = body.event ?? "";
+
   if (evento === "PAYMENT_RECEIVED" || evento === "PAYMENT_CONFIRMED") {
     const planoFatura = await resolverPlanoPorNomeOuCodigo(fatura.plano);
-    await prisma.$transaction(async (tx) => {
-      const faturaAtual = await tx.faturaSaaS.findUnique({ where: { id: fatura.id }, select: { status: true } });
-      const jaEstavaPaga = faturaAtual?.status === "PAGA";
-      const pagasAntes = jaEstavaPaga
-        ? 1
-        : await tx.faturaSaaS.count({ where: { empresaId: fatura.empresaId, status: "PAGA" } });
+    const resultado = await prisma.$transaction(async (tx) => {
+      // Conta faturas já pagas ANTES da transição atômica
+      const pagasAntes = await tx.faturaSaaS.count({
+        where: { empresaId: fatura.empresaId, status: "PAGA" },
+      });
 
-      await tx.faturaSaaS.update({ where: { id: fatura.id }, data: { status: "PAGA", pagoEm: new Date() } });
+      // Etapa 10.1: transição atômica condicionada — apenas 1 chamada vence (count === 1)
+      const atualizou = await tx.faturaSaaS.updateMany({
+        where: { id: fatura.id, status: { notIn: ["PAGA", "CANCELADA"] } },
+        data: { status: "PAGA", pagoEm: new Date() },
+      });
+      if (atualizou.count !== 1) {
+        return { aplicado: false as const };
+      }
+
       await tx.empresa.update({
         where: { id: fatura.empresaId },
         data: {
@@ -91,7 +112,7 @@ export async function POST(request: Request) {
         },
       });
 
-      if (!jaEstavaPaga && pagasAntes === 0) {
+      if (pagasAntes === 0) {
         const emp = await tx.empresa.findUnique({
           where: { id: fatura.empresaId },
           select: { nome: true, indicadaPorEmpresaId: true },
@@ -118,16 +139,98 @@ export async function POST(request: Request) {
           });
         }
       }
+
+      return { aplicado: true as const };
     });
-  } else if (evento === "PAYMENT_OVERDUE") {
-    await prisma.$transaction([
-      prisma.faturaSaaS.update({ where: { id: fatura.id }, data: { status: "VENCIDA" } }),
-      prisma.empresa.update({
-        where: { id: fatura.empresaId },
-        data: { statusAssinatura: "INADIMPLENTE", bloqueadaMotivo: "Fatura vencida (notificação Asaas)." },
-      }),
-    ]);
+
+    return NextResponse.json({ ok: true, evento, faturaId: fatura.id, aplicado: resultado.aplicado });
   }
 
-  return NextResponse.json({ ok: true, evento, faturaId: fatura.id });
+  if (evento === "PAYMENT_OVERDUE") {
+    const resultado = await prisma.$transaction(async (tx) => {
+      // Etapa 10.1: jamais altera fatura já PAGA ou CANCELADA (evento fora de ordem)
+      const atualizou = await tx.faturaSaaS.updateMany({
+        where: { id: fatura.id, status: "ABERTA" },
+        data: { status: "VENCIDA" },
+      });
+      if (atualizou.count !== 1) {
+        return { aplicado: false as const, bloqueada: false as const };
+      }
+
+      // Etapa 10.2: respeita a tolerância de 7 dias antes de marcar INADIMPLENTE
+      const faturasAbertas = await tx.faturaSaaS.findMany({
+        where: { empresaId: fatura.empresaId, status: { in: ["ABERTA", "VENCIDA"] } },
+        select: { status: true, vencimento: true },
+      });
+      const deveBloquear = deveBloquearPorInadimplencia(faturasAbertas);
+      if (deveBloquear) {
+        await tx.empresa.update({
+          where: { id: fatura.empresaId },
+          data: { statusAssinatura: "INADIMPLENTE", bloqueadaMotivo: "Fatura vencida há mais de 7 dias (notificação Asaas)." },
+        });
+      }
+      return { aplicado: true as const, bloqueada: deveBloquear };
+    });
+
+    return NextResponse.json({ ok: true, evento, faturaId: fatura.id, ...resultado });
+  }
+
+  if (
+    evento === "PAYMENT_REFUNDED" ||
+    evento === "PAYMENT_PARTIALLY_REFUNDED" ||
+    evento === "PAYMENT_CHARGEBACK_REQUESTED"
+  ) {
+    const resultado = await prisma.$transaction(async (tx) => {
+      const atualizou = await tx.faturaSaaS.updateMany({
+        where: { id: fatura.id, status: { not: "CANCELADA" } },
+        data: { status: "CANCELADA" },
+      });
+      if (atualizou.count !== 1) {
+        return { aplicado: false as const };
+      }
+
+      await tx.historico.create({
+        data: {
+          empresaId: fatura.empresaId,
+          entidade: "FaturaSaaS",
+          entidadeId: fatura.id,
+          campo: "status",
+          antes: fatura.status,
+          depois: `CANCELADA (${evento})`,
+        },
+      });
+      await notificarLideranca(tx, {
+        empresaId: fatura.empresaId,
+        titulo: "⚠️ Fatura estornada / contestada",
+        texto: `A cobrança do plano ${fatura.plano} (${fatura.competencia}) recebeu o evento ${evento}. Regularize em Plano e cobrança.`,
+        linkGestor: "/gestor/configuracoes/plano",
+      });
+
+      return { aplicado: true as const };
+    });
+
+    void registrarLogSistema({
+      empresaId: fatura.empresaId,
+      nivel: "WARN",
+      categoria: "ACAO",
+      modulo: "WebhookAsaas",
+      acao: evento.toLowerCase(),
+      entidade: "FaturaSaaS",
+      entidadeId: fatura.id,
+      mensagem: `Evento de estorno/chargeback recebido para a fatura ${fatura.id} (${fatura.plano}).`,
+      rota: "/api/webhooks/asaas",
+    });
+
+    return NextResponse.json({ ok: true, evento, faturaId: fatura.id, aplicado: resultado.aplicado });
+  }
+
+  if (evento === "PAYMENT_DELETED") {
+    const atualizou = await prisma.faturaSaaS.updateMany({
+      where: { id: fatura.id, status: { in: ["ABERTA", "VENCIDA"] } },
+      data: { status: "CANCELADA" },
+    });
+    return NextResponse.json({ ok: true, evento, faturaId: fatura.id, aplicado: atualizou.count === 1 });
+  }
+
+  return NextResponse.json({ ok: true, evento, faturaId: fatura.id, ignorado: true });
 }

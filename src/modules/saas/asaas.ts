@@ -8,6 +8,21 @@ export type ResultadoCobrancaAsaas = {
   linkPagamento: string;
 };
 
+/**
+ * Resolve a URL base do Asaas.
+ * Etapa 10.4: em produção, NUNCA cai silenciosamente no sandbox — exige ASAAS_BASE_URL explícita.
+ */
+export function resolverBaseUrlAsaas(): string {
+  const configurada = process.env.ASAAS_BASE_URL?.trim();
+  if (configurada) return configurada.replace(/\/$/, "");
+  if (process.env.NODE_ENV === "production") {
+    throw new ErroNegocio(
+      "Configuração incompleta: ASAAS_BASE_URL não está definida em produção (ex.: https://api.asaas.com/v3).",
+    );
+  }
+  return "https://sandbox.asaas.com/api/v3";
+}
+
 function fallbackSimulacaoOuErro(referenciaExterna: string, customerId?: string): ResultadoCobrancaAsaas {
   if (process.env.NODE_ENV === "production") {
     throw new ErroNegocio(
@@ -19,6 +34,23 @@ function fallbackSimulacaoOuErro(referenciaExterna: string, customerId?: string)
     asaasCustomerId: customerId,
     linkPagamento: `https://cobranca.simulada.ntcrm/${referenciaExterna}`,
   };
+}
+
+/**
+ * Cancela (best-effort) uma cobrança anterior em aberto no Asaas quando o gestor troca de plano antes de pagar (Etapa 10.2).
+ */
+export async function cancelarCobrancaAsaas(asaasPaymentId: string): Promise<void> {
+  const apiKey = process.env.ASAAS_API_KEY;
+  if (!apiKey || !asaasPaymentId) return;
+  try {
+    const baseUrl = resolverBaseUrlAsaas();
+    await fetch(`${baseUrl}/payments/${encodeURIComponent(asaasPaymentId)}`, {
+      method: "DELETE",
+      headers: { access_token: apiKey },
+    });
+  } catch {
+    // Best-effort: o cancelamento local no banco sempre prevalece
+  }
 }
 
 /**
@@ -39,7 +71,7 @@ export async function criarCobrancaAsaas(params: {
     return fallbackSimulacaoOuErro(params.referenciaExterna);
   }
 
-  const baseUrl = (process.env.ASAAS_BASE_URL || "https://sandbox.asaas.com/api/v3").replace(/\/$/, "");
+  const baseUrl = resolverBaseUrlAsaas();
   const headers = { access_token: apiKey, "Content-Type": "application/json" };
 
   let customerId = params.asaasCustomerIdAtual ?? undefined;

@@ -1,15 +1,16 @@
 # NT CRM — CRM Imobiliário · contexto do projeto
 
-Sistema web de CRM imobiliário inspirado no CV CRM, para uma imobiliária com
-correspondente bancário (CCA). Uma única aplicação e um único banco, com 6 painéis
-que são o mesmo sistema visto por perfis diferentes:
+Sistema web de CRM imobiliário e de consórcios multi-empresa (SaaS). Uma única aplicação e um único banco, com **8 painéis**
+que são o mesmo sistema visto por perfis diferentes (além do painel **Super-Admin** em `/super-admin`):
 
-- GESTOR: administração total (cadastros, workflow, aprovações, comissões, relatórios)
-- IMOBILIARIA: gerente de uma imobiliária parceira; vê só os dados dos seus corretores
-- CORRETOR: vê só os próprios leads, pré-cadastros, reservas e comissões
-- CORRESPONDENTE: análise de crédito (pré-cadastros) e repasse dos casos enviados a ele
-- PDV: recepção do estande; cadastra visitantes e distribui ao corretor da vez
-- CLIENTE: portal do comprador (unidades, boletos, obra, documentos, chamados)
+- `GESTOR`: administração total da empresa (cadastros, workflow, aprovações, comissões, relatórios, financeiro e configurações)
+- `COORDENADOR`: coordenação comercial, metas, equipe e acompanhamento operacional no escopo configurado
+- `IMOBILIARIA`: gerente de uma imobiliária parceira; vê só os dados dos seus corretores
+- `CORRETOR`: vê só os próprios leads, pré-cadastros, reservas e comissões
+- `CORRESPONDENTE`: análise de crédito (pré-cadastros) e repasse dos casos enviados a ele (somente leitura em reservas/contratos)
+- `CONSORCIO`: simulador Pro (3 modos), apresentações públicas/PDF, grupos, cotas, assembleias, comissões de consórcio e leads próprios
+- `PDV`: recepção do estande; cadastra visitantes e distribui ao corretor da vez
+- `CLIENTE`: portal do comprador (unidades, documentos da compra, pesquisas NPS e chamados de assistência técnica)
 
 Ciclo de negócio: Lead -> Atendimento -> Pré-cadastro (crédito) -> Reserva -> Contrato/Venda
 -> Comissão -> Repasse -> Pós-venda. Um usuário pode ter mais de um perfil; ao logar
@@ -86,7 +87,7 @@ prisma/schema.prisma, prisma/seed.ts
 ## Modelo de dados (base; expandir por fase)
 
 ```
-enum Perfil { GESTOR IMOBILIARIA CORRETOR CORRESPONDENTE PDV CLIENTE }
+enum Perfil { GESTOR COORDENADOR IMOBILIARIA CORRETOR CORRESPONDENTE CONSORCIO PDV CLIENTE }
 enum Processo { LEAD PRECADASTRO RESERVA COMISSAO REPASSE ATENDIMENTO ASSISTENCIA }
 enum TipoInteracao { ANOTACAO WHATSAPP LIGACAO EMAIL VISITA SMS TAREFA }
 
@@ -172,9 +173,10 @@ FilaDistribuicao, Campanha, Banner, Comunicado.)
   ChamadoAssistencia (`/gestor/pos-venda/assistencia`), PesquisaSatisfacao + NPS
   (`/gestor/pos-venda/pesquisas`), Relatórios + exportação CSV (`/gestor/relatorios` e
   `/api/relatorios/exportar`), e AnaliseIA (`/gestor/ia` com suporte a `GEMINI_API_KEY` e fallback local).
-- Todas as 5 fases do roadmap concluídas.
-- Produção: Vercel (projeto nt-crm) + Supabase São Paulo. Deploy a cada merge no main.
-- Next 16 com Cache Components: leitura de sessão sempre via `auth()` de lib/auth.ts
+- Todas as 5 fases do roadmap concluídas, acrescidas dos painéis `COORDENADOR` e `CONSORCIO`, Assinatura Eletrônica Nativa, Cartão Digital/NFC, Portal White-Label, Web Push e endurecimento completo das Etapas 1 a 10 (segurança, LGPD, cálculos financeiros/consórcio, concorrência, desempenho e cobrança Asaas).
+- Publicação segura via `scripts/vercel-build.mjs` (migra apenas em `VERCEL_ENV === "production"` após build bem-sucedido) e CI automático em `.github/workflows/ci.yml`.
+- Produção: Vercel (projeto nt-crm) + Supabase São Paulo. Deploy controlado por PR/aprovação antes de merge no `main`.
+- Next 16 com Cache Components: leitura de sessão sempre via `auth()` de `lib/auth.ts`
   (marca a rota como dinâmica); páginas dos painéis ficam dentro do Suspense do layout.
 
 ## Como trabalhar

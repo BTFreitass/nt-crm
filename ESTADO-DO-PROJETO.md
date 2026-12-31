@@ -1,99 +1,47 @@
 # NT CRM — Estado do projeto
 
-Última atualização: **04/12/2026**
+Última atualização: **31/12/2026**
 
 | | |
 |---|---|
-| **Fase atual** | Todas as 5 fases implementadas (Fase 5 pronta na branch `fase-5`) |
-| **Site** | https://nt-crm-eight.vercel.app (atualiza sozinho a cada mudança aprovada no GitHub) |
+| **Fase atual** | 5 fases + 8 painéis + Etapas 1 a 10 de auditoria e endurecimento concluídas localmente (prontas para revisão e merge) |
+| **Site** | https://nt-crm-eight.vercel.app |
 | **Código** | https://github.com/BTFreitass/NT-CRM |
 
-Progresso: **5 de 5 fases concluídas** ■■■■■
+---
+
+## ✅ Arquitetura atual (8 painéis + Super-Admin)
+
+1. **Gestor (`/gestor`)** — gestão completa, cadastros, workflow, metas/gamificação, dashboards executivos, relatórios, financeiro interno, assinatura eletrônica nativa, IA e configurações SaaS.
+2. **Coordenador (`/coordenador`)** — gestão comercial da equipe, metas, leads, pastas, reservas e dashboards no seu escopo.
+3. **Imobiliária (`/imobiliaria`)** — equipe, leads, pastas, reservas, locações e comissões isoladas à própria imobiliária.
+4. **Corretor (`/corretor`)** — leads, pastas, reservas, agenda, simulador MCMV, cartão digital/NFC e metas individuais.
+5. **Correspondente (`/correspondente`)** — fila de análise de crédito, parecer, repasses, equipe e simulador (somente leitura em reservas/contratos).
+6. **Consórcio (`/consorcio`)** — Simulador Pro (Novo, Contemplado e Estruturada), apresentação pública executiva e PDF, grupos, cotas, assembleias, vitrine de cartas contempladas e comissões de consórcio.
+7. **Ponto de Venda (`/pdv`)** — recepção de plantão, corretor da vez e espelho de vendas.
+8. **Portal do Cliente (`/cliente`)** — unidades adquiridas, documentos da compra, pesquisas NPS e chamados de assistência técnica (promessas de boletos simulados e cronograma de obra removidas até aprovação de telas dedicadas).
+9. **Super-Admin (`/super-admin`)** — gestão multi-empresa SaaS, planos/limites editáveis, central de erros e auditoria global (`/super-admin/logs`).
 
 ---
 
-## ✅ Fases concluídas
+## ✅ Plano de Correções (Etapas 1 a 10)
 
-### Fase 1 — Base comercial (concluída em 30/11/2026)
-- Login, recuperação e troca de senha; usuário com mais de um perfil escolhe o painel
-- 6 painéis com menus próprios e escopo de dados por perfil (cada um vê só o que é seu)
-- Multi-empresa (SaaS): nenhum dado cruza empresas
-- Cadastro de empreendimentos, etapas, blocos/quadras e unidades (em lote), bloqueio de unidade
-- Espelho de vendas com filtros, totais e impressão
-- Leads: lista com filtros, kanban, cadastro com busca de CEP e aviso de duplicidade, ficha completa
-- Interações, tarefas e visitas, histórico de alterações, transferência, perda com motivo, score
-- Agenda (dia/semana/mês), tela inicial com contadores e ranking, calculadora PRICE/SAC
-- Workflow configurável (situações, cores, ordem, prazos, campos obrigatórios)
-- Cadastro de usuários e imobiliárias, equipe da imobiliária, busca global, notificações, tema claro/escuro
-
-### Fase 2 — Venda (concluída em 30/11/2026)
-- Tabelas de preço (vigência, séries de pagamento, preço em lote, reajuste)
-- Pré-cadastro / análise de crédito com documentos, parecer e kanban
-- Reserva a partir da unidade (assistente, aprovação do gestor, parcelas, documentos);
-  garantia de uma única reserva ativa por unidade
-- Contratos por modelo (variáveis, impressão, assinatura)
-- Funil de vendas (período, origem, corretor, VGV)
-- Envio de documentos (Supabase Storage)
-
-### Fase 3 — Crédito e comissão (concluída em 30/11/2026)
-- Painel do Correspondente: fila de análise, taxa de aprovação, tempo médio, recursos a receber
-- Chat dentro do pré-cadastro e do repasse, com notificações
-- Repasse aberto automaticamente na venda, em lista, kanban e ficha (banco, contrato, valores,
-  assinatura, registro, liberação)
-- Simulador de financiamento PRICE/SAC (renda, FGTS, subsídio)
-- Regras de comissão (geral, por empreendimento, imobiliária ou corretor — a mais específica vence)
-- Comissões geradas na venda, nota fiscal, pagamento em lote, estorno
-- Distrato (multa, devolução, estorno de comissões, libera a unidade) e cessão de direitos
-- Cadastro de correspondentes bancários e seus bancos
-
-### Fase 4 — PDV e automações (implementada em 30/11/2026)
-- Painel PDV (`/pdv`, `/pdv/recepcao`, `/pdv/corretor-da-vez`) e acompanhamento no Gestor (`/gestor/plantao`): recepção rápida de visitantes, check-in/check-out de plantão, pausas e rotação automática do corretor da vez
-- Filas e roleta de distribuição de leads (`/gestor/configuracoes/distribuicao`): regras por especificidade (empreendimento + origem > empreendimento > origem > geral) e rodízio justo
-- Vencimento automático de leads e reservas (`/api/cron/vencimentos` agendado via `vercel.json` + execução manual pelo Gestor)
-- Webhooks de entrada de leads (`/api/webhooks/leads/[token]` e `/gestor/configuracoes/webhooks`): compatível com site, portais e Meta Lead Ads, com deduplicação, roleta automática e logs
-- Login em duas etapas (2FA TOTP RFC 6238) em `Meus dados` com códigos de recuperação e etapa de confirmação no `/login`
-- Integrações plugáveis de WhatsApp (Meta Cloud / Evolution) e Assinatura Eletrônica (ZapSign / Clicksign / D4Sign) em `/gestor/configuracoes/integracoes` com modo simulação pronto para conectar credenciais reais
-
-### Fase 5 — Pós-venda e IA (implementada em 30/11/2026)
-- Portal do Cliente (`/cliente`, `/cliente/unidades`, `/cliente/financeiro`, `/cliente/obra`, `/cliente/chamados`): unidades adquiridas, contratos, documentos, boletos com 2ª via/linha digitável, cronograma detalhado da obra, abertura de chamados e resposta a pesquisas NPS
-- Assistência técnica (`/gestor/pos-venda/assistencia`): gestão de chamados com protocolo, vistoria, prazo, laudo técnico e disparo automático de pesquisa ao concluir
-- Pesquisas de satisfação (`/gestor/pos-venda/pesquisas`): cálculo de NPS (promotores, neutros, detratores, média) e envio por etapa (compra, entrega, assistência)
-- Relatórios gerenciais e exportação CSV (`/gestor/relatorios` e `/api/relatorios/exportar`): visão consolidada (VGV, funil, comissões, repasses, boletos, assistência e NPS) e planilhas prontas para Excel
-- Assistente de IA (`/gestor/ia`): qualificação inicial de leads (SDR IA) e leitura/extração de dados de documentos, compatível com Gemini API (`GEMINI_API_KEY`) ou modo local sem custo
+- **Etapa 1:** Build seguro (`scripts/vercel-build.mjs`, sem migrar em Preview), CI no GitHub Actions (`.github/workflows/ci.yml`), E2E sem senha hardcoded.
+- **Etapa 2:** Isolamento de pessoas/reservas, "Tenho interesse" em campos próprios, `CORRESPONDENTE` somente leitura em reservas/contratos, escopo em locações, vitrine pública segura, CSV anti-injeção e permissões em Metas/Grupos.
+- **Etapa 3:** Sessão sem `versaoSessao` do cliente, lista unificada de senhas proibidas + senhas aleatórias individuais, rate limit atômico por escopo, `APP_ENCRYPTION_KEY` com fallback e script de recriptografia, `exigirSessaoApi` nos anexos e `superAdmin` exclusivamente do banco.
+- **Etapa 4:** Parser monetário/percentual único (`src/lib/numero.ts`), datas/vigências em `America/Sao_Paulo`, e resumo financeiro calculado no banco com `Decimal`.
+- **Etapa 5:** Concorrência com `SELECT ... FOR UPDATE` e `pg_advisory_xact_lock`, distrato e pagamento em lote atômicos, rotina diária isolada por item/empresa com limite de tempo, ações em massa individuais e transferências validadas.
+- **Etapa 6:** Motor unificado de Consórcio Pro (sem divergência tela/pública/PDF, "Taxa média ao ano", `desembolsoInicial`, simulação separada de grupos) e Simulador MCMV unificado sem degrau de subsídio + `planoEntrada` persistido.
+- **Etapa 7:** Validade Caixa pelo `Historico`, "dias parado" pela última mudança de situação, chat paginado mais recente primeiro sem vazamento entre conversas, WhatsApp limpo, CEP sem apagar campos, `executarAcaoSegura`, abas montadas, `CanvasAssinatura` mobile, remoção de números inventados, paginação/soma no Kanban, `DialogoConfirmacao` nas exclusões e remoção de promessas sem tela.
+- **Etapa 8:** Limpeza de storage pós-commit com log de falhas, anonimização LGPD completa por `Pessoa`, expurgo configurável de logs + máscara de CPF, CPF mascarado no servidor nas listas, validade/revogação de links públicos sem PII excedente, aceite de proposta validado, Gemini via header `x-goog-api-key` sem nomes de clientes, e baixa do `CartaoBio` ao desativar/excluir usuário.
+- **Etapa 9:** Polling otimizado (sino 50s, chat incremental, kanban sem sobreposição e filtro de versão por entidade), dashboards/relatórios/empreendimentos agregados no banco, 9 novos índices (preservando `Reserva_unidade_ativa_unica`), e importação CSV/preços em blocos de 40 linhas com idempotência.
+- **Etapa 10:** Webhook Asaas idempotente (`updateMany` condicionado, ignora vencimento atrasado em fatura paga, trata estorno/chargeback), no máximo uma troca de plano em aberto respeitando tolerância de 7 dias, `ASAAS_BASE_URL` obrigatória em produção e documentação sincronizada.
 
 ---
 
-## ⏳ Próximos passos (pós-roadmap)
-Todas as 5 fases planejadas foram concluídas! Os próximos passos recomendados estão na seção abaixo (preparação para SaaS/produção).
+## ⚠️ Itens que dependem de decisão / ação na Vercel
 
----
-
-## 💡 Preparação para SaaS e Expansão Comercial
-1. ✅ **Área de planos e cobrança real** (`/gestor/configuracoes/plano` + integração **Asaas** `/api/webhooks/asaas`) — planos, limites, faturas PIX/boleto e controle de inadimplência
-2. ✅ **Importação de dados** (`/gestor/leads/importar`) — upload/colagem de planilhas CSV com deduplicação e roleta
-3. ✅ **Cadastro de nova empresa (onboarding)** (`/cadastro`) — criação self-service com trial de 14 dias, aceite LGPD, workflow e contrato padrão
-4. ✅ **LGPD e jurídico** (`/termos` e `/privacidade`) — Termos de Uso, Política de Privacidade LGPD e registro de aceite no cadastro
-5. ✅ **Painel Super-Admin** (`/super-admin`) — gestão global de empresas clientes, MRR, troca de planos e bloqueio/liberação
-6. ✅ **Expansão comercial** — E-mail transacional (**Resend**), Templates WhatsApp 1 clique (`wa.me`), Proposta comercial PDF (`/proposta/[id]`), Central de Materiais & Comunicados (`/gestor/materiais`), e **Imóveis Avulsos / Revenda + Feed XML Portais** (`/api/portais/xml/[slug]`)
-7. ⏳ **Piloto** — usar 2 a 3 meses na própria imobiliária antes de vender em escala
-
----
-
-## ⚠️ Pendências e cuidados atuais
-- **Senhas padrão:** quem entrar com a senha de demonstração é obrigado a trocá-la antes de usar o sistema.
-  Mesmo assim, o gestor deve conferir que toda a equipe já trocou (a senha padrão era pública no repositório).
-- **Seed fora do deploy (04/12/2026):** o deploy da Vercel só roda as migrations. O seed não apaga mais nada
-  em banco existente; para completar padrões de workflow rode `npm run db:seed` manualmente.
-- **Variáveis obrigatórias em produção:** `CRON_SECRET` (vencimentos automáticos), `ASAAS_WEBHOOK_TOKEN`
-  (webhook de faturas) e, de preferência, `APP_URL` (links de e-mail).
-- Backup dos dados: feito pelo painel do Supabase (Database → Backups).
-
----
-
-## Como validar cada fase
-Cada fase só é considerada concluída quando tem: migrations do banco, dados de demonstração
-atualizados, testes automáticos passando (hoje: 175 testes de regras + 12 testes de fluxo no
-navegador), build sem erros e publicação conferida no site.
-
-Detalhes técnicos (arquitetura, modelo de dados, regras) em [`CLAUDE.md`](./CLAUDE.md);
-como rodar localmente e usuários de demonstração em [`README.md`](./README.md).
+1. Configurar `APP_ENCRYPTION_KEY`, `ASAAS_BASE_URL`, `ASAAS_WEBHOOK_TOKEN`, `CRON_SECRET` e chaves `VAPID_*` na Vercel antes da publicação.
+2. Confirmar prazos de retenção LGPD (contratos, documentos e logs) e prazo de corte para links públicos antigos.
+3. Escolher o modelo de mensalidade recorrente SaaS (Assinatura Asaas ou faturas geradas pela rotina diária) — mantendo a Virtus protegida contra bloqueio automático.
+4. Confirmar com fontes oficiais as faixas/taxas atuais da Caixa (MCMV) e regras da Embracon/VW.

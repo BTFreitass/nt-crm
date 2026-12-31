@@ -5,7 +5,7 @@ import { prisma, type Tx } from "@/lib/prisma";
 import { ErroNegocio } from "@/lib/result";
 import type { Contexto } from "@/lib/scope";
 import { registrarHistorico } from "@/modules/historico/historico.service";
-import { criarCobrancaAsaas } from "./asaas";
+import { cancelarCobrancaAsaas, criarCobrancaAsaas } from "./asaas";
 import { PLANOS_SAAS, type DefinicaoPlano, deveBloquearPorInadimplencia, ehIlimitado, obterDefinicaoPlano } from "./planos.regras";
 
 /**
@@ -155,7 +155,26 @@ export async function alterarPlanoEmpresa(ctx: Contexto, codigoPlano: string) {
 
   const aplicarImediatamente = Boolean(ctx.superAdmin) || plano.valorMensal <= 0;
 
+  // Etapa 10.2: identifica cobranças anteriores em aberto da troca de plano para cancelar (mantém no máximo 1 aberta)
+  const faturasEmAbertoAnteriores = await prisma.faturaSaaS.findMany({
+    where: {
+      empresaId: ctx.empresaId,
+      status: { in: ["ABERTA", "VENCIDA"] },
+    },
+    select: { id: true, asaasPaymentId: true },
+  });
+
   await prisma.$transaction(async (tx) => {
+    if (faturasEmAbertoAnteriores.length > 0) {
+      await tx.faturaSaaS.updateMany({
+        where: {
+          id: { in: faturasEmAbertoAnteriores.map((f) => f.id) },
+          status: { in: ["ABERTA", "VENCIDA"] },
+        },
+        data: { status: "CANCELADA" },
+      });
+    }
+
     if (aplicarImediatamente) {
       await tx.empresa.update({
         where: { id: ctx.empresaId },
@@ -202,6 +221,14 @@ export async function alterarPlanoEmpresa(ctx: Contexto, codigoPlano: string) {
       aplicarImediatamente ? plano.codigo : `${plano.codigo} (aguardando pagamento)`,
     );
   });
+
+  // Cancela no Asaas (best-effort) eventuais cobranças anteriores em aberto
+  const idsAsaasCancelar = faturasEmAbertoAnteriores
+    .map((f) => f.asaasPaymentId)
+    .filter((id): id is string => Boolean(id));
+  if (idsAsaasCancelar.length > 0) {
+    await Promise.allSettled(idsAsaasCancelar.map((id) => cancelarCobrancaAsaas(id)));
+  }
 }
 
 /**
