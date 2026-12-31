@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { ArrowUpDown, Calculator, Columns3, Copy, Gavel, Landmark, List, MessageCircle, Plus, Save, Search, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import type { Perfil } from "@/generated/prisma/enums";
+import { parsePercentual, parseValorMonetario } from "@/lib/numero";
 import {
   atualizarStatusConsorcioAction,
   criarCotaConsorcioAction,
@@ -56,7 +57,12 @@ export interface CotaUI {
 }
 
 const sel = "h-9 w-full rounded-md border border-input bg-background px-2 text-sm shadow-xs";
-const n = (v: string) => Number(v.replace(/\./g, "").replace(",", ".")) || 0;
+const n = (v: string) => {
+  const d = parseValorMonetario(v);
+  if (Number.isFinite(d)) return d;
+  const p = parsePercentual(v);
+  return Number.isFinite(p) ? p : 0;
+};
 
 export function PainelConsorcios({
   perfil,

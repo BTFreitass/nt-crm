@@ -3,13 +3,15 @@
 import { useMemo, useState } from "react";
 import { price, sac, tabela, taxaMensalParaAnual } from "@/modules/financeiro/calculadora";
 import { formatarMoeda } from "@/lib/format";
+import { parsePercentual, parseValorMonetario } from "@/lib/numero";
 import { cn } from "@/lib/utils";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
 type Alvo = "prestacao" | "principal" | "taxa" | "prazo";
 const ROTULO: Record<Alvo, string> = { prestacao: "Prestação", principal: "Valor financiado", taxa: "Taxa (% a.m.)", prazo: "Prazo (meses)" };
-const num = (v: string) => Number(v.replace(/\./g, "").replace(",", "."));
+const numDinheiro = (v: string) => parseValorMonetario(v);
+const numTaxa = (v: string) => parsePercentual(v);
 
 /** Calculadora financeira PRICE/SAC: calcula prestação, principal, taxa ou prazo. */
 export function Calculadora() {
@@ -19,10 +21,10 @@ export function Calculadora() {
   const [verTabela, setVerTabela] = useState(false);
 
   const r = useMemo(() => {
-    const P = num(v.principal);
-    const PMT = num(v.prestacao);
-    const i = num(v.taxa) / 100;
-    const n = num(v.prazo);
+    const P = numDinheiro(v.principal);
+    const PMT = numDinheiro(v.prestacao);
+    const i = numTaxa(v.taxa) / 100;
+    const n = numDinheiro(v.prazo);
     const f = sistema === "PRICE" ? price : sac;
     let resultado = NaN;
     if (alvo === "prestacao") resultado = f.prestacao(P, i, n);

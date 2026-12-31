@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import type { Perfil } from "@/generated/prisma/enums";
 import { concluirTarefaAction, criarTarefaAction, registrarInteracaoAction } from "@/app/actions/leads";
 import { formatarDataHora } from "@/lib/format";
+import { parseValorMonetario } from "@/lib/numero";
 import { cn } from "@/lib/utils";
 import { Timeline, TIPOS_INTERACAO, type ItemTimeline } from "@/components/shared/Timeline";
 import { Badge } from "@/components/ui/badge";
@@ -64,7 +65,8 @@ export function AbasLead(props: {
   }
 
   const empNome = props.empreendimentos.find((e) => e.id === props.dados.empreendimentoId)?.nome ?? null;
-  const rendaNum = Number(String(props.dados.rendaFamiliar ?? "").replace(/\./g, "").replace(",", ".")) || null;
+  const rendaParsed = props.dados.rendaFamiliar ? parseValorMonetario(props.dados.rendaFamiliar) : NaN;
+  const rendaNum = Number.isFinite(rendaParsed) && rendaParsed > 0 ? rendaParsed : null;
 
   return (
     <Tabs defaultValue={["atividades", "dados", "simulador", "visitas", "tarefas", "historico"].includes(props.abaInicial ?? "") ? props.abaInicial : "atividades"}>

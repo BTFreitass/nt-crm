@@ -1,7 +1,14 @@
 import "server-only";
 import { z } from "zod";
+import { Prisma } from "@/generated/prisma/client";
+import { parseDataDiaSP } from "@/lib/datas";
 import { prisma } from "@/lib/prisma";
 import type { Contexto } from "@/lib/scope";
+
+function paraDataSP(valor: string): Date {
+  const convertido = parseDataDiaSP(valor);
+  return convertido instanceof Date ? convertido : new Date(valor);
+}
 
 // ───────────────────────── Quadro de Chaves ─────────────────────────
 
@@ -33,7 +40,7 @@ export async function registrarRetiradaChave(ctx: Contexto, raw: z.input<typeof 
       imovelTitulo: d.imovelTitulo.trim(),
       responsavelNome: d.responsavelNome.trim(),
       finalidade: d.finalidade.trim() || "Visita",
-      previsaoDevolucao: d.previsaoDevolucao ? new Date(d.previsaoDevolucao) : null,
+      previsaoDevolucao: d.previsaoDevolucao ? paraDataSP(d.previsaoDevolucao) : null,
       observacoes: d.observacoes?.trim() || null,
     },
   });
@@ -62,35 +69,48 @@ const lancamentoSchema = z.object({
 });
 
 export async function listarFinanceiro(ctx: Contexto) {
-  const itens = await prisma.lancamentoFinanceiro.findMany({
-    where: { empresaId: ctx.empresaId },
-    orderBy: [{ status: "asc" }, { vencimento: "asc" }],
-    take: 120,
-  });
-  let receitasPagas = 0;
-  let receitasAbertas = 0;
-  let despesasPagas = 0;
-  let despesasAbertas = 0;
-  for (const i of itens) {
-    const v = Number(i.valor);
-    if (i.status === "CANCELADO") continue;
-    if (i.tipo === "RECEITA") {
-      if (i.status === "PAGO") receitasPagas += v;
-      else receitasAbertas += v;
+  // 4.4: Totais agregados diretamente no banco (Decimal), independentes do limite de 120 linhas da lista.
+  const [itens, agrupado] = await Promise.all([
+    prisma.lancamentoFinanceiro.findMany({
+      where: { empresaId: ctx.empresaId },
+      orderBy: [{ status: "asc" }, { vencimento: "asc" }],
+      take: 120,
+    }),
+    prisma.lancamentoFinanceiro.groupBy({
+      by: ["tipo", "status"],
+      where: { empresaId: ctx.empresaId, status: { not: "CANCELADO" } },
+      _sum: { valor: true },
+    }),
+  ]);
+
+  let receitasPagasDec = new Prisma.Decimal(0);
+  let receitasAbertasDec = new Prisma.Decimal(0);
+  let despesasPagasDec = new Prisma.Decimal(0);
+  let despesasAbertasDec = new Prisma.Decimal(0);
+
+  for (const g of agrupado) {
+    const soma = g._sum.valor ?? new Prisma.Decimal(0);
+    if (g.tipo === "RECEITA") {
+      if (g.status === "PAGO") receitasPagasDec = receitasPagasDec.plus(soma);
+      else receitasAbertasDec = receitasAbertasDec.plus(soma);
     } else {
-      if (i.status === "PAGO") despesasPagas += v;
-      else despesasAbertas += v;
+      if (g.status === "PAGO") despesasPagasDec = despesasPagasDec.plus(soma);
+      else despesasAbertasDec = despesasAbertasDec.plus(soma);
     }
   }
+
+  const saldoRealizadoDec = receitasPagasDec.minus(despesasPagasDec);
+  const saldoPrevistoDec = receitasPagasDec.plus(receitasAbertasDec).minus(despesasPagasDec.plus(despesasAbertasDec));
+
   return {
     itens,
     resumo: {
-      receitasPagas,
-      receitasAbertas,
-      despesasPagas,
-      despesasAbertas,
-      saldoRealizado: receitasPagas - despesasPagas,
-      saldoPrevisto: receitasPagas + receitasAbertas - (despesasPagas + despesasAbertas),
+      receitasPagas: Number(receitasPagasDec.toFixed(2)),
+      receitasAbertas: Number(receitasAbertasDec.toFixed(2)),
+      despesasPagas: Number(despesasPagasDec.toFixed(2)),
+      despesasAbertas: Number(despesasAbertasDec.toFixed(2)),
+      saldoRealizado: Number(saldoRealizadoDec.toFixed(2)),
+      saldoPrevisto: Number(saldoPrevistoDec.toFixed(2)),
     },
   };
 }
@@ -106,7 +126,7 @@ export async function criarLancamentoFinanceiro(ctx: Contexto, raw: z.input<type
       categoria: d.categoria.trim(),
       descricao: d.descricao.trim(),
       valor: d.valor,
-      vencimento: new Date(d.vencimento),
+      vencimento: paraDataSP(d.vencimento),
       contaBancaria: d.contaBancaria?.trim() || null,
     },
   });
@@ -186,8 +206,8 @@ export async function criarSeguro(ctx: Contexto, raw: z.input<typeof seguroSchem
       clienteNome: d.clienteNome.trim(),
       imovelReferencia: d.imovelReferencia.trim(),
       valorPremio: d.valorPremio,
-      vigenciaInicio: new Date(d.vigenciaInicio),
-      vigenciaFim: new Date(d.vigenciaFim),
+      vigenciaInicio: paraDataSP(d.vigenciaInicio),
+      vigenciaFim: paraDataSP(d.vigenciaFim),
       status: d.status,
     },
   });

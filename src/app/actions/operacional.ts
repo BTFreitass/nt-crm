@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import type { Perfil } from "@/generated/prisma/enums";
 import { exigirContexto } from "@/lib/auth";
+import { parsePercentual, parseValorMonetario } from "@/lib/numero";
 import {
   baixarLancamentoFinanceiro,
   criarLancamentoFinanceiro,
@@ -42,11 +43,13 @@ export async function devolverChaveAction(perfil: Perfil, id: string) {
 
 export async function criarLancamentoAction(fd: FormData) {
   const ctx = await exigirContexto("GESTOR");
+  const valor = parseValorMonetario(String(fd.get("valor") ?? ""));
+  if (!Number.isFinite(valor)) return { ok: false as const, erro: "Valor inválido. Use formato 1.500,50 ou 1500.50." };
   const res = await criarLancamentoFinanceiro(ctx, {
     tipo: String(fd.get("tipo") ?? "DESPESA") as "RECEITA" | "DESPESA",
     categoria: String(fd.get("categoria") ?? ""),
     descricao: String(fd.get("descricao") ?? ""),
-    valor: Number(String(fd.get("valor") ?? "0").replace(/\./g, "").replace(",", ".")),
+    valor,
     vencimento: String(fd.get("vencimento") ?? ""),
     contaBancaria: String(fd.get("contaBancaria") ?? "") || undefined,
   });
@@ -63,10 +66,12 @@ export async function baixarLancamentoAction(id: string) {
 
 export async function salvarIndiceAction(fd: FormData) {
   const ctx = await exigirContexto("GESTOR");
+  const percentual = parsePercentual(String(fd.get("percentual") ?? ""));
+  if (!Number.isFinite(percentual)) return { ok: false as const, erro: "Percentual inválido." };
   const res = await salvarIndice(ctx, {
     sigla: String(fd.get("sigla") ?? "INCC") as "INCC" | "IPCA" | "IGPM",
     competencia: String(fd.get("competencia") ?? ""),
-    percentual: Number(String(fd.get("percentual") ?? "0").replace(",", ".")),
+    percentual,
   });
   if (res.ok) revalidatePath("/gestor/indices");
   return res;
@@ -74,13 +79,15 @@ export async function salvarIndiceAction(fd: FormData) {
 
 export async function criarSeguroAction(fd: FormData) {
   const ctx = await exigirContexto("GESTOR");
+  const valorPremio = parseValorMonetario(String(fd.get("valorPremio") ?? ""));
+  if (!Number.isFinite(valorPremio)) return { ok: false as const, erro: "Valor do prêmio inválido. Use formato 1.500,50 ou 1500.50." };
   const res = await criarSeguro(ctx, {
     tipo: String(fd.get("tipo") ?? "FIANCA") as "FIANCA" | "INCENDIO" | "HABITACIONAL",
     seguradora: String(fd.get("seguradora") ?? ""),
     apolice: String(fd.get("apolice") ?? "") || undefined,
     clienteNome: String(fd.get("clienteNome") ?? ""),
     imovelReferencia: String(fd.get("imovelReferencia") ?? ""),
-    valorPremio: Number(String(fd.get("valorPremio") ?? "0").replace(/\./g, "").replace(",", ".")),
+    valorPremio,
     vigenciaInicio: String(fd.get("vigenciaInicio") ?? ""),
     vigenciaFim: String(fd.get("vigenciaFim") ?? ""),
     status: String(fd.get("status") ?? "ATIVO") as "COTACAO" | "ATIVO" | "RENOVAR" | "CANCELADO",

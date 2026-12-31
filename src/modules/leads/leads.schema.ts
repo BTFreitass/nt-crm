@@ -1,10 +1,11 @@
 import { z } from "zod";
 import { apenasDigitos, validarCnpj, validarCpf } from "@/lib/format";
+import { preprocessDinheiroOpcional } from "@/lib/numero";
 
 const textoOpcional = z.preprocess((v) => (typeof v === "string" && v.trim() === "" ? null : v), z.string().trim().nullable().optional());
 const numeroOpcional = z.preprocess(
-  (v) => (v === "" || v === null || v === undefined ? null : typeof v === "string" ? v.replace(/\./g, "").replace(",", ".") : v),
-  z.coerce.number().min(0).nullable().optional(),
+  preprocessDinheiroOpcional,
+  z.coerce.number({ message: "Valor inválido." }).min(0).nullable().optional(),
 );
 const dataOpcional = z.preprocess((v) => (v === "" || v === null ? null : v), z.coerce.date().nullable().optional());
 

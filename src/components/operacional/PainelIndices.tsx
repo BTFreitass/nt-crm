@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Calculator, Percent, Plus } from "lucide-react";
 import { toast } from "sonner";
 import { formatarMoeda } from "@/lib/format";
+import { parseValorMonetario } from "@/lib/numero";
 import { salvarIndiceAction } from "@/app/actions/operacional";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -29,7 +30,8 @@ export function PainelIndices({ indices }: { indices: IndiceUI[] }) {
   const indicesDaSigla = indices.filter((i) => i.sigla === siglaCalc).slice(0, Number(mesesCalc) || 12);
   const fatorAcumulado = indicesDaSigla.reduce((acc, i) => acc * (1 + i.percentual / 100), 1);
   const pctAcumulado = Number(((fatorAcumulado - 1) * 100).toFixed(2));
-  const valorNum = Number(valorBase.replace(/\./g, "").replace(",", ".")) || 0;
+  const valorParsed = parseValorMonetario(valorBase);
+  const valorNum = Number.isFinite(valorParsed) ? valorParsed : 0;
   const valorCorrigido = valorNum * fatorAcumulado;
 
   function salvar(e: React.FormEvent<HTMLFormElement>) {

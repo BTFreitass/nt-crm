@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { exigirContexto } from "@/lib/auth";
 import { formatarData } from "@/lib/format";
-import { listarTabelas } from "@/modules/precos/precos.service";
+import { listarTabelas, tabelaEstaVigente } from "@/modules/precos/precos.service";
 import { opcoesEmpreendimentos } from "@/modules/empreendimentos/empreendimentos.service";
 import { NOME_SERIE } from "@/modules/reservas/condicao";
 import { Badge } from "@/components/ui/badge";
@@ -23,7 +23,7 @@ export default async function Page() {
       {tabelas.length === 0 && <p className="text-sm text-muted-foreground">Nenhuma tabela cadastrada.</p>}
       <div className="grid gap-4 md:grid-cols-2">
         {tabelas.map((t) => {
-          const vigente = t.ativa && t.vigenciaInicio <= hoje && (!t.vigenciaFim || t.vigenciaFim >= hoje);
+          const vigente = tabelaEstaVigente(t, hoje);
           return (
             <Link key={t.id} href={`/gestor/tabelas-preco/${t.id}`}>
               <Card className="h-full transition hover:border-primary">

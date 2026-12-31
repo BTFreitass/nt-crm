@@ -1,9 +1,21 @@
 import "server-only";
+import { diaSP, fimExclusivoDiaSP, inicioDoDia, somarDias } from "@/lib/datas";
 import { prisma, type Tx } from "@/lib/prisma";
 import { ErroNegocio } from "@/lib/result";
 import { escopoEmpreendimento, type Contexto } from "@/lib/scope";
 import { registrarDiferencas, registrarHistorico } from "@/modules/historico/historico.service";
 import { loteSchema, precosSchema, reajusteSchema, tabelaSchema } from "./precos.schema";
+
+/** Verifica se uma tabela está vigente no instante `data`, tratando `vigenciaFim` como inclusivo até 23:59:59 de São Paulo (Etapa 4.2). */
+export function tabelaEstaVigente(
+  t: { ativa: boolean; vigenciaInicio: Date; vigenciaFim: Date | null },
+  data = new Date(),
+): boolean {
+  if (!t.ativa) return false;
+  if (t.vigenciaInicio > data) return false;
+  if (!t.vigenciaFim) return true;
+  return data < fimExclusivoDiaSP(t.vigenciaFim);
+}
 
 const exigirGestor = (ctx: Contexto) => {
   if (ctx.perfil !== "GESTOR") throw new ErroNegocio("Somente o gestor altera tabelas de preço.");
@@ -37,15 +49,16 @@ export async function obterTabela(ctx: Contexto, id: string) {
   return { tabela: t, unidades: unidades.map((u) => ({ ...u, valor: preco.get(u.id) ?? null })) };
 }
 
-/** Tabela vigente (ativa e dentro da vigência) do empreendimento na data. */
+/** Tabela vigente (ativa e dentro da vigência em São Paulo, inclusive todo o último dia) do empreendimento na data. */
 export async function tabelaVigente(empresaId: string, empreendimentoId: string, data = new Date(), db: Tx | typeof prisma = prisma) {
+  const inicioHojeSP = inicioDoDia(diaSP(data));
   return db.tabelaPreco.findFirst({
     where: {
       empresaId,
       empreendimentoId,
       ativa: true,
       vigenciaInicio: { lte: data },
-      OR: [{ vigenciaFim: null }, { vigenciaFim: { gte: data } }],
+      OR: [{ vigenciaFim: null }, { vigenciaFim: { gte: inicioHojeSP } }],
     },
     include: { series: { orderBy: { ordem: "asc" } } },
     orderBy: { vigenciaInicio: "desc" },
@@ -158,7 +171,7 @@ export async function novaVersaoComReajuste(ctx: Contexto, tabelaId: string, dad
         itens: { create: completa.itens.map((i) => ({ unidadeId: i.unidadeId, valor: Math.round(Number(i.valor) * fator * 100) / 100 })) },
       },
     });
-    const vespera = new Date(d.vigenciaInicio.getTime() - 86_400_000);
+    const vespera = inicioDoDia(somarDias(diaSP(d.vigenciaInicio), -1));
     if (!t.vigenciaFim || t.vigenciaFim > vespera) await tx.tabelaPreco.update({ where: { id: t.id }, data: { vigenciaFim: vespera } });
     await registrarHistorico(tx, ctx, "TabelaPreco", nova.id, "criada", null, `${d.nome} (reajuste de ${d.percentual}% sobre ${t.nome})`);
     return nova.id;

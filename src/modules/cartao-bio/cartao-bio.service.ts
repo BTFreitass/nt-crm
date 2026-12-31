@@ -1,4 +1,5 @@
 import "server-only";
+import { parseValorMonetario } from "@/lib/numero";
 import { prisma } from "@/lib/prisma";
 import { ErroNegocio } from "@/lib/result";
 import type { Contexto } from "@/lib/scope";
@@ -227,7 +228,8 @@ export async function capturarLeadCartaoBio(
   ]);
   if (!situacaoInicial) throw new ErroNegocio("Empresa sem funil de leads configurado.");
 
-  const rendaNum = Number(String(dados.renda ?? "").replace(/\./g, "").replace(",", ".")) || null;
+  const rendaBruta = dados.renda ? parseValorMonetario(dados.renda) : NaN;
+  const rendaNum = Number.isFinite(rendaBruta) && rendaBruta > 0 ? rendaBruta : null;
   const obs = [
     "Captado pelo Cartão Digital / Link na Bio & NFC",
     dados.interesse?.trim() ? `Interesse: ${dados.interesse.trim()}` : null,

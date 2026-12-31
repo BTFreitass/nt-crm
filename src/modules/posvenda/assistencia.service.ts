@@ -1,6 +1,7 @@
 import "server-only";
 import { z } from "zod";
 import type { Prioridade, StatusChamado, TipoPesquisa } from "@/generated/prisma/enums";
+import { diaSP } from "@/lib/datas";
 import { prisma } from "@/lib/prisma";
 import { ErroNegocio } from "@/lib/result";
 import type { Contexto } from "@/lib/scope";
@@ -51,7 +52,7 @@ export async function abrirChamado(ctx: Contexto, dados: unknown) {
     }
   }
 
-  const protocolo = `AT-${new Date().getFullYear()}-${String(Math.floor(100000 + Math.random() * 900000))}`;
+  const protocolo = `AT-${diaSP().slice(0, 4)}-${String(Math.floor(100000 + Math.random() * 900000))}`;
 
   return prisma.$transaction(async (tx) => {
     const chamado = await tx.chamadoAssistencia.create({

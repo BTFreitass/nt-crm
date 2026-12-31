@@ -1,17 +1,23 @@
 import { z } from "zod";
+import {
+  preprocessDinheiroObrigatorio,
+  preprocessDinheiroOpcional,
+  preprocessDinheiroOuZero,
+  preprocessPercentualOpcional,
+} from "@/lib/numero";
 
 const dinheiro = z.preprocess(
-  (v) => (v === "" || v === null || v === undefined ? undefined : typeof v === "string" ? v.replace(/\./g, "").replace(",", ".") : v),
-  z.coerce.number().min(0).max(999_999_999),
+  preprocessDinheiroObrigatorio,
+  z.coerce.number({ message: "Valor inválido." }).min(0).max(999_999_999),
 );
 /** Valor em reais que pode vir vazio do formulário: vazio vale 0. */
 const dinheiroOuZero = z.preprocess(
-  (v) => (v === "" || v === null || v === undefined ? 0 : typeof v === "string" ? v.replace(/\./g, "").replace(",", ".") : v),
+  preprocessDinheiroOuZero,
   z.coerce.number({ message: "Valor inválido." }).min(0).max(999_999_999),
 );
 const dinheiroOpcional = z.preprocess(
-  (v) => (v === "" || v === null || v === undefined ? null : typeof v === "string" ? v.replace(/\./g, "").replace(",", ".") : v),
-  z.coerce.number().min(0).max(999_999_999).nullable(),
+  preprocessDinheiroOpcional,
+  z.coerce.number({ message: "Valor inválido." }).min(0).max(999_999_999).nullable(),
 );
 const texto = z.preprocess((v) => (typeof v === "string" && v.trim() === "" ? null : v), z.string().trim().max(2000).nullable().optional());
 
@@ -44,7 +50,7 @@ export const parecerSchema = z.object({
   valorFinanciamento: dinheiroOpcional,
   subsidio: dinheiroOpcional,
   prazoMeses: z.preprocess((v) => (v === "" || v === null ? null : v), z.coerce.number().int().min(1).max(420).nullable()),
-  taxaJuros: z.preprocess((v) => (v === "" || v === null ? null : typeof v === "string" ? v.replace(",", ".") : v), z.coerce.number().min(0).max(100).nullable()),
+  taxaJuros: z.preprocess(preprocessPercentualOpcional, z.coerce.number({ message: "Taxa de juros inválida." }).min(0).max(100).nullable()),
   parecer: texto,
 });
 

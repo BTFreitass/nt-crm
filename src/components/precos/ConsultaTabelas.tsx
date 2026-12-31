@@ -1,7 +1,7 @@
 import type { Perfil } from "@/generated/prisma/enums";
 import { exigirContexto } from "@/lib/auth";
 import { formatarData, formatarMoeda } from "@/lib/format";
-import { listarTabelas, obterTabela } from "@/modules/precos/precos.service";
+import { listarTabelas, obterTabela, tabelaEstaVigente } from "@/modules/precos/precos.service";
 import { NOME_SERIE } from "@/modules/reservas/condicao";
 import { NOME_SITUACAO_UNIDADE } from "@/modules/empreendimentos/empreendimentos.regras";
 import { Badge } from "@/components/ui/badge";
@@ -12,7 +12,7 @@ import { BotaoImprimir } from "@/components/shared/BotaoImprimir";
 export async function ConsultaTabelas({ perfil }: { perfil: Perfil }) {
   const ctx = await exigirContexto(perfil);
   const hoje = new Date();
-  const tabelas = (await listarTabelas(ctx)).filter((t) => t.vigenciaInicio <= hoje && (!t.vigenciaFim || t.vigenciaFim >= hoje));
+  const tabelas = (await listarTabelas(ctx)).filter((t) => tabelaEstaVigente(t, hoje));
   const detalhes = await Promise.all(tabelas.map((t) => obterTabela(ctx, t.id)));
   return (
     <div className="grid gap-4">

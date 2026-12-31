@@ -3,15 +3,23 @@
 import { Plus, Trash2 } from "lucide-react";
 import { gerarParcelas, NOME_SERIE, percentualDesconto, resumoPorSerie, type Serie } from "@/modules/reservas/condicao";
 import { formatarData, formatarMoeda } from "@/lib/format";
+import { parsePercentual, parseValorMonetario } from "@/lib/numero";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
 export type SerieForm = { tipo: Serie["tipo"]; percentual: string; parcelas: string; inicioMeses: string; intervaloMeses: string };
 const sel = "h-9 w-full rounded-md border border-input bg-background px-2 text-sm shadow-xs";
-export const num = (v: string) => Number(String(v).replace(/\./g, "").replace(",", ".")) || 0;
+export const num = (v: string) => {
+  const n = parseValorMonetario(v);
+  return Number.isFinite(n) ? n : 0;
+};
+const numPct = (v: string) => {
+  const n = parsePercentual(v);
+  return Number.isFinite(n) ? n : 0;
+};
 export const paraSeries = (s: SerieForm[]): Serie[] =>
-  s.map((x) => ({ tipo: x.tipo, percentual: num(x.percentual), parcelas: Math.max(1, Math.round(num(x.parcelas))), inicioMeses: Math.round(num(x.inicioMeses)), intervaloMeses: Math.max(1, Math.round(num(x.intervaloMeses))) }));
+  s.map((x) => ({ tipo: x.tipo, percentual: numPct(x.percentual), parcelas: Math.max(1, Math.round(num(x.parcelas))), inicioMeses: Math.round(num(x.inicioMeses)), intervaloMeses: Math.max(1, Math.round(num(x.intervaloMeses))) }));
 
 /** Edita valor negociado e séries, mostrando desconto, soma e o resumo das parcelas. */
 export function EditorCondicao({

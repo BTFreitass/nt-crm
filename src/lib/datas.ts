@@ -47,6 +47,41 @@ export function horaSP(d: Date): string {
   return new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit", hour12: false }).format(d);
 }
 
+const MESES_EXTENSO = [
+  "janeiro",
+  "fevereiro",
+  "março",
+  "abril",
+  "maio",
+  "junho",
+  "julho",
+  "agosto",
+  "setembro",
+  "outubro",
+  "novembro",
+  "dezembro",
+];
+
+/** "DD de <mês> de AAAA" sempre no fuso de São Paulo (evita avançar um dia após 21h BRT). */
+export function dataExtensoSP(d: Date = new Date()): string {
+  const [ano, mes, dia] = diaSP(d).split("-").map(Number);
+  return `${dia} de ${MESES_EXTENSO[mes - 1]} de ${ano}`;
+}
+
+/** Interpreta data pura "AAAA-MM-DD" no início do dia em São Paulo (00:00:00-03:00), nunca meia-noite UTC. */
+export function parseDataDiaSP(v: unknown): unknown {
+  if (typeof v === "string") {
+    const s = v.trim();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return inicioDoDia(s);
+  }
+  return v;
+}
+
+/** Início exclusivo do dia seguinte em São Paulo (para tratar datas finais como vigentes até 23:59:59 BRT). */
+export function fimExclusivoDiaSP(d: Date): Date {
+  return inicioDoDia(somarDias(diaSP(d), 1));
+}
+
 /** Momento atual em ms (helper para componentes de servidor). */
 export function agoraMs(): number {
   return Date.now();

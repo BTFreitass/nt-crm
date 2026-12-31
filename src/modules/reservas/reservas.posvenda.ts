@@ -5,13 +5,14 @@ import { ErroNegocio } from "@/lib/result";
 import { escopoReserva, type Contexto } from "@/lib/scope";
 import { PAINEIS } from "@/lib/paineis";
 import { apenasDigitos, validarCpf } from "@/lib/format";
+import { preprocessDinheiroOuZero } from "@/lib/numero";
 import { registrarHistorico } from "@/modules/historico/historico.service";
 import { notificar } from "@/modules/notificacoes/notificacoes.service";
 import { moverNaTransacao } from "@/modules/workflow/workflow.service";
 
 const dinheiro = z.preprocess(
-  (v) => (v === "" || v === null || v === undefined ? 0 : typeof v === "string" ? v.replace(/\./g, "").replace(",", ".") : v),
-  z.coerce.number().min(0).max(999_999_999),
+  preprocessDinheiroOuZero,
+  z.coerce.number({ message: "Valor inválido." }).min(0).max(999_999_999),
 );
 
 export const distratoSchema = z

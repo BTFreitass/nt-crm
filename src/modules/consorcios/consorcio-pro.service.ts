@@ -1,6 +1,7 @@
 import "server-only";
 import { randomBytes } from "node:crypto";
 import type { Prisma } from "@/generated/prisma/client";
+import { diaSP } from "@/lib/datas";
 import { prisma } from "@/lib/prisma";
 import { ErroNegocio } from "@/lib/result";
 import type { Contexto } from "@/lib/scope";
@@ -520,7 +521,7 @@ export async function dispararAlertaAssembleiasProximas(ctx: Contexto) {
     where: { empresaId: ctx.empresaId, ativo: true, diaAssembleia: { not: null } },
     select: { administradora: true, codigoGrupo: true, diaAssembleia: true },
   });
-  const hojeDia = new Date().getDate();
+  const hojeDia = Number(diaSP().slice(8, 10));
   const proximos = grupos.filter((g) => {
     const d = g.diaAssembleia!;
     const diff = d >= hojeDia ? d - hojeDia : 30 - hojeDia + d;

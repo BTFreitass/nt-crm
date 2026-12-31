@@ -3,6 +3,8 @@
 import { revalidatePath } from "next/cache";
 import type { Perfil } from "@/generated/prisma/enums";
 import { exigirContexto } from "@/lib/auth";
+import { dataHoraSP } from "@/lib/datas";
+import { exigirPercentual, exigirValorMonetario } from "@/lib/numero";
 import { PAINEIS } from "@/lib/paineis";
 import { prisma } from "@/lib/prisma";
 import { ErroNegocio, executar, type Resultado } from "@/lib/result";
@@ -12,9 +14,9 @@ import { escopoConsorcio, exigirPerfilConsorcio, validarStatusConsorcio } from "
 
 const STATUS_VALIDOS = new Set<string>(STATUS_CONSORCIO.map((s) => s.codigo));
 
-const num = (v: string | number) => {
-  if (typeof v === "number") return v;
-  return Number(v.replace(/\./g, "").replace(",", ".")) || 0;
+const inteiro = (v: string | number, padrao: number) => {
+  const n = typeof v === "number" ? v : Number(String(v).trim());
+  return Number.isFinite(n) ? Math.round(n) : padrao;
 };
 
 export async function criarCotaConsorcioAction(
@@ -47,11 +49,11 @@ export async function criarCotaConsorcioAction(
     const ctx = await exigirContexto(perfil);
     exigirPerfilConsorcio(ctx.perfil);
     const clienteNome = dados.clienteNome.trim();
-    const valorCarta = num(dados.valorCarta);
+    const valorCarta = exigirValorMonetario(dados.valorCarta, "valor da carta de crédito");
     if (clienteNome.length < 2) throw new ErroNegocio("Informe o nome do cliente.");
     if (valorCarta <= 0) throw new ErroNegocio("Informe o valor da carta de crédito.");
 
-    const dataAss = dados.dataAssembleia?.trim() ? new Date(`${dados.dataAssembleia}T10:00:00`) : null;
+    const dataAss = dados.dataAssembleia?.trim() ? dataHoraSP(dados.dataAssembleia.trim(), "10:00") : null;
 
     const criada = await prisma.consorcioCota.create({
       data: {
@@ -63,18 +65,18 @@ export async function criarCotaConsorcioAction(
         grupo: dados.grupo?.trim() || null,
         cota: dados.cota?.trim() || null,
         valorCarta,
-        embutidoPct: num(dados.embutidoPct),
-        taxaAdmPct: num(dados.taxaAdmPct),
-        taxaAdesaoPct: num(dados.taxaAdesaoPct),
+        embutidoPct: exigirPercentual(dados.embutidoPct, "percentual embutido", { permitirVazioComo: 0 }),
+        taxaAdmPct: exigirPercentual(dados.taxaAdmPct, "taxa de administração", { permitirVazioComo: 0 }),
+        taxaAdesaoPct: exigirPercentual(dados.taxaAdesaoPct, "taxa de adesão", { permitirVazioComo: 0 }),
         modoAdesao: dados.modoAdesao || "PRIMEIRA",
-        fundoReservaPct: num(dados.fundoReservaPct),
-        seguroMensalPct: num(dados.seguroMensalPct),
-        reducaoParcelaPct: num(dados.reducaoParcelaPct),
-        assembleiasRealizadas: Math.max(0, Math.round(num(dados.assembleiasRealizadas))),
-        prazoRestante: Math.max(1, Math.round(num(dados.prazoRestante)) || 120),
-        mesContemplacaoSimulado: Math.max(1, Math.round(num(dados.mesContemplacaoSimulado)) || 6),
-        lanceLivreProprio: Math.max(0, num(dados.lanceLivreProprio)),
-        valorParcela: Math.max(0, num(dados.valorParcela)),
+        fundoReservaPct: exigirPercentual(dados.fundoReservaPct, "fundo de reserva", { permitirVazioComo: 0 }),
+        seguroMensalPct: exigirPercentual(dados.seguroMensalPct, "seguro mensal", { permitirVazioComo: 0 }),
+        reducaoParcelaPct: exigirPercentual(dados.reducaoParcelaPct, "redução da parcela", { permitirVazioComo: 0 }),
+        assembleiasRealizadas: Math.max(0, inteiro(dados.assembleiasRealizadas, 0)),
+        prazoRestante: Math.max(1, inteiro(dados.prazoRestante, 120)),
+        mesContemplacaoSimulado: Math.max(1, inteiro(dados.mesContemplacaoSimulado, 6)),
+        lanceLivreProprio: Math.max(0, exigirValorMonetario(dados.lanceLivreProprio, "lance livre próprio", { permitirVazioComo: 0 })),
+        valorParcela: Math.max(0, exigirValorMonetario(dados.valorParcela, "valor da parcela", { permitirVazioComo: 0 })),
         dataAssembleia: dataAss && !Number.isNaN(dataAss.getTime()) ? dataAss : null,
         status: dados.status && STATUS_VALIDOS.has(dados.status) ? dados.status : "SIMULACAO",
         observacoes: dados.observacoes?.trim() || null,
@@ -117,7 +119,7 @@ export async function registrarLanceConsorcioAction(
     exigirPerfilConsorcio(ctx.perfil);
     const cota = await prisma.consorcioCota.findFirst({ where: { AND: [escopoConsorcio(ctx), { id }] } });
     if (!cota) throw new ErroNegocio("Cota de consórcio não encontrada.");
-    const dataAss = dataAssembleia?.trim() ? new Date(`${dataAssembleia}T10:00:00`) : cota.dataAssembleia;
+    const dataAss = dataAssembleia?.trim() ? dataHoraSP(dataAssembleia.trim(), "10:00") : cota.dataAssembleia;
     const lance = Number.isFinite(lanceLivreProprio) ? Math.max(0, lanceLivreProprio) : 0;
     await prisma.$transaction(async (tx) => {
       await tx.consorcioCota.update({

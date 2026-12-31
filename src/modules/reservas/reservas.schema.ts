@@ -1,10 +1,11 @@
 import { z } from "zod";
 import { apenasDigitos, validarCpf } from "@/lib/format";
+import { preprocessDinheiroObrigatorio } from "@/lib/numero";
 import { serieSchema } from "@/modules/precos/precos.schema";
 
 const dinheiro = z.preprocess(
-  (v) => (typeof v === "string" ? v.replace(/\./g, "").replace(",", ".") : v),
-  z.coerce.number().positive("Informe o valor.").max(999_999_999),
+  preprocessDinheiroObrigatorio,
+  z.coerce.number({ message: "Valor inválido." }).positive("Informe o valor.").max(999_999_999),
 );
 const cpfOpcional = z.preprocess((v) => (typeof v === "string" ? apenasDigitos(v) || null : v), z.string().refine(validarCpf, "CPF inválido.").nullable().optional());
 

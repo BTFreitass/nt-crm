@@ -1,3 +1,5 @@
+import { parseValorMonetario } from "@/lib/numero";
+
 export type QualificacaoLeadIA = {
   intencao: "COMPRA_IMEDIATA" | "VISITA" | "SIMULACAO" | "DUVIDA";
   urgencia: "ALTA" | "MEDIA" | "BAIXA";
@@ -21,8 +23,7 @@ export type DadosDocumentoIA = {
 function extrairValorMonetario(texto: string): number | null {
   const m = texto.match(/R\$\s*([\d.]+(?:,\d{1,2})?)/i) ?? texto.match(/(?:renda|sal[aá]rio|ganho|valor)[^\d]{0,15}([\d.]+(?:,\d{1,2})?)/i);
   if (!m) return null;
-  const limpo = m[1].replace(/\./g, "").replace(",", ".");
-  const n = Number(limpo);
+  const n = parseValorMonetario(m[1]);
   return Number.isFinite(n) && n > 0 ? n : null;
 }
 

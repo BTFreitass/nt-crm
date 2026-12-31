@@ -2,6 +2,7 @@ import "server-only";
 import { z } from "zod";
 import type { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
+import { preprocessDinheiroOpcional, preprocessDinheiroOuZero } from "@/lib/numero";
 import { ErroNegocio } from "@/lib/result";
 import { escopoRepasse, escopoReserva, type Contexto } from "@/lib/scope";
 import { registrarDiferencas, registrarHistorico, listarHistorico } from "@/modules/historico/historico.service";
@@ -13,12 +14,12 @@ import { abrirRepasseDaVenda } from "./repasses.geracao";
 export const podeEditarRepasse = (ctx: Contexto) => ctx.perfil === "GESTOR" || ctx.perfil === "CORRESPONDENTE";
 
 const dinheiro = z.preprocess(
-  (v) => (v === "" || v === null || v === undefined ? 0 : typeof v === "string" ? v.replace(/\./g, "").replace(",", ".") : v),
-  z.coerce.number().min(0).max(999_999_999),
+  preprocessDinheiroOuZero,
+  z.coerce.number({ message: "Valor inválido." }).min(0).max(999_999_999),
 );
 const dinheiroOpcional = z.preprocess(
-  (v) => (v === "" || v === null || v === undefined ? null : typeof v === "string" ? v.replace(/\./g, "").replace(",", ".") : v),
-  z.coerce.number().min(0).max(999_999_999).nullable(),
+  preprocessDinheiroOpcional,
+  z.coerce.number({ message: "Valor inválido." }).min(0).max(999_999_999).nullable(),
 );
 const data = z.preprocess((v) => (v === "" || v === null || v === undefined ? null : v), z.coerce.date().nullable());
 const texto = z.preprocess((v) => (typeof v === "string" && v.trim() === "" ? null : v), z.string().trim().max(2000).nullable().optional());

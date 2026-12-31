@@ -1,3 +1,5 @@
+import { parseValorMonetario } from "@/lib/numero";
+
 export type LinhaLeadCsv = {
   linha: number;
   nome: string;
@@ -107,8 +109,8 @@ export function parsearCsvLeads(texto: string): ResultadoParseCsv {
     const cpfDig = iCpf >= 0 ? (cols[iCpf] ?? "").replace(/\D/g, "") : "";
     const cpf = cpfDig.length === 11 ? cpfDig : null;
     const origem = iOrigem >= 0 && cols[iOrigem]?.trim() ? cols[iOrigem].trim() : null;
-    const rendaStr = iRenda >= 0 ? (cols[iRenda] ?? "").replace(/[^\d.,]/g, "").replace(/\./g, "").replace(",", ".") : "";
-    const rendaNum = rendaStr ? Number(rendaStr) : NaN;
+    const rendaBruta = iRenda >= 0 ? (cols[iRenda] ?? "").trim() : "";
+    const rendaNum = rendaBruta ? parseValorMonetario(rendaBruta) : NaN;
     const rendaFamiliar = Number.isFinite(rendaNum) && rendaNum > 0 ? rendaNum : null;
     const cidade = iCidade >= 0 && cols[iCidade]?.trim() ? cols[iCidade].trim() : null;
     const ufRaw = iUf >= 0 ? (cols[iUf] ?? "").trim().toUpperCase() : "";

@@ -1,6 +1,7 @@
 import "server-only";
 import { z } from "zod";
 import type { StatusContrato } from "@/generated/prisma/enums";
+import { dataExtensoSP } from "@/lib/datas";
 import { prisma } from "@/lib/prisma";
 import { ErroNegocio } from "@/lib/result";
 import { escopoReserva, type Contexto } from "@/lib/scope";
@@ -18,7 +19,6 @@ const modeloSchema = z.object({
 });
 
 const TIPO_ASSOC = { CONJUGE: "cônjuge", COMPOSITOR_RENDA: "compositor(a) de renda", COCOMPRADOR: "co-comprador(a)" };
-const MESES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
 
 export async function listarModelos(ctx: Contexto, empreendimentoId?: string) {
   return prisma.modeloContrato.findMany({
@@ -101,7 +101,7 @@ export async function variaveisDaReserva(ctx: Contexto, reservaId: string) {
     "corretor.nome": r.corretor.nome,
     "corretor.creci": r.corretor.creci ?? "—",
     "imobiliaria.nome": r.imobiliaria?.nomeFantasia ?? "",
-    hoje: `${hoje.getDate()} de ${MESES[hoje.getMonth()]} de ${hoje.getFullYear()}`,
+    hoje: dataExtensoSP(hoje),
   };
   return { reserva: r, variaveis };
 }

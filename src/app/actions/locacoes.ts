@@ -3,6 +3,8 @@
 import { revalidatePath } from "next/cache";
 import type { Perfil } from "@/generated/prisma/enums";
 import { exigirContexto } from "@/lib/auth";
+import { inicioDoDia } from "@/lib/datas";
+import { exigirPercentual, exigirValorMonetario } from "@/lib/numero";
 import { PAINEIS } from "@/lib/paineis";
 import { prisma } from "@/lib/prisma";
 import { ErroNegocio, executar, type Resultado } from "@/lib/result";
@@ -13,11 +15,6 @@ import {
   validarPercentualReajuste,
   validarStatusLocacao,
 } from "@/modules/locacoes/locacoes.policy";
-
-const num = (v: string | number) => {
-  if (typeof v === "number") return v;
-  return Number(v.replace(/\./g, "").replace(",", ".")) || 0;
-};
 
 export async function criarLocacaoAction(
   perfil: Perfil,
@@ -38,14 +35,16 @@ export async function criarLocacaoAction(
   return executar(async () => {
     const ctx = await exigirContexto(perfil);
     exigirPerfilLocacao(ctx.perfil);
-    const aluguel = num(dados.valorAluguel);
+    const aluguel = exigirValorMonetario(dados.valorAluguel, "valor do aluguel");
     if (!dados.imovelReferencia.trim() || !dados.proprietarioNome.trim() || !dados.inquilinoNome.trim() || aluguel <= 0) {
       throw new ErroNegocio("Preencha imóvel, proprietário, inquilino e valor do aluguel.");
     }
-    const taxa = Math.min(50, Math.max(0, num(dados.taxaAdmPercentual)));
-    const dia = Math.min(28, Math.max(1, Math.round(num(dados.diaVencimento)) || 10));
-    const inicio = new Date(`${dados.inicioVigencia}T00:00:00`);
-    const fim = new Date(`${dados.fimVigencia}T00:00:00`);
+    const taxaBruta = exigirPercentual(dados.taxaAdmPercentual, "taxa de administração", { permitirVazioComo: 0 });
+    const taxa = Math.min(50, Math.max(0, taxaBruta));
+    const diaNum = Number(String(dados.diaVencimento ?? "").trim());
+    const dia = Math.min(28, Math.max(1, Number.isFinite(diaNum) && diaNum > 0 ? Math.round(diaNum) : 10));
+    const inicio = inicioDoDia(dados.inicioVigencia);
+    const fim = inicioDoDia(dados.fimVigencia);
     if (Number.isNaN(inicio.getTime()) || Number.isNaN(fim.getTime())) {
       throw new ErroNegocio("Informe datas válidas de início e fim da vigência.");
     }

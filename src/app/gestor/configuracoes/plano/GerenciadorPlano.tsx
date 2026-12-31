@@ -8,6 +8,7 @@ import type { StatusAssinatura, StatusFatura } from "@/generated/prisma/enums";
 import { LIMITE_ILIMITADO, type DefinicaoPlano, ehIlimitado, percentualUso } from "@/modules/saas/planos.regras";
 import { gerarLinkPagamentoFaturaAction } from "@/app/actions/cobranca-saas";
 import { formatarData, formatarMoeda } from "@/lib/format";
+import { parseValorMonetario } from "@/lib/numero";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -58,8 +59,7 @@ type FormPlano = {
 };
 
 function parseValorBR(raw: string): number {
-  const limpo = raw.trim().replace(/\./g, "").replace(",", ".");
-  return Number(limpo);
+  return parseValorMonetario(raw);
 }
 
 export function GerenciadorPlano({

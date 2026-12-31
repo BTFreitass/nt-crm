@@ -1,5 +1,6 @@
 import "server-only";
 import { randomBytes } from "node:crypto";
+import { diaSP } from "@/lib/datas";
 import { prisma, type Tx } from "@/lib/prisma";
 import { ErroNegocio } from "@/lib/result";
 import type { Contexto } from "@/lib/scope";
@@ -132,7 +133,8 @@ export async function alterarPlanoEmpresa(ctx: Contexto, codigoPlano: string) {
   const plano = planos.find((p) => p.codigo === base.codigo) ?? base;
 
   const agora = new Date();
-  const competencia = `${String(agora.getMonth() + 1).padStart(2, "0")}/${agora.getFullYear()}`;
+  const [anoSP, mesSP] = diaSP(agora).split("-");
+  const competencia = `${mesSP}/${anoSP}`;
   const vencimento = new Date(agora.getTime() + 5 * 86_400_000);
 
   const empresaAtual = await prisma.empresa.findUniqueOrThrow({ where: { id: ctx.empresaId } });

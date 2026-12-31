@@ -6,13 +6,19 @@ import { toast } from "sonner";
 import { simularFinanciamento } from "@/modules/financeiro/simulador";
 import { detectarFaixaMcmvPorRenda, TABELA_MCMV_VIGENTE } from "@/modules/financiamento/motor-mcmv";
 import { formatarMoeda } from "@/lib/format";
+import { parsePercentual, parseValorMonetario } from "@/lib/numero";
 import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
-const num = (v: string) => Number(v.replace(/\./g, "").replace(",", ".")) || 0;
+const num = (v: string) => {
+  const d = parseValorMonetario(v);
+  if (Number.isFinite(d)) return d;
+  const p = parsePercentual(v);
+  return Number.isFinite(p) ? p : 0;
+};
 
 const FAIXAS_MCMV = [
   { id: "f1", nome: "MCMV Faixa 1", detalhe: `até R$ ${TABELA_MCMV_VIGENTE.faixa1.rendaMax.toLocaleString("pt-BR")}`, renda: "2.800", taxa: "4,25", subsidio: "55.000", fgts: "8.000" },

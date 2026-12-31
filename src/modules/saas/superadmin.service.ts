@@ -1,5 +1,6 @@
 import "server-only";
 import type { StatusAssinatura } from "@/generated/prisma/enums";
+import { diaSP } from "@/lib/datas";
 import { prisma } from "@/lib/prisma";
 import { ErroNegocio } from "@/lib/result";
 import { obterDefinicaoPlano } from "./planos.regras";
@@ -145,7 +146,8 @@ export async function gerarFaturaManualSuperAdmin(usuarioId: string, empresaId: 
   if (valor <= 0) throw new ErroNegocio("Esta empresa está em plano gratuito (R$ 0). Altere o plano antes de gerar fatura.");
 
   const agora = new Date();
-  const competencia = `${String(agora.getMonth() + 1).padStart(2, "0")}/${agora.getFullYear()}`;
+  const [anoSP, mesSP] = diaSP(agora).split("-");
+  const competencia = `${mesSP}/${anoSP}`;
   const vencimento = new Date(agora.getTime() + 5 * 86_400_000);
   const planoDef = obterDefinicaoPlano(empresa.plano);
 

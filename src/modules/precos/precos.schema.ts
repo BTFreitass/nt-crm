@@ -1,13 +1,26 @@
 import { z } from "zod";
+import { parseDataDiaSP } from "@/lib/datas";
+import { preprocessDinheiroObrigatorio, preprocessPercentualObrigatorio } from "@/lib/numero";
 
 const dinheiro = z.preprocess(
-  (v) => (typeof v === "string" ? v.replace(/\./g, "").replace(",", ".") : v),
-  z.coerce.number().positive("Valor deve ser maior que zero.").max(999_999_999),
+  preprocessDinheiroObrigatorio,
+  z.coerce.number({ message: "Valor inválido." }).positive("Valor deve ser maior que zero.").max(999_999_999),
+);
+
+const percentual = z.preprocess(
+  preprocessPercentualObrigatorio,
+  z.coerce.number({ message: "Percentual inválido." }),
+);
+
+const dataInicioSP = z.preprocess(parseDataDiaSP, z.coerce.date({ message: "Informe o início da vigência." }));
+const dataFimOpcionalSP = z.preprocess(
+  (v) => (v === "" || v === null || v === undefined ? null : parseDataDiaSP(v)),
+  z.coerce.date().nullable().optional(),
 );
 
 export const serieSchema = z.object({
   tipo: z.enum(["SINAL", "MENSAL", "INTERMEDIARIA", "CHAVES", "FINANCIAMENTO"]),
-  percentual: z.coerce.number().min(0.001, "Percentual da série deve ser maior que zero.").max(100),
+  percentual: percentual.pipe(z.number().min(0.001, "Percentual da série deve ser maior que zero.").max(100)),
   parcelas: z.coerce.number().int().min(1).max(420),
   inicioMeses: z.coerce.number().int().min(0).max(600).default(0),
   intervaloMeses: z.coerce.number().int().min(1).max(60).default(1),
@@ -17,10 +30,13 @@ export const tabelaSchema = z
   .object({
     empreendimentoId: z.string().min(1, "Escolha o empreendimento."),
     nome: z.string().trim().min(2, "Informe o nome da tabela."),
-    vigenciaInicio: z.coerce.date({ message: "Informe o início da vigência." }),
-    vigenciaFim: z.preprocess((v) => (v === "" || v === null ? null : v), z.coerce.date().nullable().optional()),
+    vigenciaInicio: dataInicioSP,
+    vigenciaFim: dataFimOpcionalSP,
     indexador: z.preprocess((v) => (v === "" ? null : v), z.string().trim().max(20).nullable().optional()),
-    descontoMaximo: z.coerce.number().min(0).max(100).default(0),
+    descontoMaximo: z.preprocess(
+      (v) => (v === "" || v === null || v === undefined ? 0 : preprocessPercentualObrigatorio(v)),
+      z.coerce.number().min(0).max(100).default(0),
+    ),
     ativa: z.boolean().default(true),
     series: z.array(serieSchema).min(1, "Inclua pelo menos uma série na condição de pagamento."),
   })
@@ -41,6 +57,6 @@ export const loteSchema = z.object({
 
 export const reajusteSchema = z.object({
   nome: z.string().trim().min(2),
-  vigenciaInicio: z.coerce.date(),
-  percentual: z.coerce.number().min(-50).max(100),
+  vigenciaInicio: dataInicioSP,
+  percentual: percentual.pipe(z.number().min(-50).max(100)),
 });

@@ -1,4 +1,5 @@
 import "server-only";
+import { diaSP } from "@/lib/datas";
 import { prisma } from "@/lib/prisma";
 import { escopoLead, type Contexto } from "@/lib/scope";
 
@@ -24,8 +25,8 @@ export async function listarAniversariantesProximos(ctx: Contexto): Promise<Aniv
     take: 500,
   });
 
-  const hoje = new Date();
-  const inicioHoje = new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate());
+  const [anoHoje, mesHoje, diaHoje] = diaSP().split("-").map(Number);
+  const inicioHoje = new Date(Date.UTC(anoHoje, mesHoje - 1, diaHoje));
   const vistos = new Set<string>();
   const resultado: AniversarianteItem[] = [];
 
@@ -37,14 +38,14 @@ export async function listarAniversariantesProximos(ctx: Contexto): Promise<Aniv
     const mes = nasc.getUTCMonth();
     const dia = nasc.getUTCDate();
 
-    let proximo = new Date(hoje.getFullYear(), mes, dia);
+    let proximo = new Date(Date.UTC(anoHoje, mes, dia));
     if (proximo < inicioHoje) {
-      proximo = new Date(hoje.getFullYear() + 1, mes, dia);
+      proximo = new Date(Date.UTC(anoHoje + 1, mes, dia));
     }
 
     const diffDias = Math.round((proximo.getTime() - inicioHoje.getTime()) / 86_400_000);
     if (diffDias >= 0 && diffDias <= 7) {
-      const idade = proximo.getFullYear() - nasc.getUTCFullYear();
+      const idade = proximo.getUTCFullYear() - nasc.getUTCFullYear();
       resultado.push({
         leadId: l.id,
         nome: l.pessoa.nome,

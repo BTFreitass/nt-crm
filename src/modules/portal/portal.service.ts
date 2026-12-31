@@ -4,6 +4,7 @@ import type { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 import { ErroNegocio } from "@/lib/result";
 import { PAINEIS } from "@/lib/paineis";
+import { parseValorMonetario } from "@/lib/numero";
 import { sortearCorretorNaTransacao } from "@/modules/distribuicao/distribuicao.service";
 import { recalcularScore } from "@/modules/leads/leads.service";
 import { notificar, notificarLideranca } from "@/modules/notificacoes/notificacoes.service";
@@ -20,12 +21,7 @@ const leadPortalSchema = z.object({
 
 function parseRendaNumerica(valor?: string | null): number | null {
   if (!valor) return null;
-  const limpo = valor.replace(/[^\d.,]/g, "").trim();
-  if (!limpo) return null;
-  const normalizado = limpo.includes(",")
-    ? limpo.replace(/\./g, "").replace(",", ".")
-    : limpo;
-  const n = Number(normalizado);
+  const n = parseValorMonetario(valor);
   return Number.isFinite(n) && n > 0 ? n : null;
 }
 
