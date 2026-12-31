@@ -29,6 +29,7 @@ import {
 import { registrarInteresseSimulacaoAction } from "@/app/actions/consorcio-pro";
 import { formatarMoeda, linkWhatsApp } from "@/lib/format";
 import {
+  AVISO_SIMULACAO_CONSORCIO,
   calcularSimulacaoPro,
   KPIS_CREDIBILIDADE_PADRAO,
   TIPOS_BEM_CONSORCIO,
@@ -223,11 +224,21 @@ export function ApresentacaoPublicaSimulacao({
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [modalConsentAberto, modalTabelaAberto, slides.length]);
-  const mesContemp = Math.max(1, Math.min(Math.round(p.mesContemplacao || 1), Math.max(1, resultado.tabelaMensal.length)));
+  const mesContemp =
+    p.modo === "CONTEMPLADO"
+      ? 1
+      : Math.max(1, Math.min(Math.round(p.mesContemplacao || 1), Math.max(1, resultado.tabelaMensal.length)));
   const linhaContemp = resultado.tabelaMensal[Math.max(0, mesContemp - 1)];
   const creditoAtualizadoContemp = linhaContemp?.creditoAtualizado ?? resultado.creditoTotal;
   const valorizacaoContemp = Math.max(0, creditoAtualizadoContemp - resultado.creditoTotal);
-  const embutidoContemp = (creditoAtualizadoContemp * p.lanceEmbutidoPct) / 100;
+  // 6.1: Lê sempre do motor (nunca recalcula p.lanceEmbutidoPct no cliente — evita divergir em CONTEMPLADO ou SORTEIO)
+  const embutidoContemp = p.modo === "CONTEMPLADO" ? 0 : (linhaContemp?.embutido ?? resultado.lanceEmbutidoValor);
+  const creditoLiquidoContemp =
+    p.modo === "CONTEMPLADO"
+      ? resultado.creditoLiquido
+      : p.estrategiaPosLance === "REDUZIR_CREDITO"
+        ? resultado.creditoLiquido
+        : Math.max(0, creditoAtualizadoContemp - embutidoContemp);
   const totalPagoAteContemp = linhaContemp?.totalPagoAcumulado ?? resultado.parcelaInicial * mesContemp;
   const parcelasRestantesPos = Math.max(1, resultado.prazoEfetivo - mesContemp);
 
@@ -238,8 +249,9 @@ export function ApresentacaoPublicaSimulacao({
   const economiaFin = finTotal - consorcioTotalComparativo;
   const economiaPct = finTotal > 0 ? (economiaFin / finTotal) * 100 : 0;
 
-  const cetSemIncc = p.prazoMeses > 0 ? resultado.taxaTotalPct / (p.prazoMeses / 12) : 0;
-  const cetComInccVal = cetSemIncc + p.correcaoAnualPct;
+  // 6.3: Taxa média ao ano vinda do motor (não chamada de CET nem comparada como equivalente a juros compostos)
+  const taxaMediaSemIncc = resultado.taxaMediaAnualSemIncc;
+  const taxaMediaComIncc = resultado.taxaMediaAnualComIncc;
 
   // Custo de oportunidade (entrada aplicada em renda fixa)
   const taxaOpAa = perfilOportunidade === "CONSERVADOR" ? p.rendaFixaAa : p.rendaFixaAa + 2.5;
@@ -248,8 +260,9 @@ export function ApresentacaoPublicaSimulacao({
 
   function abrirWhatsApp(msgExtra?: string) {
     const msg =
-      msgExtra ??
-      `Olá ${simulacao.corretor.nome}! Analisei minha simulação de consórcio (${simulacao.administradora} · ${formatarMoeda(resultado.creditoTotal)}) e tenho interesse em avançar!`;
+      (msgExtra ??
+        `Olá ${simulacao.corretor.nome}! Analisei minha simulação de consórcio (${simulacao.administradora} · ${formatarMoeda(resultado.creditoTotal)}) e tenho interesse em avançar!`) +
+      `\n\n_${AVISO_SIMULACAO_CONSORCIO}_`;
     const url = linkWhatsApp(telefoneWhatsEfetivo, msg);
     if (url) {
       window.open(url, "_blank", "noopener,noreferrer");
@@ -805,9 +818,21 @@ export function ApresentacaoPublicaSimulacao({
                     <p className="text-2xl font-extrabold tabular-nums text-slate-900">{resultado.prazoEfetivo} meses</p>
                   </div>
                   <div>
-                    <p className="text-xs text-slate-500">Lance embutido ({p.lanceEmbutidoPct}%)</p>
+                    <p className="text-xs text-slate-500">
+                      {p.modo === "CONTEMPLADO"
+                        ? "Desembolso inicial (ágio + transf.)"
+                        : resultado.lanceEmbutidoValor > 0
+                          ? "Lance embutido planejado"
+                          : "Desembolso inicial"}
+                    </p>
                     <p className="text-2xl font-extrabold tabular-nums text-slate-900">
-                      {formatarMoeda((resultado.creditoTotal * p.lanceEmbutidoPct) / 100)}
+                      {formatarMoeda(
+                        p.modo === "CONTEMPLADO"
+                          ? resultado.desembolsoInicial
+                          : resultado.lanceEmbutidoValor > 0
+                            ? resultado.lanceEmbutidoValor
+                            : resultado.desembolsoInicial,
+                      )}
                     </p>
                   </div>
                 </div>
@@ -861,11 +886,18 @@ export function ApresentacaoPublicaSimulacao({
                   <div className="rounded-xl border-2 border-emerald-400 bg-emerald-50/80 p-4">
                     <p className="text-xs font-semibold text-emerald-800">Você recebe no mês {mesContemp}</p>
                     <p className="mt-1 text-2xl font-extrabold tabular-nums text-emerald-700">
-                      {formatarMoeda(Math.max(0, creditoAtualizadoContemp - embutidoContemp))}
+                      {formatarMoeda(creditoLiquidoContemp)}
                     </p>
                     <p className="text-[11px] font-medium text-emerald-700">Crédito líquido na mão para compra à vista</p>
                   </div>
                 </div>
+                {resultado.avisos.length > 0 && (
+                  <div className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900">
+                    {resultado.avisos.map((av, idx) => (
+                      <p key={idx}>• {av}</p>
+                    ))}
+                  </div>
+                )}
 
                 {p.modo !== "CONTEMPLADO" && resultado.adesaoValor > 0 ? (
                   <div className="grid gap-3 rounded-xl border border-slate-200 bg-slate-50/50 p-4 sm:grid-cols-3">
@@ -1204,7 +1236,7 @@ export function ApresentacaoPublicaSimulacao({
                           onClick={() => setCetComIncc((v) => !v)}
                           className="rounded-full border px-2.5 py-0.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-50"
                         >
-                          CET {cetComIncc ? `com INCC: ${cetComInccVal.toFixed(2)}%` : `sem INCC: ${cetSemIncc.toFixed(2)}%`}
+                          Taxa média/ano {cetComIncc ? `c/ INCC: ${taxaMediaComIncc.toFixed(2)}%` : `s/ INCC: ${taxaMediaSemIncc.toFixed(2)}%`}
                         </button>
                       </div>
                       <div className="mt-4 grid grid-cols-2 gap-3 text-xs">
@@ -1213,14 +1245,17 @@ export function ApresentacaoPublicaSimulacao({
                           <p className="font-bold text-slate-900">{formatarMoeda(resultado.creditoLiquido)}</p>
                         </div>
                         <div>
-                          <span className="text-slate-500">CET anual</span>
+                          <span className="text-slate-500">Taxa média ao ano</span>
                           <p className="font-bold text-emerald-600">
-                            {(cetComIncc ? cetComInccVal : cetSemIncc).toFixed(2)}% a.a.
+                            {(cetComIncc ? taxaMediaComIncc : taxaMediaSemIncc).toFixed(2)}% a.a.
                           </p>
+                          <span className="block text-[10px] text-slate-400">média simples (≠ juros compostos)</span>
                         </div>
                         <div>
-                          <span className="text-slate-500">Entrada</span>
-                          <p className="font-bold text-emerald-600">R$ 0,00</p>
+                          <span className="text-slate-500">
+                            {p.modo === "CONTEMPLADO" ? "Desembolso (ágio + transf.)" : "Desembolso inicial"}
+                          </span>
+                          <p className="font-bold text-slate-900">{formatarMoeda(resultado.desembolsoInicial)}</p>
                         </div>
                         <div>
                           <span className="text-slate-500">
@@ -1723,6 +1758,9 @@ export function ApresentacaoPublicaSimulacao({
           </div>
         </div>
       )}
+      <footer className="mx-auto max-w-4xl px-4 pb-6 text-center text-[11px] text-slate-500">
+        {AVISO_SIMULACAO_CONSORCIO}
+      </footer>
     </div>
   );
 }

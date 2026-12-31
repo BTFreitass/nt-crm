@@ -25,6 +25,7 @@ import { Printer } from "lucide-react";
 import type { ModoAdesao } from "@/modules/consorcios/calculadora-consorcio";
 import {
   ADMINISTRADORAS_CONSORCIO,
+  AVISO_SIMULACAO_CONSORCIO,
   calcularSimulacaoPro,
   KPIS_CREDIBILIDADE_PADRAO,
   PARAMETROS_PRO_PADRAO,
@@ -81,7 +82,16 @@ export function SimuladorConsorcioPro({
   const [clienteEmail, setClienteEmail] = useState(inicial?.clienteEmail ?? "");
   const [p, setP] = useState<ParametrosSimulacaoPro>(inicial?.parametros ?? PARAMETROS_PRO_PADRAO);
 
-  const resultado = useMemo(() => calcularSimulacaoPro(p), [p]);
+  const { resultado, erroCalculo } = useMemo(() => {
+    try {
+      return { resultado: calcularSimulacaoPro(p), erroCalculo: null as string | null };
+    } catch (e) {
+      return {
+        resultado: calcularSimulacaoPro(PARAMETROS_PRO_PADRAO),
+        erroCalculo: e instanceof Error ? e.message : "Parâmetros inválidos para simulação.",
+      };
+    }
+  }, [p]);
 
   function setCampo<K extends keyof ParametrosSimulacaoPro>(chave: K, valor: ParametrosSimulacaoPro[K]) {
     setP((prev) => ({ ...prev, [chave]: valor }));
@@ -140,6 +150,10 @@ export function SimuladorConsorcioPro({
   }
 
   function salvar(statusDestino = "EM_ANALISE") {
+    if (erroCalculo) {
+      toast.error(erroCalculo);
+      return;
+    }
     if (!clienteNome.trim()) {
       toast.error("Informe o nome do cliente (ou selecione um lead) antes de salvar.");
       return;
@@ -182,7 +196,7 @@ export function SimuladorConsorcioPro({
     tokenSalvo && clienteTelefone
       ? linkWhatsApp(
           clienteTelefone,
-          `Olá ${clienteNome.split(" ")[0]}! Preparei sua apresentação interativa de consórcio (${p.administradora} · ${formatarMoeda(resultado.creditoTotal)}). Acesse aqui: ${urlPublica(tokenSalvo)}`,
+          `Olá ${clienteNome.split(" ")[0]}! Preparei sua apresentação interativa de consórcio (${p.administradora} · ${formatarMoeda(resultado.creditoTotal)}). Acesse aqui: ${urlPublica(tokenSalvo)}\n\n_${AVISO_SIMULACAO_CONSORCIO}_`,
         )
       : null;
 
@@ -207,14 +221,16 @@ export function SimuladorConsorcioPro({
             variant="outline"
             size="sm"
             className="gap-1.5"
+            disabled={Boolean(erroCalculo)}
             onClick={() => {
+              if (erroCalculo) return void toast.error(erroCalculo);
               const ok = imprimirPropostaConsorcioPdf({
                 clienteNome: clienteNome || "Cliente",
                 administradora: p.administradora,
                 categoria: nome || "Consórcio",
                 valorCarta: resultado.creditoTotal,
                 creditoLiquido: resultado.creditoLiquido,
-                prazoMeses: p.prazoMeses,
+                prazoMeses: resultado.prazoEfetivo,
                 parcelaInicial: resultado.parcelaInicial,
                 parcelaPosContemplacao: resultado.parcelaPosContemplacao,
                 modoAdesao: resultado.modoAdesao,
@@ -222,7 +238,9 @@ export function SimuladorConsorcioPro({
                 parcelaDiluida12: resultado.parcelaDiluida12,
                 parcelaBaseReduzida: resultado.parcelaBaseReduzida,
                 lanceTotal: resultado.lanceTotalValor,
-                taxaAdmPct: p.taxaAdmPct,
+                desembolsoInicial: resultado.desembolsoInicial,
+                taxaAdmPct: resultado.taxaTotalPct,
+                avisos: resultado.avisos,
               });
               if (!ok) toast.error("Permita pop-ups no navegador para gerar o PDF.");
             }}
@@ -235,6 +253,20 @@ export function SimuladorConsorcioPro({
           </Button>
         </div>
       </div>
+
+      {/* Alertas de validação ou saldo residual */}
+      {erroCalculo && (
+        <div className="rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs font-medium text-destructive">
+          {erroCalculo}
+        </div>
+      )}
+      {!erroCalculo && resultado.avisos.length > 0 && (
+        <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-200">
+          {resultado.avisos.map((av, idx) => (
+            <p key={idx}>• {av}</p>
+          ))}
+        </div>
+      )}
 
       {/* Preview em tempo real (sticky no desktop) */}
       <div className="sticky top-14 z-20 grid gap-2 rounded-xl border border-primary/30 bg-background/95 p-3 shadow-sm backdrop-blur sm:grid-cols-2 lg:grid-cols-5">

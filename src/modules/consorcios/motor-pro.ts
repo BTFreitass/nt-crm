@@ -4,7 +4,11 @@
  * 100% puro (roda no servidor e no navegador).
  */
 
+import { ErroNegocio } from "@/lib/erro-negocio";
 import type { ModoAdesao } from "./calculadora-consorcio";
+
+export const AVISO_SIMULACAO_CONSORCIO =
+  "Simulação estimativa de caráter ilustrativo, sujeita à análise de crédito, disponibilidade de cotas, reajustes do índice do grupo e regras vigentes da administradora.";
 
 export type ModoSimulacao = "NOVO" | "CONTEMPLADO" | "ESTRUTURADA";
 export type TipoBemConsorcio = "IMOVEL" | "VEICULO" | "PESADOS" | "AGRICOLA" | "SERVICOS";
@@ -280,7 +284,18 @@ export interface ResultadoSimulacaoPro {
   lanceProprioValor: number;
   lanceTotalValor: number;
   lanceTotalPct: number;
+  /** Desembolso inicial efetivo (lance próprio ou ágio + taxa de transferência na contemplada). */
+  desembolsoInicial: number;
+  /** Taxa média anual simples (sem INCC). Não equivale a juros compostos/CET bancário. */
+  taxaMediaAnualSemIncc: number;
+  /** Taxa média anual simples somada à estimativa de reajuste anual (INCC/IPCA). */
+  taxaMediaAnualComIncc: number;
+  /** Alias legado para taxaMediaAnualSemIncc (mantido para compatibilidade interna). */
   cetAnualEstimado: number;
+  /** Saldo devedor residual ao final do prazo simulado (ex.: contemplação no último mês). */
+  saldoResidualFinal: number;
+  /** Alertas técnicos da simulação (saldo residual, etc.) exibidos ao corretor e ao cliente. */
+  avisos: string[];
   tabelaMensal: LinhaTabelaMensal[];
   comparativos: {
     financiamento: {
@@ -365,117 +380,118 @@ export function normalizarParametrosPro(raw: unknown): ParametrosSimulacaoPro {
   };
 }
 
-export function calcularSimulacaoPro(input: ParametrosSimulacaoPro): ResultadoSimulacaoPro {
-  const p = normalizarParametrosPro(input);
+interface UnidadeSimulada {
+  creditoTotal: number;
+  creditoLiquido: number;
+  prazoEfetivo: number;
+  taxaAdmPct: number;
+  fundoReservaPct: number;
+  taxaAdesaoEfetiva: number;
+  jurosTaxasValor: number;
+  adesaoValor: number;
+  adesaoDiluida2Mensal: number;
+  adesaoDiluidaMensal: number;
+  seguroMensalBase: number;
+  parcelaBaseReduzidaSemSeguro: number;
+  parcelaBaseReduzida: number;
+  parcelaDiluida2SemSeguro: number;
+  parcelaDiluida2: number;
+  parcelaDiluida12SemSeguro: number;
+  parcelaDiluida12: number;
+  parcelaAdesaoCheiaSemSeguro: number;
+  parcelaAdesaoCheia: number;
+  parcelaInicial: number;
+  parcelaPosContemplacao: number;
+  parcelaPosContemplacaoSemSeguro: number;
+  lanceEmbutidoValor: number;
+  lanceProprioValor: number;
+  desembolsoInicial: number;
+  totalPagoSemIncc: number;
+  totalPagoComIncc: number;
+  saldoResidualFinal: number;
+  tabelaMensal: LinhaTabelaMensal[];
+}
 
-  // Calcula base conforme o modo (NOVO, CONTEMPLADO ou ESTRUTURADA)
-  let creditoTotal = Math.max(10_000, p.valorCredito * Math.max(1, p.qtdCotas));
-  let prazoBase = Math.max(12, Math.min(360, Math.round(p.prazoMeses - p.assembleiasRealizadas)));
-  let taxaAdmPct = Math.max(0, p.taxaAdmPct);
-  let fundoReservaPct = Math.max(0, p.fundoReservaPct);
-  let redutorPct = Math.max(0, Math.min(70, p.redutorParcelaPct));
-  let embutidoPct = p.tipoContemplacao === "SORTEIO" ? 0 : Math.max(0, Math.min(50, p.lanceEmbutidoPct));
-  let proprioPct = p.tipoContemplacao === "SORTEIO" ? 0 : Math.max(0, Math.min(80, p.lanceProprioPct));
-  let mesContemplacao = Math.max(1, Math.min(prazoBase, Math.round(p.mesContemplacao)));
-  let entradaExtraContemplado = 0;
-  let parcelaContempladoFixa = 0;
-
-  if (p.modo === "CONTEMPLADO") {
-    const cartas = p.cartasContempladas;
-    creditoTotal = Math.max(10_000, cartas.reduce((acc, c) => acc + Math.max(0, c.valorCredito), 0));
-    prazoBase = Math.max(12, Math.round(Math.max(...cartas.map((c) => c.prazoRestante), 12)));
-    entradaExtraContemplado = cartas.reduce((acc, c) => acc + Math.max(0, c.valorAgio) + Math.max(0, c.taxaTransferencia), 0);
-    parcelaContempladoFixa = cartas.reduce((acc, c) => acc + Math.max(0, c.parcelaAtual) + Math.max(0, c.seguroMensal), 0);
-    embutidoPct = 0;
-    proprioPct = 0;
-    mesContemplacao = 1;
-    redutorPct = 0;
-  } else if (p.modo === "ESTRUTURADA") {
-    const grupos = p.gruposEstruturados;
-    const somaCredito = grupos.reduce((acc, g) => acc + Math.max(0, g.valorCredito) * Math.max(1, g.qtdCotas), 0);
-    creditoTotal = Math.max(10_000, somaCredito);
-    prazoBase = Math.max(12, Math.round(Math.max(...grupos.map((g) => g.prazoMeses), 12)));
-    taxaAdmPct =
-      grupos.reduce((acc, g) => acc + g.taxaAdmPct * g.valorCredito * Math.max(1, g.qtdCotas), 0) / creditoTotal;
-    fundoReservaPct =
-      grupos.reduce((acc, g) => acc + g.fundoReservaPct * g.valorCredito * Math.max(1, g.qtdCotas), 0) / creditoTotal;
-    redutorPct =
-      grupos.reduce((acc, g) => acc + g.redutorParcelaPct * g.valorCredito * Math.max(1, g.qtdCotas), 0) / creditoTotal;
-    embutidoPct =
-      grupos.reduce((acc, g) => acc + g.embutidoPct * g.valorCredito * Math.max(1, g.qtdCotas), 0) / creditoTotal;
-    mesContemplacao = Math.max(1, Math.min(prazoBase, Math.round(p.mesContemplacao)));
+function simularUnidadeNovoOuGrupo(opts: {
+  creditoTotal: number;
+  prazoRestante: number;
+  taxaAdmPct: number;
+  fundoReservaPct: number;
+  taxaAdesaoEfetiva: number;
+  modoAdesao: ModoAdesao;
+  seguroMensalPct: number;
+  redutorPct: number;
+  embutidoPct: number;
+  proprioPct: number;
+  mesContemplacao: number;
+  estrategiaPosLance: EstrategiaPosLance;
+  correcaoAnualPct: number;
+  periodoReajusteMeses: number;
+}): UnidadeSimulada {
+  const creditoTotal = Math.max(10_000, opts.creditoTotal);
+  const prazoBase = Math.round(opts.prazoRestante);
+  if (!Number.isFinite(prazoBase) || prazoBase < 12 || prazoBase > 360) {
+    throw new ErroNegocio("Prazo restante inválido: informe um prazo com pelo menos 12 meses (máximo 360 meses).");
   }
+  const taxaAdmPct = Math.max(0, opts.taxaAdmPct);
+  const fundoReservaPct = Math.max(0, opts.fundoReservaPct);
+  const taxaAdesaoEfetiva = Math.max(0, opts.taxaAdesaoEfetiva);
+  const redutorPct = Math.max(0, Math.min(70, opts.redutorPct));
+  const embutidoPct = Math.max(0, Math.min(50, opts.embutidoPct));
+  const proprioPct = Math.max(0, Math.min(80, opts.proprioPct));
+  const mesContemplacao = Math.max(1, Math.min(prazoBase, Math.round(opts.mesContemplacao)));
 
-  const modoAdesao: ModoAdesao =
-    p.modo === "CONTEMPLADO"
-      ? "SEM_ADESAO"
-      : p.modoAdesao === "DILUIDA_2" || p.modoAdesao === "DILUIDA_12" || p.modoAdesao === "SEM_ADESAO"
-        ? p.modoAdesao
-        : "PRIMEIRA";
-  const taxaAdesaoEfetiva = modoAdesao === "SEM_ADESAO" ? 0 : Math.max(0, p.taxaAdesaoPct);
-  const taxaTotalPct = p.modo === "CONTEMPLADO" ? 0 : taxaAdmPct + fundoReservaPct + taxaAdesaoEfetiva;
+  const taxaTotalPct = taxaAdmPct + fundoReservaPct + taxaAdesaoEfetiva;
   const jurosTaxasValor = creditoTotal * (taxaTotalPct / 100);
   const valorTotalComTaxas = creditoTotal + jurosTaxasValor;
-  const adesaoValor = p.modo === "CONTEMPLADO" ? 0 : creditoTotal * (taxaAdesaoEfetiva / 100);
+  const adesaoValor = creditoTotal * (taxaAdesaoEfetiva / 100);
   const adesaoDiluida2Mensal = adesaoValor / 2;
   const adesaoDiluidaMensal = adesaoValor / 12;
-  const seguroMensalBase =
-    p.modo === "CONTEMPLADO" ? 0 : valorTotalComTaxas * (Math.max(0, p.seguroMensalPct) / 100);
+  const seguroMensalBase = valorTotalComTaxas * (Math.max(0, opts.seguroMensalPct) / 100);
 
   const lanceEmbutidoValor = creditoTotal * (embutidoPct / 100);
-  const lanceProprioValor = p.modo === "CONTEMPLADO" ? entradaExtraContemplado : creditoTotal * (proprioPct / 100);
-  const lanceTotalValor = lanceEmbutidoValor + lanceProprioValor;
-  const lanceTotalPct = creditoTotal > 0 ? (lanceTotalValor / creditoTotal) * 100 : 0;
+  const lanceProprioValor = creditoTotal * (proprioPct / 100);
 
   let creditoLiquido = Math.max(0, creditoTotal - lanceEmbutidoValor);
-  if (p.modo !== "CONTEMPLADO" && p.estrategiaPosLance === "REDUZIR_CREDITO" && redutorPct > 0) {
+  if (opts.estrategiaPosLance === "REDUZIR_CREDITO" && redutorPct > 0) {
     creditoLiquido = Math.max(0, creditoLiquido * (1 - redutorPct / 100));
   }
 
-  // Simulação mês a mês com reajuste anual (INCC/IPCA)
-  const reajustePeriodo = Math.max(3, Math.round(p.periodoReajusteMeses || 12));
-  const taxaReajuste = Math.max(0, p.correcaoAnualPct) / 100;
+  const reajustePeriodo = Math.max(3, Math.round(opts.periodoReajusteMeses || 12));
+  const taxaReajuste = Math.max(0, opts.correcaoAnualPct) / 100;
   const fatorReajustePeriodo = Math.pow(1 + taxaReajuste, reajustePeriodo / 12);
 
   let creditoAtual = creditoTotal;
-  let saldoDevedor = p.modo === "CONTEMPLADO" ? parcelaContempladoFixa * prazoBase : valorTotalComTaxas;
-  let parcelaBaseCheia = p.modo === "CONTEMPLADO" ? parcelaContempladoFixa : saldoDevedor / prazoBase;
+  let saldoDevedor = valorTotalComTaxas;
+  let parcelaBaseCheia = saldoDevedor / prazoBase;
   const fatorReduzido = 1 - redutorPct / 100;
   const parcelaBaseReduzidaSemSeguro =
-    p.modo === "CONTEMPLADO"
-      ? parcelaContempladoFixa
-      : (creditoTotal * fatorReduzido +
-          creditoTotal * (fundoReservaPct / 100) * fatorReduzido +
-          creditoTotal * (taxaAdmPct / 100)) /
-        prazoBase;
+    (creditoTotal * fatorReduzido +
+      creditoTotal * (fundoReservaPct / 100) * fatorReduzido +
+      creditoTotal * (taxaAdmPct / 100)) /
+    prazoBase;
   let parcelaBaseReduzidaSemSeguroAtual = parcelaBaseReduzidaSemSeguro;
   const parcelaBaseReduzida = parcelaBaseReduzidaSemSeguro + seguroMensalBase;
-  const parcelaDiluida2SemSeguro =
-    p.modo === "CONTEMPLADO" ? parcelaContempladoFixa : parcelaBaseReduzidaSemSeguro + adesaoDiluida2Mensal;
+  const parcelaDiluida2SemSeguro = parcelaBaseReduzidaSemSeguro + adesaoDiluida2Mensal;
   const parcelaDiluida2 = parcelaDiluida2SemSeguro + seguroMensalBase;
-  const parcelaDiluida12SemSeguro =
-    p.modo === "CONTEMPLADO" ? parcelaContempladoFixa : parcelaBaseReduzidaSemSeguro + adesaoDiluidaMensal;
+  const parcelaDiluida12SemSeguro = parcelaBaseReduzidaSemSeguro + adesaoDiluidaMensal;
   const parcelaDiluida12 = parcelaDiluida12SemSeguro + seguroMensalBase;
-  const parcelaAdesaoCheiaSemSeguro =
-    p.modo === "CONTEMPLADO" ? parcelaContempladoFixa : parcelaBaseReduzidaSemSeguro + adesaoValor;
+  const parcelaAdesaoCheiaSemSeguro = parcelaBaseReduzidaSemSeguro + adesaoValor;
   const parcelaAdesaoCheia = parcelaAdesaoCheiaSemSeguro + seguroMensalBase;
-  const mesesDiluida12 = Math.min(12, prazoBase);
-  const mesesAposDiluida12 = Math.max(0, prazoBase - mesesDiluida12);
+
   let parcelaInicial =
-    p.modo === "CONTEMPLADO"
-      ? parcelaContempladoFixa
-      : modoAdesao === "DILUIDA_12"
-        ? parcelaDiluida12
-        : modoAdesao === "DILUIDA_2"
-          ? parcelaDiluida2
-          : modoAdesao === "PRIMEIRA"
-            ? parcelaAdesaoCheia
-            : parcelaBaseReduzida;
+    opts.modoAdesao === "DILUIDA_12"
+      ? parcelaDiluida12
+      : opts.modoAdesao === "DILUIDA_2"
+        ? parcelaDiluida2
+        : opts.modoAdesao === "PRIMEIRA"
+          ? parcelaAdesaoCheia
+          : parcelaBaseReduzida;
   let parcelaPosContemplacao = parcelaInicial;
   let parcelaPosContemplacaoSemSeguro = parcelaInicial - seguroMensalBase;
   let prazoEfetivo = prazoBase;
-  let totalPagoAcumulado = p.modo === "CONTEMPLADO" ? entradaExtraContemplado : 0;
-  let totalPagoSemInccAcumulado = p.modo === "CONTEMPLADO" ? entradaExtraContemplado : 0;
+  let totalPagoAcumulado = 0;
+  let totalPagoSemInccAcumulado = 0;
   let fatorAcumuladoIncc = 1;
   let jaContemplou = false;
 
@@ -495,21 +511,16 @@ export function calcularSimulacaoPro(input: ParametrosSimulacaoPro): ResultadoSi
     let embutidoMes = 0;
 
     const mesesRestantesAgora = Math.max(1, prazoEfetivo - mes + 1);
-    const parcelaSemSeguro =
-      p.modo === "CONTEMPLADO"
-        ? parcelaBaseCheia
-        : !jaContemplou
-          ? parcelaBaseReduzidaSemSeguroAtual
-          : saldoDevedor / mesesRestantesAgora;
+    const parcelaSemSeguro = !jaContemplou ? parcelaBaseReduzidaSemSeguroAtual : saldoDevedor / mesesRestantesAgora;
 
     const acrescimoAdesaoMes =
-      p.modo === "CONTEMPLADO" || jaContemplou || modoAdesao === "SEM_ADESAO"
+      jaContemplou || opts.modoAdesao === "SEM_ADESAO"
         ? 0
-        : modoAdesao === "DILUIDA_12"
+        : opts.modoAdesao === "DILUIDA_12"
           ? mes <= 12
             ? adesaoDiluidaMensal
             : 0
-          : modoAdesao === "DILUIDA_2"
+          : opts.modoAdesao === "DILUIDA_2"
             ? mes <= 2
               ? adesaoDiluida2Mensal
               : 0
@@ -517,49 +528,43 @@ export function calcularSimulacaoPro(input: ParametrosSimulacaoPro): ResultadoSi
               ? adesaoValor
               : 0;
     const amortizacaoMes = parcelaSemSeguro + acrescimoAdesaoMes;
-    const parcelaMes = amortizacaoMes + (p.modo === "CONTEMPLADO" ? 0 : seguroMensalBase);
+    const parcelaMes = amortizacaoMes + seguroMensalBase;
 
     if (mes === 1) parcelaInicial = parcelaMes;
     saldoDevedor = Math.max(0, saldoDevedor - amortizacaoMes);
     totalPagoAcumulado += parcelaMes;
-    const amortizacaoSemIncc =
-      p.modo === "CONTEMPLADO" ? amortizacaoMes : parcelaSemSeguro / fatorAcumuladoIncc + acrescimoAdesaoMes;
-    const parcelaMesSemIncc = amortizacaoSemIncc + (p.modo === "CONTEMPLADO" ? 0 : seguroMensalBase);
+    const amortizacaoSemIncc = parcelaSemSeguro / fatorAcumuladoIncc + acrescimoAdesaoMes;
+    const parcelaMesSemIncc = amortizacaoSemIncc + seguroMensalBase;
     totalPagoSemInccAcumulado += parcelaMesSemIncc;
 
     if (contempladoNesteMes && !jaContemplou) {
       jaContemplou = true;
-      if (p.modo !== "CONTEMPLADO") {
-        const embutidoAtual = creditoAtual * (embutidoPct / 100);
-        const proprioAtual = creditoAtual * (proprioPct / 100);
-        const embutidoEfetivo = Math.min(embutidoAtual, saldoDevedor);
-        const proprioEfetivo = Math.min(proprioAtual, Math.max(0, saldoDevedor - embutidoEfetivo));
-        embutidoMes = embutidoEfetivo;
-        totalPagoAcumulado += proprioEfetivo;
-        totalPagoSemInccAcumulado += proprioEfetivo / fatorAcumuladoIncc;
-        saldoDevedor = Math.max(0, saldoDevedor - (embutidoEfetivo + proprioEfetivo));
+      const embutidoAtual = creditoAtual * (embutidoPct / 100);
+      const proprioAtual = creditoAtual * (proprioPct / 100);
+      const embutidoEfetivo = Math.min(embutidoAtual, saldoDevedor);
+      const proprioEfetivo = Math.min(proprioAtual, Math.max(0, saldoDevedor - embutidoEfetivo));
+      embutidoMes = embutidoEfetivo;
+      totalPagoAcumulado += proprioEfetivo;
+      totalPagoSemInccAcumulado += proprioEfetivo / fatorAcumuladoIncc;
+      saldoDevedor = Math.max(0, saldoDevedor - (embutidoEfetivo + proprioEfetivo));
 
-        const mesesRestantesPos = Math.max(1, prazoEfetivo - mes);
-        if (saldoDevedor <= 0.01) {
-          prazoEfetivo = mes;
-          parcelaPosContemplacaoSemSeguro = 0;
-          parcelaPosContemplacao = 0;
-        } else if (mes < prazoEfetivo) {
-          if (p.estrategiaPosLance === "REDUZIR_PRAZO" && parcelaBaseCheia > 0) {
-            const novosRestantes = Math.max(1, Math.ceil(saldoDevedor / parcelaBaseCheia));
-            prazoEfetivo = mes + novosRestantes;
-          } else {
-            parcelaBaseCheia = saldoDevedor / mesesRestantesPos;
-          }
-          parcelaPosContemplacaoSemSeguro = parcelaBaseCheia;
-          parcelaPosContemplacao = parcelaBaseCheia + seguroMensalBase;
+      const mesesRestantesPos = Math.max(1, prazoEfetivo - mes);
+      if (saldoDevedor <= 0.01) {
+        prazoEfetivo = mes;
+        parcelaPosContemplacaoSemSeguro = 0;
+        parcelaPosContemplacao = 0;
+      } else if (mes < prazoEfetivo) {
+        if (opts.estrategiaPosLance === "REDUZIR_PRAZO" && parcelaBaseCheia > 0) {
+          const novosRestantes = Math.max(1, Math.ceil(saldoDevedor / parcelaBaseCheia));
+          prazoEfetivo = mes + novosRestantes;
         } else {
-          parcelaPosContemplacaoSemSeguro = amortizacaoMes;
-          parcelaPosContemplacao = parcelaMes;
+          parcelaBaseCheia = saldoDevedor / mesesRestantesPos;
         }
+        parcelaPosContemplacaoSemSeguro = parcelaBaseCheia;
+        parcelaPosContemplacao = parcelaBaseCheia + seguroMensalBase;
       } else {
-        parcelaPosContemplacaoSemSeguro = parcelaContempladoFixa;
-        parcelaPosContemplacao = parcelaContempladoFixa;
+        parcelaPosContemplacaoSemSeguro = amortizacaoMes;
+        parcelaPosContemplacao = parcelaMes;
       }
     }
 
@@ -577,16 +582,294 @@ export function calcularSimulacaoPro(input: ParametrosSimulacaoPro): ResultadoSi
     });
   }
 
-  const totalPagoSemIncc =
+  const totalPagoSemIncc = Math.max(0, valorTotalComTaxas - lanceEmbutidoValor) + seguroMensalBase * prazoEfetivo;
+  const totalPagoComIncc = taxaReajuste > 0 ? Math.max(totalPagoSemIncc, totalPagoAcumulado) : totalPagoSemIncc;
+
+  return {
+    creditoTotal,
+    creditoLiquido,
+    prazoEfetivo,
+    taxaAdmPct,
+    fundoReservaPct,
+    taxaAdesaoEfetiva,
+    jurosTaxasValor,
+    adesaoValor,
+    adesaoDiluida2Mensal,
+    adesaoDiluidaMensal,
+    seguroMensalBase,
+    parcelaBaseReduzidaSemSeguro,
+    parcelaBaseReduzida,
+    parcelaDiluida2SemSeguro,
+    parcelaDiluida2,
+    parcelaDiluida12SemSeguro,
+    parcelaDiluida12,
+    parcelaAdesaoCheiaSemSeguro,
+    parcelaAdesaoCheia,
+    parcelaInicial,
+    parcelaPosContemplacao,
+    parcelaPosContemplacaoSemSeguro,
+    lanceEmbutidoValor,
+    lanceProprioValor,
+    desembolsoInicial: lanceProprioValor,
+    totalPagoSemIncc,
+    totalPagoComIncc,
+    saldoResidualFinal: saldoDevedor > 0.5 ? r2(saldoDevedor) : 0,
+    tabelaMensal,
+  };
+}
+
+function simularCartaContemplada(
+  carta: CartaContempladaInput,
+  correcaoAnualPct: number,
+  periodoReajusteMeses: number,
+): UnidadeSimulada {
+  const prazoBase = Math.round(carta.prazoRestante);
+  if (!Number.isFinite(prazoBase) || prazoBase < 12 || prazoBase > 360) {
+    throw new ErroNegocio("Prazo restante inválido na carta contemplada: informe entre 12 e 360 meses.");
+  }
+  const creditoTotal = Math.max(10_000, Math.max(0, carta.valorCredito));
+  const desembolsoInicial = Math.max(0, carta.valorAgio) + Math.max(0, carta.taxaTransferencia);
+  const parcelaSemInccBase = Math.max(0, carta.parcelaAtual) + Math.max(0, carta.seguroMensal);
+  const reajustePeriodo = Math.max(3, Math.round(periodoReajusteMeses || 12));
+  const taxaReajuste = Math.max(0, correcaoAnualPct) / 100;
+  const fatorReajustePeriodo = Math.pow(1 + taxaReajuste, reajustePeriodo / 12);
+
+  let creditoAtual = creditoTotal;
+  let parcelaAtual = parcelaSemInccBase;
+  let saldoDevedor = parcelaSemInccBase * prazoBase;
+  let totalPagoAcumulado = desembolsoInicial;
+  let totalPagoSemInccAcumulado = desembolsoInicial;
+
+  const tabelaMensal: LinhaTabelaMensal[] = [];
+
+  for (let mes = 1; mes <= prazoBase; mes++) {
+    const reajusteAplicado = mes > 1 && (mes - 1) % reajustePeriodo === 0 && taxaReajuste > 0;
+    if (reajusteAplicado) {
+      creditoAtual *= fatorReajustePeriodo;
+      parcelaAtual *= fatorReajustePeriodo;
+      saldoDevedor *= fatorReajustePeriodo;
+    }
+
+    saldoDevedor = Math.max(0, saldoDevedor - parcelaAtual);
+    totalPagoAcumulado += parcelaAtual;
+    // 6.6: Coluna "Sem INCC" no modo CONTEMPLADO soma sempre a parcela fixa sem reajuste INCC.
+    totalPagoSemInccAcumulado += parcelaSemInccBase;
+
+    tabelaMensal.push({
+      mes,
+      parcela: r2(parcelaAtual),
+      embutido: 0,
+      creditoAtualizado: r2(creditoAtual),
+      reajusteAplicado,
+      contempladoNesteMes: mes === 1,
+      totalPagoAcumulado: r2(totalPagoAcumulado),
+      parcelaSemIncc: r2(parcelaSemInccBase),
+      totalPagoSemIncc: r2(totalPagoSemInccAcumulado),
+      saldoDevedor: r2(saldoDevedor),
+    });
+  }
+
+  const totalPagoSemIncc = desembolsoInicial + parcelaSemInccBase * prazoBase;
+  const totalPagoComIncc = taxaReajuste > 0 ? Math.max(totalPagoSemIncc, totalPagoAcumulado) : totalPagoSemIncc;
+
+  return {
+    creditoTotal,
+    creditoLiquido: creditoTotal,
+    prazoEfetivo: prazoBase,
+    taxaAdmPct: 0,
+    fundoReservaPct: 0,
+    taxaAdesaoEfetiva: 0,
+    jurosTaxasValor: 0,
+    adesaoValor: 0,
+    adesaoDiluida2Mensal: 0,
+    adesaoDiluidaMensal: 0,
+    seguroMensalBase: Math.max(0, carta.seguroMensal),
+    parcelaBaseReduzidaSemSeguro: Math.max(0, carta.parcelaAtual),
+    parcelaBaseReduzida: parcelaSemInccBase,
+    parcelaDiluida2SemSeguro: Math.max(0, carta.parcelaAtual),
+    parcelaDiluida2: parcelaSemInccBase,
+    parcelaDiluida12SemSeguro: Math.max(0, carta.parcelaAtual),
+    parcelaDiluida12: parcelaSemInccBase,
+    parcelaAdesaoCheiaSemSeguro: Math.max(0, carta.parcelaAtual),
+    parcelaAdesaoCheia: parcelaSemInccBase,
+    parcelaInicial: parcelaSemInccBase,
+    parcelaPosContemplacao: parcelaSemInccBase,
+    parcelaPosContemplacaoSemSeguro: Math.max(0, carta.parcelaAtual),
+    lanceEmbutidoValor: 0,
+    lanceProprioValor: desembolsoInicial,
+    desembolsoInicial,
+    totalPagoSemIncc,
+    totalPagoComIncc,
+    saldoResidualFinal: saldoDevedor > 0.5 ? r2(saldoDevedor) : 0,
+    tabelaMensal,
+  };
+}
+
+export function calcularSimulacaoPro(input: ParametrosSimulacaoPro): ResultadoSimulacaoPro {
+  const p = normalizarParametrosPro(input);
+
+  const modoAdesao: ModoAdesao =
     p.modo === "CONTEMPLADO"
-      ? entradaExtraContemplado + parcelaContempladoFixa * prazoEfetivo
-      : Math.max(0, valorTotalComTaxas - lanceEmbutidoValor) + seguroMensalBase * prazoEfetivo;
-  const totalPago = r2(totalPagoSemIncc);
-  const totalPagoComIncc = r2(taxaReajuste > 0 ? Math.max(totalPagoSemIncc, totalPagoAcumulado) : totalPagoSemIncc);
+      ? "SEM_ADESAO"
+      : p.modoAdesao === "DILUIDA_2" || p.modoAdesao === "DILUIDA_12" || p.modoAdesao === "SEM_ADESAO"
+        ? p.modoAdesao
+        : "PRIMEIRA";
+  const taxaAdesaoEfetiva = modoAdesao === "SEM_ADESAO" ? 0 : Math.max(0, p.taxaAdesaoPct);
+
+  // 6.2: Calcula cada grupo/carta separadamente e soma mês a mês.
+  let unidades: UnidadeSimulada[];
+  if (p.modo === "CONTEMPLADO") {
+    unidades = p.cartasContempladas.map((carta) =>
+      simularCartaContemplada(carta, p.correcaoAnualPct, p.periodoReajusteMeses),
+    );
+  } else if (p.modo === "ESTRUTURADA") {
+    const ehSorteio = p.tipoContemplacao === "SORTEIO";
+    const proprioPct = ehSorteio ? 0 : Math.max(0, Math.min(80, p.lanceProprioPct));
+    unidades = p.gruposEstruturados.map((g) =>
+      simularUnidadeNovoOuGrupo({
+        creditoTotal: Math.max(0, g.valorCredito) * Math.max(1, g.qtdCotas),
+        prazoRestante: g.prazoMeses,
+        taxaAdmPct: g.taxaAdmPct,
+        fundoReservaPct: g.fundoReservaPct,
+        taxaAdesaoEfetiva,
+        modoAdesao,
+        seguroMensalPct: p.seguroMensalPct,
+        redutorPct: g.redutorParcelaPct,
+        // 6.2: Em ESTRUTURADA com SORTEIO, nunca descontar lance embutido.
+        embutidoPct: ehSorteio ? 0 : g.embutidoPct,
+        proprioPct,
+        mesContemplacao: p.mesContemplacao,
+        estrategiaPosLance: p.estrategiaPosLance,
+        correcaoAnualPct: p.correcaoAnualPct,
+        periodoReajusteMeses: p.periodoReajusteMeses,
+      }),
+    );
+  } else {
+    const ehSorteio = p.tipoContemplacao === "SORTEIO";
+    const prazoRestante = Math.round(p.prazoMeses - p.assembleiasRealizadas);
+    unidades = [
+      simularUnidadeNovoOuGrupo({
+        creditoTotal: Math.max(10_000, p.valorCredito * Math.max(1, p.qtdCotas)),
+        prazoRestante,
+        taxaAdmPct: p.taxaAdmPct,
+        fundoReservaPct: p.fundoReservaPct,
+        taxaAdesaoEfetiva,
+        modoAdesao,
+        seguroMensalPct: p.seguroMensalPct,
+        redutorPct: p.redutorParcelaPct,
+        embutidoPct: ehSorteio ? 0 : p.lanceEmbutidoPct,
+        proprioPct: ehSorteio ? 0 : p.lanceProprioPct,
+        mesContemplacao: p.mesContemplacao,
+        estrategiaPosLance: p.estrategiaPosLance,
+        correcaoAnualPct: p.correcaoAnualPct,
+        periodoReajusteMeses: p.periodoReajusteMeses,
+      }),
+    ];
+  }
+
+  const creditoTotal = unidades.reduce((a, u) => a + u.creditoTotal, 0);
+  const creditoLiquido = unidades.reduce((a, u) => a + u.creditoLiquido, 0);
+  const prazoEfetivo = Math.max(...unidades.map((u) => u.prazoEfetivo));
+  const mesContemplacao = p.modo === "CONTEMPLADO" ? 1 : Math.max(1, Math.min(prazoEfetivo, Math.round(p.mesContemplacao)));
+  const jurosTaxasValor = unidades.reduce((a, u) => a + u.jurosTaxasValor, 0);
+  const taxaTotalPct = p.modo === "CONTEMPLADO" || creditoTotal <= 0 ? 0 : (jurosTaxasValor / creditoTotal) * 100;
+  const adesaoValor = unidades.reduce((a, u) => a + u.adesaoValor, 0);
+  const adesaoDiluida2Mensal = unidades.reduce((a, u) => a + u.adesaoDiluida2Mensal, 0);
+  const adesaoDiluidaMensal = unidades.reduce((a, u) => a + u.adesaoDiluidaMensal, 0);
+  const seguroMensalBase = unidades.reduce((a, u) => a + u.seguroMensalBase, 0);
+  const parcelaBaseReduzidaSemSeguro = unidades.reduce((a, u) => a + u.parcelaBaseReduzidaSemSeguro, 0);
+  const parcelaBaseReduzida = unidades.reduce((a, u) => a + u.parcelaBaseReduzida, 0);
+  const parcelaDiluida2SemSeguro = unidades.reduce((a, u) => a + u.parcelaDiluida2SemSeguro, 0);
+  const parcelaDiluida2 = unidades.reduce((a, u) => a + u.parcelaDiluida2, 0);
+  const parcelaDiluida12SemSeguro = unidades.reduce((a, u) => a + u.parcelaDiluida12SemSeguro, 0);
+  const parcelaDiluida12 = unidades.reduce((a, u) => a + u.parcelaDiluida12, 0);
+  const parcelaAdesaoCheiaSemSeguro = unidades.reduce((a, u) => a + u.parcelaAdesaoCheiaSemSeguro, 0);
+  const parcelaAdesaoCheia = unidades.reduce((a, u) => a + u.parcelaAdesaoCheia, 0);
+  const parcelaInicial = unidades.reduce((a, u) => a + u.parcelaInicial, 0);
+  const parcelaPosContemplacao = unidades.reduce((a, u) => a + u.parcelaPosContemplacao, 0);
+  const parcelaPosContemplacaoSemSeguro = unidades.reduce((a, u) => a + u.parcelaPosContemplacaoSemSeguro, 0);
+  const lanceEmbutidoValor = unidades.reduce((a, u) => a + u.lanceEmbutidoValor, 0);
+  const lanceProprioValor = unidades.reduce((a, u) => a + u.lanceProprioValor, 0);
+  const desembolsoInicial = unidades.reduce((a, u) => a + u.desembolsoInicial, 0);
+  const lanceTotalValor = lanceEmbutidoValor + lanceProprioValor;
+  const lanceTotalPct = creditoTotal > 0 ? (lanceTotalValor / creditoTotal) * 100 : 0;
+  const mesesDiluida12 = Math.min(12, prazoEfetivo);
+  const mesesAposDiluida12 = Math.max(0, prazoEfetivo - mesesDiluida12);
+  const saldoResidualFinal = r2(unidades.reduce((a, u) => a + u.saldoResidualFinal, 0));
+
+  // Consolida a tabela mês a mês somando todas as unidades (grupos ou cartas contempladas)
+  const tabelaMensal: LinhaTabelaMensal[] = [];
+  for (let mes = 1; mes <= prazoEfetivo; mes++) {
+    let parcelaMes = 0;
+    let embutidoMes = 0;
+    let creditoAtualMes = 0;
+    let reajusteAplicado = false;
+    let contempladoNesteMes = false;
+    let totalPagoMes = 0;
+    let parcelaSemInccMes = 0;
+    let totalPagoSemInccMes = 0;
+    let saldoDevedorMes = 0;
+
+    for (const u of unidades) {
+      const idx = mes - 1;
+      const linha = u.tabelaMensal[idx];
+      const ultima = u.tabelaMensal[u.tabelaMensal.length - 1];
+      if (linha) {
+        parcelaMes += linha.parcela;
+        embutidoMes += linha.embutido;
+        creditoAtualMes += linha.creditoAtualizado;
+        reajusteAplicado = reajusteAplicado || linha.reajusteAplicado;
+        contempladoNesteMes = contempladoNesteMes || linha.contempladoNesteMes;
+        totalPagoMes += linha.totalPagoAcumulado;
+        parcelaSemInccMes += linha.parcelaSemIncc;
+        totalPagoSemInccMes += linha.totalPagoSemIncc;
+        saldoDevedorMes += linha.saldoDevedor;
+      } else if (ultima) {
+        // Grupo/carta de prazo menor já quitado: mantém crédito atualizado e totais acumulados, parcela 0
+        creditoAtualMes += ultima.creditoAtualizado;
+        totalPagoMes += ultima.totalPagoAcumulado;
+        totalPagoSemInccMes += ultima.totalPagoSemIncc;
+        saldoDevedorMes += ultima.saldoDevedor;
+      }
+    }
+
+    tabelaMensal.push({
+      mes,
+      parcela: r2(parcelaMes),
+      embutido: r2(embutidoMes),
+      creditoAtualizado: r2(creditoAtualMes),
+      reajusteAplicado,
+      contempladoNesteMes,
+      totalPagoAcumulado: r2(totalPagoMes),
+      parcelaSemIncc: r2(parcelaSemInccMes),
+      totalPagoSemIncc: r2(totalPagoSemInccMes),
+      saldoDevedor: r2(saldoDevedorMes),
+    });
+  }
+
+  const totalPago = r2(unidades.reduce((a, u) => a + u.totalPagoSemIncc, 0));
+  const totalPagoComIncc = r2(unidades.reduce((a, u) => a + u.totalPagoComIncc, 0));
   const totalReajusteIncc = r2(Math.max(0, totalPagoComIncc - totalPago));
   const totalTaxas = r2(Math.max(0, totalPago - creditoLiquido));
   const anosEfetivos = Math.max(1, prazoEfetivo / 12);
-  const cetAnualEstimado = r2(creditoLiquido > 0 ? ((totalPago / creditoLiquido - 1) / anosEfetivos) * 100 : 0);
+  // 6.3: Taxa média ao ano (nunca chamada de CET bancário nem comparada como equivalente a juros compostos)
+  const taxaMediaAnualSemIncc = r2(creditoLiquido > 0 ? ((totalPago / creditoLiquido - 1) / anosEfetivos) * 100 : 0);
+  const taxaMediaAnualComIncc = r2(
+    creditoLiquido > 0 ? ((totalPagoComIncc / creditoLiquido - 1) / anosEfetivos) * 100 : 0,
+  );
+  const cetAnualEstimado = taxaMediaAnualSemIncc;
+
+  const avisos: string[] = [];
+  if (saldoResidualFinal > 0.5) {
+    avisos.push(
+      `Atenção: há saldo devedor residual estimado de R$ ${saldoResidualFinal.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ao fim do prazo simulado (ajuste o mês de contemplação ou a estratégia de lance).`,
+    );
+  }
+  if (desembolsoInicial > 0) {
+    avisos.push(
+      `Esta simulação prevê desembolso inicial de R$ ${desembolsoInicial.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} (${p.modo === "CONTEMPLADO" ? "ágio + transferência da carta" : "lance com recurso próprio"}).`,
+    );
+  }
 
   // ── Comparativo 1: Financiamento Imobiliário (PRICE e SAC) ──
   const entradaFin = creditoLiquido * (Math.max(0, Math.min(80, p.financiamentoEntradaPct)) / 100);
@@ -689,7 +972,12 @@ export function calcularSimulacaoPro(input: ParametrosSimulacaoPro): ResultadoSi
     lanceProprioValor: r2(lanceProprioValor),
     lanceTotalValor: r2(lanceTotalValor),
     lanceTotalPct: r2(lanceTotalPct),
+    desembolsoInicial: r2(desembolsoInicial),
+    taxaMediaAnualSemIncc,
+    taxaMediaAnualComIncc,
     cetAnualEstimado,
+    saldoResidualFinal,
+    avisos,
     tabelaMensal,
     comparativos: {
       financiamento: {

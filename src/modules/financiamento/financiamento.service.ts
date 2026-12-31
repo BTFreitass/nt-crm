@@ -2,7 +2,12 @@ import crypto from "crypto";
 import type { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 import { notificar } from "@/modules/notificacoes/notificacoes.service";
-import { calcularSimulacaoMcmv, type EntradaSimulacaoMcmv } from "./motor-mcmv";
+import {
+  calcularSimulacaoMcmv,
+  validarPlanoEntradaMcmv,
+  type EntradaSimulacaoMcmv,
+  type PlanoEntradaMcmv,
+} from "./motor-mcmv";
 
 export type SimulacaoFinanciamentoResumo = {
   id: string;
@@ -21,6 +26,7 @@ export type SimulacaoFinanciamentoResumo = {
   faixaMcmv: string;
   primeiraParcelaSac: number;
   parcelaPrice: number;
+  planoEntrada: PlanoEntradaMcmv | null;
   visualizacoes: number;
   ultimaVisualizacaoEm: string | null;
   criadoEm: string;
@@ -30,6 +36,20 @@ type RegistroVisualizacao = {
   em: string;
   dispositivo?: string;
 };
+
+function lerPlanoEntrada(raw: unknown): PlanoEntradaMcmv | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const o = raw as Partial<PlanoEntradaMcmv>;
+  if (typeof o.sinal !== "number" || typeof o.qtdMensais !== "number" || typeof o.valorMensal !== "number") return null;
+  return {
+    sinal: o.sinal,
+    qtdMensais: o.qtdMensais,
+    valorMensal: o.valorMensal,
+    qtdIntermediarias: typeof o.qtdIntermediarias === "number" ? o.qtdIntermediarias : 0,
+    valorIntermediaria: typeof o.valorIntermediaria === "number" ? o.valorIntermediaria : 0,
+    chaves: typeof o.chaves === "number" ? o.chaves : 0,
+  };
+}
 
 function serializar(row: {
   id: string;
@@ -48,6 +68,7 @@ function serializar(row: {
   faixaMcmv: string;
   primeiraParcelaSac: Prisma.Decimal;
   parcelaPrice: Prisma.Decimal;
+  planoEntrada?: Prisma.JsonValue | null;
   visualizacoes: number;
   ultimaVisualizacaoEm: Date | null;
   criadoEm: Date;
@@ -69,6 +90,7 @@ function serializar(row: {
     faixaMcmv: row.faixaMcmv,
     primeiraParcelaSac: Number(row.primeiraParcelaSac),
     parcelaPrice: Number(row.parcelaPrice),
+    planoEntrada: lerPlanoEntrada(row.planoEntrada),
     visualizacoes: row.visualizacoes,
     ultimaVisualizacaoEm: row.ultimaVisualizacaoEm ? row.ultimaVisualizacaoEm.toISOString() : null,
     criadoEm: row.criadoEm.toISOString(),
@@ -84,8 +106,10 @@ export async function criarSimulacaoFinanciamento(params: {
   clienteTelefone?: string | null;
   empreendimentoNome?: string | null;
   entradaCalculo: EntradaSimulacaoMcmv;
+  planoEntrada?: PlanoEntradaMcmv | null;
 }): Promise<SimulacaoFinanciamentoResumo> {
   const res = calcularSimulacaoMcmv(params.entradaCalculo);
+  const planoValidado = validarPlanoEntradaMcmv(res.entrada, params.planoEntrada);
   const tokenPublico = crypto.randomBytes(12).toString("hex");
 
   const criado = await prisma.simulacaoFinanciamento.create({
@@ -109,6 +133,7 @@ export async function criarSimulacaoFinanciamento(params: {
       faixaMcmv: res.faixaMcmv,
       primeiraParcelaSac: res.primeiraParcelaSac,
       parcelaPrice: res.parcelaPrice,
+      planoEntrada: planoValidado ? (planoValidado as unknown as Prisma.InputJsonValue) : undefined,
     },
   });
 

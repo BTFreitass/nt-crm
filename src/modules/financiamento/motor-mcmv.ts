@@ -1,3 +1,44 @@
+import { ErroNegocio } from "@/lib/erro-negocio";
+
+export const AVISO_SIMULACAO_FINANCIAMENTO =
+  "Simulação estimativa para orientação comercial, sujeita à análise de crédito, avaliação de engenharia e regras vigentes da Caixa Econômica Federal / agente financeiro.";
+
+export type PlanoEntradaMcmv = {
+  sinal: number;
+  qtdMensais: number;
+  valorMensal: number;
+  qtdIntermediarias: number;
+  valorIntermediaria: number;
+  chaves: number;
+};
+
+/** 6.8: Valida que sinal + mensais + intermediárias + chaves somam exatamente a entrada informada. */
+export function validarPlanoEntradaMcmv(totalEntrada: number, plano: PlanoEntradaMcmv | null | undefined): PlanoEntradaMcmv | null {
+  if (!plano) return null;
+  const total = Math.max(0, Number.isFinite(totalEntrada) ? totalEntrada : 0);
+  if (total <= 0) return null;
+  const sinal = Math.max(0, plano.sinal);
+  const qtdMensais = Math.max(0, Math.round(plano.qtdMensais));
+  const valorMensal = Math.max(0, plano.valorMensal);
+  const qtdIntermediarias = Math.max(0, Math.round(plano.qtdIntermediarias));
+  const valorIntermediaria = Math.max(0, plano.valorIntermediaria);
+  const chaves = Math.max(0, plano.chaves);
+  const soma = sinal + qtdMensais * valorMensal + qtdIntermediarias * valorIntermediaria + chaves;
+  if (Math.abs(soma - total) > 0.5) {
+    throw new ErroNegocio(
+      `A soma das séries da entrada (R$ ${soma.toFixed(2)}) precisa ser igual à entrada informada (R$ ${total.toFixed(2)}).`,
+    );
+  }
+  return {
+    sinal: Math.round(sinal * 100) / 100,
+    qtdMensais,
+    valorMensal: Math.round(valorMensal * 100) / 100,
+    qtdIntermediarias,
+    valorIntermediaria: Math.round(valorIntermediaria * 100) / 100,
+    chaves: Math.round(chaves * 100) / 100,
+  };
+}
+
 export type EntradaSimulacaoMcmv = {
   valorImovel: number;
   rendaFamiliar: number;
@@ -32,9 +73,15 @@ export type ResultadoSimulacaoMcmv = {
   dicas: string[];
 };
 
-/** Tabela oficial unificada do Minha Casa Minha Vida (vigente desde 22/04/2026 — FUN-06). */
+/**
+ * Tabela centralizada do Minha Casa Minha Vida (Etapa 6.4).
+ * ATENÇÃO: Taxas, faixas, subsídios e critério nominal × efetiva são estimativas comerciais
+ * pendentes de confirmação final com a tabela oficial vigente da Caixa Econômica Federal.
+ */
 export const TABELA_MCMV_VIGENTE = {
   vigencia: "22/04/2026",
+  fonte: "Estimativa interna baseada em parâmetros MCMV/Caixa — pendente confirmação com tabela oficial Caixa",
+  tipoTaxa: "efetiva_anual_estimada",
   faixa1: { rendaMax: 3_200, tetoImovelMin: 210_000, tetoImovelMax: 275_000, taxaBaseAa: 4.75, subsidioMax: 55_000 },
   faixa2: { rendaMax: 5_000, tetoImovelMin: 210_000, tetoImovelMax: 275_000, taxaMinAa: 5.25, taxaMaxAa: 7.0, subsidioMax: 32_000 },
   faixa3: { rendaMax: 9_600, tetoImovelMax: 400_000, taxaBaseAa: 8.16 },
@@ -80,15 +127,18 @@ export function calcularSimulacaoMcmv(input: EntradaSimulacaoMcmv): ResultadoSim
   if (rendaFamiliar > 0 && rendaFamiliar <= faixa1.rendaMax && valorImovel <= faixa1.tetoImovelMax) {
     faixaMcmv = "MCMV · Faixa 1";
     taxaPadrao = Math.max(4.0, faixa1.taxaBaseAa - descontoCotista);
-    // Subsídio estimado até R$ 55.000 (decrescente conforme renda)
-    const fator = Math.max(0.25, 1 - (rendaFamiliar - 1400) / 2400);
-    subsidioEstimado = Math.round(Math.min(faixa1.subsidioMax, Math.max(12_000, faixa1.subsidioMax * fator)) / 100) * 100;
+    // 6.4: Curva contínua e monotonicamente decrescente da Faixa 1 até a transição para Faixa 2
+    // (evita o degrau em que R$ 3.200 gerava subsídio menor que R$ 3.201).
+    const pisoRendaF1 = 1_400;
+    const t = Math.max(0, Math.min(1, (rendaFamiliar - pisoRendaF1) / (faixa1.rendaMax - pisoRendaF1)));
+    const bruto = faixa1.subsidioMax - t * (faixa1.subsidioMax - faixa2.subsidioMax);
+    subsidioEstimado = Math.round(bruto / 100) * 100;
   } else if (rendaFamiliar > faixa1.rendaMax && rendaFamiliar <= faixa2.rendaMax && valorImovel <= faixa2.tetoImovelMax) {
     faixaMcmv = "MCMV · Faixa 2";
     const frac = (rendaFamiliar - faixa1.rendaMax) / (faixa2.rendaMax - faixa1.rendaMax);
     taxaPadrao = Math.max(4.75, faixa2.taxaMinAa + frac * (faixa2.taxaMaxAa - faixa2.taxaMinAa) - descontoCotista);
-    // Subsídio decrescente até zerar próximo do topo da Faixa 2
-    const fator = Math.max(0, 1 - (rendaFamiliar - faixa1.rendaMax) / 1550);
+    // Continua de faixa2.subsidioMax em R$ 3.200 até R$ 0 no topo da Faixa 2 (R$ 5.000)
+    const fator = Math.max(0, 1 - frac);
     subsidioEstimado = Math.round((faixa2.subsidioMax * fator) / 100) * 100;
   } else if (rendaFamiliar > 0 && rendaFamiliar <= faixa3.rendaMax && valorImovel <= faixa3.tetoImovelMax) {
     faixaMcmv = "MCMV · Faixa 3";

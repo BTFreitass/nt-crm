@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Building2, Calculator, CheckCircle2, MessageCircle, Printer, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { formatarMoeda } from "@/lib/format";
+import { AVISO_SIMULACAO_FINANCIAMENTO, type PlanoEntradaMcmv } from "@/modules/financiamento/motor-mcmv";
 
 type Props = {
   sim: {
@@ -20,6 +21,7 @@ type Props = {
     faixaMcmv: string;
     primeiraParcelaSac: number;
     parcelaPrice: number;
+    planoEntrada?: PlanoEntradaMcmv | null;
     empresaNome: string;
     empresaCor: string | null;
     corretorNome: string;
@@ -30,6 +32,20 @@ type Props = {
 
 export function PropostaPublicaFinanciamento({ sim }: Props) {
   const [tabela, setTabela] = useState<"SAC" | "PRICE">("SAC");
+  const pctFinanciado = sim.valorImovel > 0 ? (sim.valorFinanciado / sim.valorImovel) * 100 : 0;
+  const pctRendaSac = sim.rendaFamiliar > 0 ? (sim.primeiraParcelaSac / sim.rendaFamiliar) * 100 : 0;
+  const pctRendaPrice = sim.rendaFamiliar > 0 ? (sim.parcelaPrice / sim.rendaFamiliar) * 100 : 0;
+  const alertasEnquadramento: string[] = [];
+  if (pctFinanciado > 80.1) {
+    alertasEnquadramento.push(
+      `O valor financiado representa ${pctFinanciado.toFixed(1)}% do imóvel (cota usual Caixa até 80%). Pode ser necessário reforçar entrada/FGTS.`,
+    );
+  }
+  if (sim.rendaFamiliar > 0 && Math.min(pctRendaSac, pctRendaPrice) > 30.5) {
+    alertasEnquadramento.push(
+      `A menor parcela estimada compromete ${Math.min(pctRendaSac, pctRendaPrice).toFixed(1)}% da renda familiar informada (limite usual de 30%).`,
+    );
+  }
 
   const telCorretor = sim.corretorTelefone?.replace(/\D/g, "") ?? "";
   const waHref =
@@ -130,6 +146,43 @@ export function PropostaPublicaFinanciamento({ sim }: Props) {
               </div>
             </div>
 
+            {sim.planoEntrada && (
+              <div className="rounded-xl border bg-slate-50 p-4 text-xs">
+                <p className="font-semibold text-slate-800">Plano de Parcelamento da Entrada (Construtora)</p>
+                <p className="mt-1 text-slate-700">
+                  Sinal / Ato: <strong>{formatarMoeda(sim.planoEntrada.sinal)}</strong>
+                  {sim.planoEntrada.qtdMensais > 0 && (
+                    <>
+                      {" · "}
+                      <strong>{sim.planoEntrada.qtdMensais}x</strong> mensais de{" "}
+                      <strong>{formatarMoeda(sim.planoEntrada.valorMensal)}</strong>
+                    </>
+                  )}
+                  {sim.planoEntrada.qtdIntermediarias > 0 && (
+                    <>
+                      {" · "}
+                      <strong>{sim.planoEntrada.qtdIntermediarias}x</strong> intermediárias de{" "}
+                      <strong>{formatarMoeda(sim.planoEntrada.valorIntermediaria)}</strong>
+                    </>
+                  )}
+                  {sim.planoEntrada.chaves > 0 && (
+                    <>
+                      {" · "}Chaves: <strong>{formatarMoeda(sim.planoEntrada.chaves)}</strong>
+                    </>
+                  )}
+                </p>
+              </div>
+            )}
+
+            {alertasEnquadramento.length > 0 && (
+              <div className="space-y-1 rounded-xl border border-amber-300 bg-amber-50 p-3.5 text-xs text-amber-900">
+                <p className="font-semibold">Observações de enquadramento</p>
+                {alertasEnquadramento.map((al, idx) => (
+                  <p key={idx}>• {al}</p>
+                ))}
+              </div>
+            )}
+
             {/* Comparativo resumido SAC x PRICE */}
             <div className="rounded-xl border bg-slate-50/70 p-4 text-xs">
               <p className="mb-2 flex items-center gap-1.5 font-semibold text-slate-800">
@@ -169,10 +222,7 @@ export function PropostaPublicaFinanciamento({ sim }: Props) {
 
             <div className="flex items-start gap-2 rounded-lg bg-slate-50 p-3 text-[11px] text-slate-500">
               <ShieldCheck className="mt-0.5 size-4 shrink-0 text-slate-400" />
-              <p>
-                Simulação estimativa para orientação comercial. Valores definitivos de taxa, subsídio, seguros MIP/DFI e
-                aprovação de crédito estão sujeitos à análise oficial da Caixa Econômica Federal / agente financeiro.
-              </p>
+              <p>{AVISO_SIMULACAO_FINANCIAMENTO}</p>
             </div>
           </div>
         </div>

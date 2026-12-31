@@ -2,6 +2,8 @@
 
 import { formatarMoeda } from "@/lib/format";
 import { corHexSegura, escaparHtml } from "@/lib/seguranca";
+import { AVISO_SIMULACAO_CONSORCIO } from "@/modules/consorcios/motor-pro";
+import { AVISO_SIMULACAO_FINANCIAMENTO } from "@/modules/financiamento/motor-mcmv";
 
 /** Abre uma janela de impressão timbrada (pronta para Salvar como PDF) com a proposta Caixa / MCMV. */
 export function imprimirPropostaCaixaPdf(dados: {
@@ -20,6 +22,7 @@ export function imprimirPropostaCaixaPdf(dados: {
   primeiraParcelaSac: number;
   ultimaParcelaSac: number;
   parcelaPrice: number;
+  dicas?: string[];
   planoEntrada?: {
     sinal: number;
     qtdMensais: number;
@@ -119,9 +122,19 @@ export function imprimirPropostaCaixaPdf(dados: {
         </div>`
           : ""
       }
+      ${
+        dados.dicas && dados.dicas.length > 0
+          ? `<div class="card" style="border-color:#f59e0b;background:#fffbeb;">
+          <div class="label" style="color:#92400e;">Observações de Enquadramento</div>
+          <div class="sub" style="color:#78350f;font-size:12px;margin-top:6px;">
+            ${dados.dicas.map((d) => `<div>• ${escaparHtml(d)}</div>`).join("")}
+          </div>
+        </div>`
+          : ""
+      }
     </div>
     <div class="rodape">
-      <span>Simulação estimativa sujeita à aprovação oficial do agente financeiro.</span>
+      <span>${escaparHtml(AVISO_SIMULACAO_FINANCIAMENTO)}</span>
       <span>Emitido em ${dataHoje}</span>
     </div>
   </div>
@@ -150,7 +163,9 @@ export function imprimirPropostaConsorcioPdf(dados: {
   parcelaDiluida12?: number;
   parcelaBaseReduzida?: number;
   lanceTotal: number;
+  desembolsoInicial?: number;
   taxaAdmPct: number;
+  avisos?: string[];
 }): boolean {
   const w = window.open("", "_blank", "width=920,height=780");
   if (!w) return false;
@@ -244,17 +259,28 @@ export function imprimirPropostaConsorcioPdf(dados: {
           <div class="val" style="color:#059669">${formatarMoeda(dados.creditoLiquido)}</div>
         </div>
         <div class="card">
-          <div class="label">Lance Planejado Total</div>
-          <div class="val">${formatarMoeda(dados.lanceTotal)}</div>
+          <div class="label">Desembolso Inicial (Lance próprio / Ágio)</div>
+          <div class="val">${formatarMoeda(dados.desembolsoInicial ?? 0)}</div>
+          <div class="sub">Lance planejado total: ${formatarMoeda(dados.lanceTotal)}</div>
         </div>
         <div class="card">
-          <div class="label">Prazo Total</div>
+          <div class="label">Prazo Efetivo</div>
           <div class="val">${dados.prazoMeses} meses</div>
         </div>
       </div>
+      ${
+        dados.avisos && dados.avisos.length > 0
+          ? `<div class="card" style="border-color:#f59e0b;background:#fffbeb;">
+          <div class="label" style="color:#92400e;">Avisos da Simulação</div>
+          <div class="sub" style="color:#78350f;font-size:12px;margin-top:6px;">
+            ${dados.avisos.map((a) => `<div>• ${escaparHtml(a)}</div>`).join("")}
+          </div>
+        </div>`
+          : ""
+      }
     </div>
     <div class="rodape">
-      <span>Condições estimativas sujeitas às regras vigentes do grupo e administradora.</span>
+      <span>${escaparHtml(AVISO_SIMULACAO_CONSORCIO)}</span>
       <span>Emitido em ${dataHoje}</span>
     </div>
   </div>

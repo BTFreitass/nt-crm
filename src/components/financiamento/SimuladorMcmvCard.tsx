@@ -22,7 +22,7 @@ import {
   criarSimulacaoFinanciamentoAction,
   listarSimulacoesFinanciamentoAction,
 } from "@/app/actions/financiamento";
-import { calcularSimulacaoMcmv } from "@/modules/financiamento/motor-mcmv";
+import { AVISO_SIMULACAO_FINANCIAMENTO, calcularSimulacaoMcmv } from "@/modules/financiamento/motor-mcmv";
 import type { SimulacaoFinanciamentoResumo } from "@/modules/financiamento/financiamento.service";
 import type { Perfil } from "@/generated/prisma/enums";
 import { formatarDataHora, formatarMoeda } from "@/lib/format";
@@ -110,15 +110,21 @@ export function SimuladorMcmvCard({
 
   const planoEntrada = useMemo(() => {
     const totalEntrada = Math.max(0, Number(entrada) || 0);
-    const sinal = Math.min(totalEntrada, Math.max(0, Number(sinalAto) || 0));
+    const sinal = Math.max(0, Number(sinalAto) || 0);
     const nInter = Math.max(0, Math.round(Number(qtdIntermediarias) || 0));
     const vInter = Math.max(0, Number(valorIntermediaria) || 0);
     const totalInter = nInter * vInter;
     const chaves = Math.max(0, Number(valorChaves) || 0);
-    const saldoMensais = Math.max(0, totalEntrada - sinal - totalInter - chaves);
-    const nMensais = Math.max(1, Math.round(Number(qtdMensaisEntrada) || 1));
-    const valorMensal = saldoMensais / nMensais;
-    return { totalEntrada, sinal, nMensais, valorMensal, saldoMensais, nInter, vInter, chaves };
+    const somaFixos = sinal + totalInter + chaves;
+    const excedente = somaFixos - totalEntrada;
+    const saldoMensais = Math.max(0, totalEntrada - somaFixos);
+    const nMensais = saldoMensais > 0 ? Math.max(1, Math.round(Number(qtdMensaisEntrada) || 1)) : 0;
+    const valorMensal = nMensais > 0 ? saldoMensais / nMensais : 0;
+    const erroSoma =
+      totalEntrada > 0 && excedente > 0.5
+        ? `A soma de Sinal + Intermediárias + Chaves (${formatarMoeda(somaFixos)}) excede a Entrada (${formatarMoeda(totalEntrada)}) em ${formatarMoeda(excedente)}.`
+        : null;
+    return { totalEntrada, sinal, nMensais, valorMensal, saldoMensais, nInter, vInter, chaves, erroSoma };
   }, [entrada, sinalAto, qtdMensaisEntrada, qtdIntermediarias, valorIntermediaria, valorChaves]);
 
   function montarUrl(token: string) {
@@ -147,10 +153,13 @@ export function SimuladorMcmvCard({
       `📉 1ª parcela SAC: *~${formatarMoeda(sim.primeiraParcelaSac)}/mês*`,
       `📊 Parcela PRICE: *~${formatarMoeda(sim.parcelaPrice)}/mês*`,
       planoEntrada.totalEntrada > 0
-        ? `🏗️ Entrada (${formatarMoeda(planoEntrada.totalEntrada)}): Sinal ${formatarMoeda(planoEntrada.sinal)} + ${planoEntrada.nMensais}x de ${formatarMoeda(planoEntrada.valorMensal)}${planoEntrada.nInter > 0 ? ` + ${planoEntrada.nInter}x intermed. de ${formatarMoeda(planoEntrada.vInter)}` : ""}${planoEntrada.chaves > 0 ? ` + Chaves ${formatarMoeda(planoEntrada.chaves)}` : ""}`
+        ? `🏗️ Entrada (${formatarMoeda(planoEntrada.totalEntrada)}): Sinal ${formatarMoeda(planoEntrada.sinal)}${planoEntrada.nMensais > 0 ? ` + ${planoEntrada.nMensais}x de ${formatarMoeda(planoEntrada.valorMensal)}` : ""}${planoEntrada.nInter > 0 ? ` + ${planoEntrada.nInter}x intermed. de ${formatarMoeda(planoEntrada.vInter)}` : ""}${planoEntrada.chaves > 0 ? ` + Chaves ${formatarMoeda(planoEntrada.chaves)}` : ""}`
         : null,
+      ...resultado.dicas.map((d) => `⚠️ ${d}`),
       "",
       `👉 Veja todos os detalhes aqui: ${url}`,
+      "",
+      `_${AVISO_SIMULACAO_FINANCIAMENTO}_`,
     ]
       .filter((l): l is string => l !== null)
       .join("\n");
@@ -163,6 +172,10 @@ export function SimuladorMcmvCard({
   }
 
   function salvarEGerarLink(enviarWhatsApp: boolean) {
+    if (planoEntrada.erroSoma) {
+      toast.error(planoEntrada.erroSoma);
+      return;
+    }
     startSalvando(async () => {
       const res = await criarSimulacaoFinanciamentoAction(perfil, {
         leadId,
@@ -180,6 +193,17 @@ export function SimuladorMcmvCard({
           subsidioManual: subsidioManual.trim() === "" ? null : Number(subsidioManual),
           taxaJurosManual: taxaManual.trim() === "" ? null : Number(taxaManual),
         },
+        planoEntrada:
+          planoEntrada.totalEntrada > 0
+            ? {
+                sinal: planoEntrada.sinal,
+                qtdMensais: planoEntrada.nMensais,
+                valorMensal: planoEntrada.valorMensal,
+                qtdIntermediarias: planoEntrada.nInter,
+                valorIntermediaria: planoEntrada.vInter,
+                chaves: planoEntrada.chaves,
+              }
+            : null,
       });
       if (!res.ok) {
         toast.error(res.erro);
@@ -355,6 +379,11 @@ export function SimuladorMcmvCard({
             <Input type="number" step="500" value={valorChaves} onChange={(e) => setValorChaves(e.target.value)} className="h-8 text-xs" />
           </div>
         </div>
+        {planoEntrada.erroSoma && (
+          <p className="rounded-md border border-destructive/40 bg-destructive/10 px-2.5 py-1.5 text-xs font-medium text-destructive">
+            {planoEntrada.erroSoma}
+          </p>
+        )}
       </div>
 
       {/* Ações */}
@@ -386,8 +415,9 @@ export function SimuladorMcmvCard({
               primeiraParcelaSac: resultado.primeiraParcelaSac,
               ultimaParcelaSac: resultado.ultimaParcelaSac,
               parcelaPrice: resultado.parcelaPrice,
+              dicas: resultado.dicas,
               planoEntrada:
-                planoEntrada.totalEntrada > 0
+                planoEntrada.totalEntrada > 0 && !planoEntrada.erroSoma
                   ? {
                       sinal: planoEntrada.sinal,
                       qtdMensais: planoEntrada.nMensais,

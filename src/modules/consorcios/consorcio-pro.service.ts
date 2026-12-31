@@ -696,13 +696,15 @@ export async function atualizarStatusComissaoConsorcio(
   if (!c) throw new ErroNegocio("Lançamento de comissão não encontrado.");
 
   const agora = new Date();
+  // 6.8: Só gera valor de estorno quando a comissão já havia sido paga anteriormente.
+  const jaEstavaPaga = c.status === "PAGA" || c.dataPagamento !== null;
   await prisma.comissaoConsorcio.update({
     where: { id: c.id },
     data: {
       status,
       dataRecebimento: status === "RECEBIDA" || status === "PAGA" ? (c.dataRecebimento ?? agora) : c.dataRecebimento,
       dataPagamento: status === "PAGA" ? agora : status === "PENDENTE" ? null : c.dataPagamento,
-      valorEstorno: status === "CANCELADA" ? c.valorPagar : 0,
+      valorEstorno: status === "CANCELADA" ? (jaEstavaPaga ? c.valorPagar : 0) : 0,
       motivoCancelamento: status === "CANCELADA" ? (motivoCancelamento?.trim() || "Cancelamento / estorno de cota") : null,
     },
   });

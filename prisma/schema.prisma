@@ -1773,6 +1773,7 @@ model SimulacaoFinanciamento {
   ultimaVisualizacaoEm   DateTime?
   historicoVisualizacoes Json?
   tempoPorSlide          Json?
+  planoEntrada           Json?
   criadoEm               DateTime  @default(now())
 
   empresa  Empresa @relation(fields: [empresaId], references: [id])

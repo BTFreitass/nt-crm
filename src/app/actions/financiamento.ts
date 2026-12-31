@@ -9,7 +9,7 @@ import {
   listarSimulacoesFinanciamento,
   type SimulacaoFinanciamentoResumo,
 } from "@/modules/financiamento/financiamento.service";
-import type { EntradaSimulacaoMcmv } from "@/modules/financiamento/motor-mcmv";
+import type { EntradaSimulacaoMcmv, PlanoEntradaMcmv } from "@/modules/financiamento/motor-mcmv";
 
 type Res<T> = { ok: true; data: T } | { ok: false; erro: string };
 
@@ -22,6 +22,7 @@ export async function criarSimulacaoFinanciamentoAction(
     clienteTelefone?: string | null;
     empreendimentoNome?: string | null;
     entradaCalculo: EntradaSimulacaoMcmv;
+    planoEntrada?: PlanoEntradaMcmv | null;
   },
 ): Promise<Res<SimulacaoFinanciamentoResumo>> {
   try {
@@ -52,6 +53,7 @@ export async function criarSimulacaoFinanciamentoAction(
       clienteTelefone: dados.clienteTelefone,
       empreendimentoNome: dados.empreendimentoNome,
       entradaCalculo: dados.entradaCalculo,
+      planoEntrada: dados.planoEntrada ?? null,
     });
     return { ok: true, data: criado };
   } catch (e) {
