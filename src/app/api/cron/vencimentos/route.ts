@@ -18,22 +18,70 @@ export async function GET(request: Request) {
       return NextResponse.json({ ok: false, erro: "Não autorizado." }, { status: 401 });
     }
   } else if (process.env.NODE_ENV === "production") {
+    await registrarLogSistema({
+      nivel: "ERROR",
+      categoria: "SEGURANCA",
+      modulo: "CronDiario",
+      acao: "cron_secret_ausente",
+      mensagem: "CRON_SECRET não configurada em produção — execução da rotina diária bloqueada.",
+      rota: "/api/cron/vencimentos",
+    });
     return NextResponse.json({ ok: false, erro: "CRON_SECRET não configurado." }, { status: 500 });
   }
 
-  const vencimentos = await processarVencimentos();
-  const diaria = await executarRotinaDiaria();
-  const resultado = { ...vencimentos, ...diaria };
+  // 5.2: Vencimentos e rotina diária correm em blocos isolados para que um erro em um não bloqueie o outro.
+  let vencimentos = {
+    reservasCanceladas: 0,
+    leadsProcessados: 0,
+    leadsRedistribuidos: 0,
+    empresasProcessadas: 0,
+    limiteTempoAtingido: false,
+    erros: [] as { tipo: string; id: string; empresaId: string; erro: string }[],
+  };
+  let erroVencimentos: string | null = null;
+  try {
+    vencimentos = await processarVencimentos();
+  } catch (e) {
+    erroVencimentos = e instanceof Error ? e.message : String(e);
+  }
 
-  void registrarLogSistema({
-    nivel: "INFO",
+  let diaria = {
+    aniversariantesNotificados: 0,
+    aniversariosWhatsAppEnviados: 0,
+    trialsAlertados: 0,
+    trialsExpirados: 0,
+    erros: [] as string[],
+  };
+  let erroDiaria: string | null = null;
+  try {
+    diaria = await executarRotinaDiaria();
+  } catch (e) {
+    erroDiaria = e instanceof Error ? e.message : String(e);
+  }
+
+  const totalErros =
+    vencimentos.erros.length +
+    diaria.erros.length +
+    (erroVencimentos ? 1 : 0) +
+    (erroDiaria ? 1 : 0);
+
+  const resultado = {
+    ...vencimentos,
+    ...diaria,
+    erroVencimentos,
+    erroDiaria,
+    totalErros,
+  };
+
+  await registrarLogSistema({
+    nivel: totalErros > 0 ? "WARN" : "INFO",
     categoria: "SISTEMA",
     modulo: "CronDiario",
     acao: "execucao_diaria",
-    mensagem: `Cron executado: ${resultado.reservasCanceladas} reserva(s), ${resultado.leadsProcessados} lead(s), ${resultado.aniversariantesNotificados} aniversário(s), ${resultado.trialsAlertados} trial(s).`,
+    mensagem: `Cron executado: ${resultado.reservasCanceladas} reserva(s), ${resultado.leadsProcessados} lead(s), ${resultado.aniversariantesNotificados} aniversário(s), ${resultado.trialsAlertados} trial(s)${totalErros > 0 ? ` · ${totalErros} erro(s)` : ""}.`,
     detalhes: JSON.stringify(resultado),
     rota: "/api/cron/vencimentos",
   });
 
-  return NextResponse.json({ ok: true, ...resultado });
+  return NextResponse.json({ ok: !erroVencimentos && !erroDiaria, ...resultado });
 }

@@ -58,7 +58,17 @@ export function PowerDialerEMassa({
         valor,
       });
       if (!r.ok) return void toast.error(r.erro);
-      toast.success(`${r.data.atualizados} lead(s) atualizados em massa!`);
+      if (r.data.falhas.length > 0) {
+        const resumoFalhas = r.data.falhas
+          .slice(0, 3)
+          .map((f) => `${f.nome ?? f.id}: ${f.motivo}`)
+          .join(" | ");
+        toast.warning(
+          `${r.data.atualizados} lead(s) atualizados; ${r.data.falhas.length} falharam (${resumoFalhas}).`,
+        );
+      } else {
+        toast.success(`${r.data.atualizados} lead(s) atualizados em massa!`);
+      }
       setSelecionados([]);
       setMassaAberto(false);
     });

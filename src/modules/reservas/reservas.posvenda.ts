@@ -46,6 +46,9 @@ export async function distratarVenda(ctx: Contexto, reservaId: string, dados: un
   exigirGestor(ctx);
   const d = distratoSchema.parse(dados);
   await prisma.$transaction(async (tx) => {
+    // 5.4: Trava a reserva e aplica updateMany condicional (distratadaEm IS NULL) exigindo count === 1
+    // para impedir distrato duplicado e estornos em dobro sob requisições simultâneas.
+    await tx.$queryRaw`SELECT id FROM "Reserva" WHERE id = ${reservaId} AND "empresaId" = ${ctx.empresaId} FOR UPDATE`;
     const r = await tx.reserva.findFirst({
       where: { AND: [escopoReserva(ctx), { id: reservaId }] },
       include: { situacao: true, unidade: true, repasse: { include: { situacao: true } }, comissoes: { include: { situacao: true } } },
@@ -54,10 +57,11 @@ export async function distratarVenda(ctx: Contexto, reservaId: string, dados: un
     if (!r.situacao.finaliza) throw new ErroNegocio("Distrato é para venda concluída. Para reserva em andamento, use o cancelamento.");
     if (r.distratadaEm) throw new ErroNegocio("Esta venda já foi distratada.");
 
-    await tx.reserva.update({
-      where: { id: reservaId },
+    const atualizado = await tx.reserva.updateMany({
+      where: { id: reservaId, empresaId: ctx.empresaId, distratadaEm: null },
       data: { distratadaEm: new Date(), motivoDistrato: d.motivo, valorDevolvido: d.valorDevolvido, multaDistrato: d.multa, ativa: false },
     });
+    if (atualizado.count !== 1) throw new ErroNegocio("Esta venda já foi distratada.");
     await registrarHistorico(tx, ctx, "Reserva", reservaId, "distrato", null, `${d.motivo} · devolução ${d.valorDevolvido} · multa ${d.multa}`);
 
     // Unidade

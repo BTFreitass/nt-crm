@@ -379,11 +379,21 @@ export async function atualizarCondicao(ctx: Contexto, id: string, dados: unknow
     await tx.reservaParcela.deleteMany({ where: { reservaId: id } });
     await tx.reservaParcela.createMany({ data: gerarParcelas(d.valorTotal, d.series, r.criadoEm).map((p) => ({ ...p, reservaId: id })) });
     const revogar = r.aprovada && !podeAprovarReserva(ctx);
-    await tx.reserva.update({ where: { id }, data: { valorTotal: d.valorTotal, ...(revogar ? { aprovada: false, alteradaAposAprovacao: true } : {}) } });
+    const novaValidade = revogar
+      ? new Date(Date.now() + (r.situacao.prazoHoras ?? VALIDADE_PADRAO_HORAS) * 3_600_000)
+      : undefined;
+    await tx.reserva.update({
+      where: { id },
+      data: {
+        valorTotal: d.valorTotal,
+        ...(revogar ? { aprovada: false, alteradaAposAprovacao: true, validadeAte: novaValidade } : {}),
+      },
+    });
     await registrarHistorico(tx, ctx, "Reserva", id, "valorTotal", String(r.valorTotal), String(d.valorTotal));
     await registrarHistorico(tx, ctx, "Reserva", id, "condição de pagamento", null, d.series.map((s) => `${s.tipo} ${s.percentual}% ${s.parcelas}x`).join(", "));
     if (revogar) {
       await registrarHistorico(tx, ctx, "Reserva", id, "aprovada", "sim", "não (alterada após aprovação)");
+      await registrarHistorico(tx, ctx, "Reserva", id, "validadeAte", r.validadeAte, novaValidade!);
       if (r.unidade.situacao === "EM_PROCESSO") await tx.unidade.update({ where: { id: r.unidadeId }, data: { situacao: "RESERVADA" } });
       await notificarGestores(tx, ctx, "Reserva alterada após aprovação", `Unidade ${r.unidade.numero}: revise e aprove de novo.`, `${PAINEIS.GESTOR.rota}/reservas/${id}`);
     }

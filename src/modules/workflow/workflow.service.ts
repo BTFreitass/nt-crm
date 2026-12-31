@@ -283,8 +283,30 @@ async function carregar(tx: Tx, ctx: Contexto, entidade: EntidadeWorkflow, id: s
   return { registro: { ...c, repasseConcluido }, situacao: c.situacao, responsavelId: c.corretorId, nome: c.reserva.pessoa.nome };
 }
 
+/** 5.3: Trava a linha da entidade com SELECT ... FOR UPDATE antes de validar transições simultâneas. */
+async function travarRegistroWorkflow(tx: Tx, empresaId: string, entidade: EntidadeWorkflow, id: string) {
+  switch (entidade) {
+    case "Lead":
+      await tx.$queryRaw`SELECT id FROM "Lead" WHERE id = ${id} AND "empresaId" = ${empresaId} FOR UPDATE`;
+      break;
+    case "PreCadastro":
+      await tx.$queryRaw`SELECT id FROM "PreCadastro" WHERE id = ${id} AND "empresaId" = ${empresaId} FOR UPDATE`;
+      break;
+    case "Reserva":
+      await tx.$queryRaw`SELECT id FROM "Reserva" WHERE id = ${id} AND "empresaId" = ${empresaId} FOR UPDATE`;
+      break;
+    case "Repasse":
+      await tx.$queryRaw`SELECT id FROM "Repasse" WHERE id = ${id} AND "empresaId" = ${empresaId} FOR UPDATE`;
+      break;
+    case "Comissao":
+      await tx.$queryRaw`SELECT id FROM "Comissao" WHERE id = ${id} AND "empresaId" = ${empresaId} FOR UPDATE`;
+      break;
+  }
+}
+
 export async function moverNaTransacao(tx: Tx, ctx: Contexto, entidade: EntidadeWorkflow, id: string, situacaoId: string) {
   const processo = PROCESSO_DA_ENTIDADE[entidade];
+  await travarRegistroWorkflow(tx, ctx.empresaId, entidade, id);
   const atual = await carregar(tx, ctx, entidade, id);
   if (!atual) throw new ErroNegocio(`${NOME_ENTIDADE[entidade]} não encontrado ou sem permissão.`.replace("Reserva não encontrado", "Reserva não encontrada").replace("Comissão não encontrado", "Comissão não encontrada"));
 

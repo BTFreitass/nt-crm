@@ -119,7 +119,11 @@ export async function processarWebhookLead(token: string, payload: unknown) {
   }
 
   const d = parsed.data;
+  const chaveLock = `wh-lead:${webhook.empresaId}:${d.cpf || d.telefone}`;
   const resultado = await prisma.$transaction(async (tx) => {
+    // 5.9: Serializa entregas simultâneas para a mesma empresa + CPF/telefone evitando Pessoa/Lead duplicados.
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${chaveLock}))`;
+
     let { pessoa } = await resolverPessoaCompativel(tx, webhook.empresaId, {
       cpf: d.cpf,
       telefone: d.telefone,
@@ -137,9 +141,9 @@ export async function processarWebhookLead(token: string, payload: unknown) {
       });
     }
 
-    // FUN-12: se a pessoa já tem lead ATIVO, registra nova interação no lead existente em vez de duplicar
+    // FUN-12 / Etapa 5.9: se a pessoa já tem lead ATIVO (nem cancelado nem venda concluída), registra interação sem duplicar
     const leadAtivo = await tx.lead.findFirst({
-      where: { empresaId: webhook.empresaId, pessoaId: pessoa.id, situacao: { cancela: false } },
+      where: { empresaId: webhook.empresaId, pessoaId: pessoa.id, situacao: { cancela: false, finaliza: false } },
       orderBy: { atualizadoEm: "desc" },
       include: { corretor: { select: { id: true, nome: true, imobiliariaId: true } } },
     });
@@ -262,6 +266,18 @@ export async function processarWebhookLead(token: string, payload: unknown) {
         })
       )?.id ??
       null;
+    if (autorInteracaoId) {
+      await registrarHistorico(
+        tx,
+        { empresaId: webhook.empresaId, usuarioId: autorInteracaoId },
+        "Lead",
+        lead.id,
+        reativado ? "reativado (webhook)" : "criado (webhook)",
+        reativado ? "Perdido" : null,
+        `${webhook.origem}${corretorFinalNome ? ` · ${corretorFinalNome}` : ""}`,
+      );
+    }
+
     if (autorInteracaoId && (d.mensagem || reativado)) {
       await tx.interacao.create({
         data: {

@@ -6,9 +6,11 @@ import { exigirContexto } from "@/lib/auth";
 import { PAINEIS } from "@/lib/paineis";
 import { prisma } from "@/lib/prisma";
 import { ErroNegocio, executar, type Resultado } from "@/lib/result";
-import { escopoLead, escopoPreCadastro, escopoUsuario } from "@/lib/scope";
+import { escopoLead, escopoPreCadastro } from "@/lib/scope";
 import { registrarHistorico } from "@/modules/historico/historico.service";
+import { transferirLead } from "@/modules/leads/leads.service";
 import { ehEtapaBloqueadaParaCorretor, mensagemBloqueioCorretor } from "@/modules/workflow/bloqueio-corretor";
+import { mover } from "@/modules/workflow/workflow.service";
 
 /** Item 8: Atualiza etiquetas (tags) de um Lead ou Pré-cadastro. */
 export async function atualizarEtiquetasAction(
@@ -59,7 +61,9 @@ export async function atualizarEtiquetasAction(
   });
 }
 
-/** Item 16: Ações em massa nos Leads (aplicar etiqueta, mover situação ou transferir corretor). */
+export type FalhaAcaoMassa = { id: string; nome?: string; motivo: string };
+
+/** Item 16 / Etapa 5.6: Ações em massa nos Leads respeitando mover() e transferirLead() individualmente e devolvendo resumo. */
 export async function acaoEmMassaLeadsAction(
   perfil: Perfil,
   dados: {
@@ -67,80 +71,60 @@ export async function acaoEmMassaLeadsAction(
     acao: "ETIQUETA" | "SITUACAO" | "CORRETOR";
     valor: string;
   },
-): Promise<Resultado<{ atualizados: number }>> {
+): Promise<Resultado<{ atualizados: number; falhas: FalhaAcaoMassa[] }>> {
   return executar(async () => {
     const ctx = await exigirContexto(perfil);
     const ids = Array.from(new Set(dados.leadIds.filter(Boolean))).slice(0, 100);
     if (ids.length === 0) throw new ErroNegocio("Selecione pelo menos um lead.");
 
     if (dados.acao === "SITUACAO") {
-      const sit = await prisma.workflowSituacao.findFirst({
-        where: { id: dados.valor, empresaId: ctx.empresaId, processo: "LEAD", ativa: true },
-        select: { id: true, nome: true, finaliza: true, cancela: true },
-      });
-      if (!sit) throw new ErroNegocio("Situação inválida.");
-      if (ctx.perfil === "CORRETOR" && !ctx.superAdmin && ehEtapaBloqueadaParaCorretor(sit)) {
-        throw new ErroNegocio(mensagemBloqueioCorretor(sit.nome, "moverPara"));
-      }
-      const leadsAlvo = await prisma.lead.findMany({
+      const leadsInfo = await prisma.lead.findMany({
         where: { AND: [escopoLead(ctx), { id: { in: ids } }] },
-        select: { id: true, situacaoId: true, situacao: { select: { nome: true, finaliza: true, cancela: true } } },
+        select: { id: true, pessoa: { select: { nome: true } } },
       });
-      if (ctx.perfil === "CORRETOR" && !ctx.superAdmin) {
-        const bloqueado = leadsAlvo.find((l) => ehEtapaBloqueadaParaCorretor(l.situacao));
-        if (bloqueado) {
-          throw new ErroNegocio(mensagemBloqueioCorretor(bloqueado.situacao.nome, "mexer"));
+      const nomes = new Map(leadsInfo.map((l) => [l.id, l.pessoa.nome]));
+      let atualizados = 0;
+      const falhas: FalhaAcaoMassa[] = [];
+
+      for (const leadId of ids) {
+        try {
+          const r = await mover(ctx, "Lead", leadId, dados.valor);
+          if (r.mudou) atualizados++;
+        } catch (e) {
+          falhas.push({
+            id: leadId,
+            nome: nomes.get(leadId),
+            motivo: e instanceof Error ? e.message : "Não foi possível mover este lead.",
+          });
         }
       }
-      const alteraveis = leadsAlvo.filter((l) => l.situacaoId !== sit.id);
-      if (alteraveis.length > 0) {
-        await prisma.$transaction(async (tx) => {
-          await tx.lead.updateMany({
-            where: { id: { in: alteraveis.map((l) => l.id) }, empresaId: ctx.empresaId },
-            data: { situacaoId: sit.id },
-          });
-          for (const l of alteraveis) {
-            await registrarHistorico(tx, ctx, "Lead", l.id, "situacao", l.situacao.nome, sit.nome);
-          }
-        });
-      }
       revalidatePath(PAINEIS[perfil].rota, "layout");
-      return { atualizados: alteraveis.length };
+      return { atualizados, falhas };
     }
 
     if (dados.acao === "CORRETOR") {
-      if (
-        !ctx.superAdmin &&
-        ctx.perfil !== "GESTOR" &&
-        ctx.perfil !== "COORDENADOR" &&
-        ctx.perfil !== "IMOBILIARIA"
-      ) {
-        throw new ErroNegocio("Somente Gestor, Coordenador ou Imobiliária podem transferir leads em massa.");
-      }
-      const destino = await prisma.usuario.findFirst({
-        where: { AND: [escopoUsuario(ctx), { id: dados.valor, ativo: true }] },
-        select: { id: true, nome: true, imobiliariaId: true },
-      });
-      if (!destino) {
-        throw new ErroNegocio("Corretor de destino inválido, inativo ou fora do seu escopo.");
-      }
-      const leadsAlvo = await prisma.lead.findMany({
+      const leadsInfo = await prisma.lead.findMany({
         where: { AND: [escopoLead(ctx), { id: { in: ids } }] },
-        select: { id: true, corretorId: true, corretor: { select: { nome: true } } },
+        select: { id: true, pessoa: { select: { nome: true } } },
       });
-      if (leadsAlvo.length > 0) {
-        await prisma.$transaction(async (tx) => {
-          await tx.lead.updateMany({
-            where: { id: { in: leadsAlvo.map((l) => l.id) }, empresaId: ctx.empresaId },
-            data: { corretorId: destino.id, imobiliariaId: destino.imobiliariaId },
+      const nomes = new Map(leadsInfo.map((l) => [l.id, l.pessoa.nome]));
+      let atualizados = 0;
+      const falhas: FalhaAcaoMassa[] = [];
+
+      for (const leadId of ids) {
+        try {
+          await transferirLead(ctx, leadId, dados.valor);
+          atualizados++;
+        } catch (e) {
+          falhas.push({
+            id: leadId,
+            nome: nomes.get(leadId),
+            motivo: e instanceof Error ? e.message : "Não foi possível transferir este lead.",
           });
-          for (const l of leadsAlvo) {
-            await registrarHistorico(tx, ctx, "Lead", l.id, "corretor", l.corretor?.nome ?? null, destino.nome);
-          }
-        });
+        }
       }
       revalidatePath(PAINEIS[perfil].rota, "layout");
-      return { atualizados: leadsAlvo.length };
+      return { atualizados, falhas };
     }
 
     // ETIQUETA
@@ -148,17 +132,19 @@ export async function acaoEmMassaLeadsAction(
     if (!tag) throw new ErroNegocio("Informe a etiqueta.");
     const leads = await prisma.lead.findMany({
       where: { AND: [escopoLead(ctx), { id: { in: ids } }] },
-      select: { id: true, tags: true, situacao: { select: { nome: true, finaliza: true, cancela: true } } },
+      select: { id: true, tags: true, pessoa: { select: { nome: true } }, situacao: { select: { nome: true, finaliza: true, cancela: true } } },
     });
-    if (ctx.perfil === "CORRETOR" && !ctx.superAdmin) {
-      const bloqueado = leads.find((l) => ehEtapaBloqueadaParaCorretor(l.situacao));
-      if (bloqueado) {
-        throw new ErroNegocio(mensagemBloqueioCorretor(bloqueado.situacao.nome, "mexer"));
+    const falhas: FalhaAcaoMassa[] = [];
+    const alteraveis = leads.filter((l) => {
+      if (ctx.perfil === "CORRETOR" && !ctx.superAdmin && ehEtapaBloqueadaParaCorretor(l.situacao)) {
+        falhas.push({ id: l.id, nome: l.pessoa.nome, motivo: mensagemBloqueioCorretor(l.situacao.nome, "mexer") });
+        return false;
       }
-    }
-    if (leads.length > 0) {
+      return true;
+    });
+    if (alteraveis.length > 0) {
       await prisma.$transaction(async (tx) => {
-        for (const l of leads) {
+        for (const l of alteraveis) {
           const novas = Array.from(new Set([...l.tags, tag])).slice(0, 10);
           await tx.lead.update({
             where: { id: l.id },
@@ -169,6 +155,6 @@ export async function acaoEmMassaLeadsAction(
       });
     }
     revalidatePath(PAINEIS[perfil].rota, "layout");
-    return { atualizados: leads.length };
+    return { atualizados: alteraveis.length, falhas };
   });
 }

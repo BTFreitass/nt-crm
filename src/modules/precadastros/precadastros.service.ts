@@ -13,6 +13,7 @@ import { checklistDocumentos, listarDocumentos, podeAvaliarDocumentos } from "@/
 import { opcoesEmpreendimentos } from "@/modules/empreendimentos/empreendimentos.service";
 import { dadosPreCadastroSchema, filtroPreCadastrosSchema, novoPreCadastroSchema, parecerSchema } from "./precadastros.schema";
 import { combinarEstadoCivilComRegime, dadosPessoaSchema } from "@/modules/leads/leads.schema";
+import { listarCorretores } from "@/modules/leads/leads.service";
 
 export const POR_PAGINA = 25;
 export const podeDarParecer = (ctx: Contexto) => ctx.perfil === "GESTOR" || ctx.perfil === "CORRESPONDENTE";
@@ -400,9 +401,14 @@ export async function transferirCorretorPreCadastro(ctx: Contexto, id: string, n
     throw new ErroNegocio("Este cliente já está vinculado a este corretor.");
   }
 
+  // 5.7: Valida corretor de destino com listarCorretores(ctx) (respeita imobiliária do coordenador)
+  const corretoresPermitidos = await listarCorretores(ctx);
+  const corretorPermitido = corretoresPermitidos.find((c) => c.id === novoCorretorId);
+  if (!corretorPermitido) throw new ErroNegocio("Corretor de destino inválido, inativo ou fora do seu escopo.");
+
   const novoCorretor = await prisma.usuario.findFirst({
     where: { id: novoCorretorId, empresaId: ctx.empresaId, ativo: true },
-    select: { id: true, nome: true },
+    select: { id: true, nome: true, imobiliariaId: true },
   });
   if (!novoCorretor) throw new ErroNegocio("Corretor de destino inválido ou inativo.");
 
@@ -423,7 +429,7 @@ export async function transferirCorretorPreCadastro(ctx: Contexto, id: string, n
     if (pc.leadId) {
       await tx.lead.updateMany({
         where: { id: pc.leadId, empresaId: ctx.empresaId },
-        data: { corretorId: novoCorretor.id },
+        data: { corretorId: novoCorretor.id, imobiliariaId: novoCorretor.imobiliariaId },
       });
       await tx.preCadastro.updateMany({
         where: { leadId: pc.leadId, empresaId: ctx.empresaId },

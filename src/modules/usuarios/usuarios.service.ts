@@ -66,7 +66,16 @@ export async function salvarUsuarioComSenha(
 
   if (ctx.perfil === "IMOBILIARIA" || ctx.perfil === "COORDENADOR") {
     if (d.perfis.some((p) => p !== "CORRETOR")) throw new ErroNegocio("Seu perfil cadastra apenas corretores.");
-    d.imobiliariaId = ctx.imobiliariaId;
+    // 5.8: Coordenador da matriz (imobiliariaId === null) preserva a imobiliária atual do corretor ao editar.
+    if (ctx.perfil === "COORDENADOR" && !ctx.imobiliariaId && id) {
+      const existente = await prisma.usuario.findFirst({
+        where: { id, empresaId: ctx.empresaId },
+        select: { imobiliariaId: true },
+      });
+      d.imobiliariaId = existente?.imobiliariaId ?? d.imobiliariaId ?? null;
+    } else {
+      d.imobiliariaId = ctx.imobiliariaId;
+    }
     d.correspondenteId = null;
   }
   if (ctx.perfil === "CORRESPONDENTE") {

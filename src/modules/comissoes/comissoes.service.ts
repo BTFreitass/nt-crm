@@ -173,16 +173,27 @@ export async function informarNotaFiscal(ctx: Contexto, id: string, numero: stri
 /** Pagamento em lote (gestor): grava a data, cria o lote e move todas para a situação que finaliza. */
 export async function pagarEmLote(ctx: Contexto, ids: string[], descricao: string, dataPagamento: string) {
   exigirGestor(ctx);
-  if (!ids.length) throw new ErroNegocio("Selecione as comissões.");
+  const idsUnicos = Array.from(new Set(ids.filter(Boolean))).sort();
+  if (!idsUnicos.length) throw new ErroNegocio("Selecione as comissões.");
   if (descricao.trim().length < 3) throw new ErroNegocio("Descreva o lote (ex.: Comissões dezembro).");
   const dataPg = new Date(`${dataPagamento}T12:00:00-03:00`);
   if (Number.isNaN(dataPg.getTime())) throw new ErroNegocio("Data de pagamento inválida.");
   const paga = await prisma.workflowSituacao.findFirst({ where: { empresaId: ctx.empresaId, processo: "COMISSAO", finaliza: true, ativa: true }, orderBy: { ordem: "asc" } });
   if (!paga) throw new ErroNegocio("Configure a situação de comissão paga no workflow.");
   return prisma.$transaction(async (tx) => {
-    const comissoes = await tx.comissao.findMany({ where: { AND: [escopoComissao(ctx), { id: { in: ids } }] }, include: { situacao: true } });
-    if (comissoes.length !== ids.length) throw new ErroNegocio("Há comissões inválidas na seleção.");
-    const encerrada = comissoes.find((c) => c.situacao.finaliza || c.situacao.cancela);
+    // 5.5: Trava todas as comissões em ordem determinística (evita deadlock e pagamento em lote duplicado)
+    await tx.$queryRaw`
+      SELECT id FROM "Comissao"
+      WHERE "empresaId" = ${ctx.empresaId} AND id = ANY(${idsUnicos}::text[])
+      ORDER BY id
+      FOR UPDATE
+    `;
+    const comissoes = await tx.comissao.findMany({
+      where: { AND: [escopoComissao(ctx), { id: { in: idsUnicos } }] },
+      include: { situacao: true },
+    });
+    if (comissoes.length !== idsUnicos.length) throw new ErroNegocio("Há comissões inválidas na seleção.");
+    const encerrada = comissoes.find((c) => c.situacao.finaliza || c.situacao.cancela || c.pagoEm !== null || c.loteId !== null);
     if (encerrada) throw new ErroNegocio("Há comissões já pagas ou canceladas na seleção.");
     const total = comissoes.reduce((a, c) => a + Number(c.valor), 0);
     const lote = await tx.pagamentoLote.create({ data: { empresaId: ctx.empresaId, descricao: descricao.trim(), dataPagamento: dataPg, total, criadoPorId: ctx.usuarioId } });

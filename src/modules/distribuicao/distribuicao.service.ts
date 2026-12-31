@@ -143,6 +143,14 @@ export async function sortearCorretorNaTransacao(
   empresaId: string,
   alvo: { empreendimentoId?: string | null; origem?: string | null },
 ): Promise<{ filaId: string; filaNome: string; corretorId: string; corretorNome: string; imobiliariaId: string | null } | null> {
+  // 5.9: Trava as filas ativas da empresa (ordem determinística) para evitar sorteios simultâneos repetidos.
+  await tx.$queryRaw`
+    SELECT id FROM "FilaDistribuicao"
+    WHERE "empresaId" = ${empresaId} AND ativa = true
+    ORDER BY id
+    FOR UPDATE
+  `;
+
   const filas = await tx.filaDistribuicao.findMany({
     where: { empresaId, ativa: true },
     include: {
