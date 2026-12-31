@@ -53,6 +53,7 @@ export async function criarComparadorProposta(ctx: Contexto, dados: unknown) {
       clienteNome: d.clienteNome,
       tipo: d.tipo,
       itens: d.itens as unknown as Prisma.InputJsonValue,
+      expiraEm: new Date(Date.now() + 30 * 86_400_000),
     },
     select: { id: true, tokenPublico: true },
   });
@@ -64,6 +65,7 @@ export async function obterComparadorPublico(token: string) {
     where: { tokenPublico: token },
   });
   if (!comp) return null;
+  if (comp.revogadoEm || (comp.expiraEm && comp.expiraEm < new Date())) return null;
 
   const [empresa, corretor] = await Promise.all([
     prisma.empresa.findUnique({

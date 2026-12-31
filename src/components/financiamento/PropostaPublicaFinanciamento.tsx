@@ -11,7 +11,6 @@ type Props = {
     clienteNome: string;
     empreendimentoNome: string | null;
     valorImovel: number;
-    rendaFamiliar: number;
     entrada: number;
     fgts: number;
     subsidio: number;
@@ -22,6 +21,7 @@ type Props = {
     primeiraParcelaSac: number;
     parcelaPrice: number;
     planoEntrada?: PlanoEntradaMcmv | null;
+    comprometimentoRendaPct?: number | null;
     empresaNome: string;
     empresaCor: string | null;
     corretorNome: string;
@@ -33,17 +33,15 @@ type Props = {
 export function PropostaPublicaFinanciamento({ sim }: Props) {
   const [tabela, setTabela] = useState<"SAC" | "PRICE">("SAC");
   const pctFinanciado = sim.valorImovel > 0 ? (sim.valorFinanciado / sim.valorImovel) * 100 : 0;
-  const pctRendaSac = sim.rendaFamiliar > 0 ? (sim.primeiraParcelaSac / sim.rendaFamiliar) * 100 : 0;
-  const pctRendaPrice = sim.rendaFamiliar > 0 ? (sim.parcelaPrice / sim.rendaFamiliar) * 100 : 0;
   const alertasEnquadramento: string[] = [];
   if (pctFinanciado > 80.1) {
     alertasEnquadramento.push(
       `O valor financiado representa ${pctFinanciado.toFixed(1)}% do imóvel (cota usual Caixa até 80%). Pode ser necessário reforçar entrada/FGTS.`,
     );
   }
-  if (sim.rendaFamiliar > 0 && Math.min(pctRendaSac, pctRendaPrice) > 30.5) {
+  if (sim.comprometimentoRendaPct !== null && sim.comprometimentoRendaPct !== undefined && sim.comprometimentoRendaPct > 30.5) {
     alertasEnquadramento.push(
-      `A menor parcela estimada compromete ${Math.min(pctRendaSac, pctRendaPrice).toFixed(1)}% da renda familiar informada (limite usual de 30%).`,
+      `A menor parcela estimada compromete ${sim.comprometimentoRendaPct.toFixed(1)}% da renda familiar informada (limite usual de 30%).`,
     );
   }
 

@@ -2,7 +2,7 @@
 
 const CHAVES_SENSIVEIS = /(senha|password|token|secret|authorization|apikey|api_key|cookie|totp)/gi;
 
-/** Remove/mascara possíveis segredos ou senhas antes de gravar em log. */
+/** Remove/mascara possíveis segredos, senhas e CPFs antes de gravar em log (Etapa 8.3). */
 export function sanitizarTextoLog(texto: string | null | undefined, maxLen = 2000): string | null {
   if (!texto) return null;
   const limpo = texto
@@ -11,7 +11,11 @@ export function sanitizarTextoLog(texto: string | null | undefined, maxLen = 200
       '$1"[OCULTO]"',
     )
     .replace(/(Bearer\s+)[A-Za-z0-9._~+/=-]+/gi, "$1[OCULTO]")
-    .replace(new RegExp(`(${CHAVES_SENSIVEIS.source}\\s*=\\s*)[^&\\s,;]+`, "gi"), "$1[OCULTO]");
+    .replace(new RegExp(`(${CHAVES_SENSIVEIS.source}\\s*=\\s*)[^&\\s,;]+`, "gi"), "$1[OCULTO]")
+    // Etapa 8.3: mascara CPFs formatados (000.000.000-00) e campos JSON/query cpf
+    .replace(/\b\d{3}\.\d{3}\.\d{3}-\d{2}\b/g, "***.***.***-**")
+    .replace(/("(?:cpf|cpfConjuge|signatarioCpf|clienteCpf)"\s*:\s*")[^"]*(")/gi, "$1***.***.***-**$2")
+    .replace(/\b(cpf\s*[=:]\s*)\d{11}\b/gi, "$1***.***.***-**");
   return limpo.length > maxLen ? `${limpo.slice(0, maxLen)}…` : limpo;
 }
 

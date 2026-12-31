@@ -485,16 +485,18 @@ export async function transferirCorretorPreCadastro(ctx: Contexto, id: string, n
   });
 }
 
-/** Exclui definitivamente um pré-cadastro / pasta (somente Gestor ou Super-Admin). */
+/** Exclui definitivamente um pré-cadastro / pasta (somente Gestor ou Super-Admin) e remove seus arquivos do storage. */
 export async function excluirPreCadastro(ctx: Contexto, id: string) {
   if (ctx.perfil !== "GESTOR" && !ctx.superAdmin) {
     throw new ErroNegocio("Somente Gestor ou Super-Admin podem excluir pastas de pré-cadastro.");
   }
-  return prisma.$transaction(async (tx) => {
+  const urlsParaApagar: string[] = [];
+
+  await prisma.$transaction(async (tx) => {
     const pc = await tx.preCadastro.findFirst({
       where: { id, empresaId: ctx.empresaId },
       include: {
-        pessoa: { select: { nome: true } },
+        pessoa: { select: { id: true, nome: true } },
         reservas: { select: { id: true }, take: 1 },
       },
     });
@@ -502,9 +504,65 @@ export async function excluirPreCadastro(ctx: Contexto, id: string) {
     if (pc.reservas.length > 0) {
       throw new ErroNegocio("Este pré-cadastro possui reserva vinculada e não pode ser excluído.");
     }
+
+    const [docs, msgs] = await Promise.all([
+      tx.documento.findMany({
+        where: { empresaId: ctx.empresaId, entidade: "PreCadastro", entidadeId: id },
+        select: { url: true },
+      }),
+      tx.mensagem.findMany({
+        where: { empresaId: ctx.empresaId, entidade: "PreCadastro", entidadeId: id, anexoUrl: { not: null } },
+        select: { anexoUrl: true },
+      }),
+    ]);
+    for (const d of docs) urlsParaApagar.push(d.url);
+    for (const m of msgs) if (m.anexoUrl) urlsParaApagar.push(m.anexoUrl);
+
+    await tx.envioDocumentoToken.deleteMany({ where: { empresaId: ctx.empresaId, preCadastroId: id } });
+    await tx.assinaturaDocumento.deleteMany({ where: { empresaId: ctx.empresaId, preCadastroId: id } });
+    await tx.simulacaoFinanciamento.deleteMany({ where: { empresaId: ctx.empresaId, preCadastroId: id } });
     await tx.documento.deleteMany({ where: { empresaId: ctx.empresaId, entidade: "PreCadastro", entidadeId: id } });
     await tx.mensagem.deleteMany({ where: { empresaId: ctx.empresaId, entidade: "PreCadastro", entidadeId: id } });
     await tx.preCadastro.delete({ where: { id } });
-    await registrarHistorico(tx, ctx, "PreCadastro", id, "excluido", pc.pessoa.nome, null);
+
+    // Etapa 8.1: só remove Pessoa se não houver outros vínculos
+    const [leads, pcs, reservas, assoc, chamados, pesquisas, usuarios] = await Promise.all([
+      tx.lead.count({ where: { empresaId: ctx.empresaId, pessoaId: pc.pessoaId } }),
+      tx.preCadastro.count({ where: { empresaId: ctx.empresaId, pessoaId: pc.pessoaId } }),
+      tx.reserva.count({ where: { empresaId: ctx.empresaId, pessoaId: pc.pessoaId } }),
+      tx.reservaAssociado.count({ where: { pessoaId: pc.pessoaId } }),
+      tx.chamadoAssistencia.count({ where: { empresaId: ctx.empresaId, pessoaId: pc.pessoaId } }),
+      tx.pesquisaSatisfacao.count({ where: { empresaId: ctx.empresaId, pessoaId: pc.pessoaId } }),
+      tx.usuario.count({ where: { empresaId: ctx.empresaId, pessoaId: pc.pessoaId } }),
+    ]);
+    if (leads + pcs + reservas + assoc + chamados + pesquisas + usuarios === 0) {
+      await tx.pessoa.delete({ where: { id: pc.pessoaId } });
+    }
+
+    await registrarHistorico(tx, ctx, "PreCadastro", id, "excluido", "pré-cadastro removido", null);
   });
+
+  if (urlsParaApagar.length > 0) {
+    const { apagarArquivo } = await import("@/lib/storage");
+    const { registrarLogSistema } = await import("@/modules/auditoria/auditoria.service");
+    const unicas = Array.from(new Set(urlsParaApagar));
+    const resultados = await Promise.allSettled(unicas.map((u) => apagarArquivo(u)));
+    resultados.forEach((r, idx) => {
+      if (r.status === "rejected") {
+        void registrarLogSistema({
+          empresaId: ctx.empresaId,
+          usuarioId: ctx.usuarioId,
+          perfil: ctx.perfil,
+          nivel: "ERROR",
+          categoria: "SISTEMA",
+          modulo: "Storage",
+          acao: "falha_exclusao_arquivo",
+          entidade: "PreCadastro",
+          entidadeId: id,
+          mensagem: "Falha ao remover arquivo do storage após exclusão de pré-cadastro (marcado para nova tentativa).",
+          detalhes: `url=${unicas[idx]} | erro=${r.reason instanceof Error ? r.reason.message : String(r.reason)}`,
+        });
+      }
+    });
+  }
 }

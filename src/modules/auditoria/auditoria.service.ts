@@ -76,6 +76,42 @@ export async function registrarLogSistema(dados: NovoLogSistema): Promise<void> 
   }
 }
 
+/**
+ * Etapa 8.3: Expurgo automático de logs técnicos (WebhookLog, IntegracaoLog, AnaliseIA, LogSistema)
+ * com retenção configurável via `DIAS_RETENCAO_LOGS` (padrão 90 dias, mínimo 7 dias).
+ */
+export async function expurgarLogsAntigos(opts?: {
+  diasRetencao?: number;
+  agora?: Date;
+}): Promise<{
+  diasRetencao: number;
+  webhookLogs: number;
+  integracaoLogs: number;
+  analisesIa: number;
+  logsSistema: number;
+}> {
+  const envDias = Number(process.env.DIAS_RETENCAO_LOGS ?? "");
+  const diasBruto = opts?.diasRetencao ?? (Number.isFinite(envDias) && envDias > 0 ? envDias : 90);
+  const diasRetencao = Math.max(7, Math.floor(diasBruto));
+  const agora = opts?.agora ?? new Date();
+  const corte = new Date(agora.getTime() - diasRetencao * 86_400_000);
+
+  const [wh, intLog, ia, sys] = await Promise.all([
+    prisma.webhookLog.deleteMany({ where: { criadoEm: { lt: corte } } }),
+    prisma.integracaoLog.deleteMany({ where: { criadoEm: { lt: corte } } }),
+    prisma.analiseIA.deleteMany({ where: { criadoEm: { lt: corte } } }),
+    prisma.logSistema.deleteMany({ where: { criadoEm: { lt: corte } } }),
+  ]);
+
+  return {
+    diasRetencao,
+    webhookLogs: wh.count,
+    integracaoLogs: intLog.count,
+    analisesIa: ia.count,
+    logsSistema: sys.count,
+  };
+}
+
 export interface FiltrosAuditoria {
   aba?: "todos" | "alteracoes" | "seguranca" | "erros" | "integracoes";
   empresaId?: string;

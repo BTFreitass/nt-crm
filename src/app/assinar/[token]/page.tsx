@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { mascararCpf } from "@/lib/format";
 import { obterDocumentoPorToken } from "@/modules/assinatura/assinatura.service";
 import { estiloMarcaWhiteLabel } from "@/lib/cor-marca";
 import { MarcaEmpresaPublica } from "@/components/shared/MarcaEmpresaPublica";
@@ -44,7 +43,7 @@ export default async function AssinarPublicoPage({ params }: { params: Promise<{
               token={doc.token}
               status={cancelado ? "CANCELADO" : expirado ? "EXPIRADO" : doc.status}
               signatarioNome={doc.signatarioNome}
-              signatarioCpfMascarado={doc.signatarioCpf ? mascararCpf(doc.signatarioCpf) : null}
+              signatarioCpfMascarado={doc.signatarioCpf}
               hashSha256={doc.hashSha256}
               assinadoEm={doc.assinadoEm ? doc.assinadoEm.toISOString() : null}
               assinaturaIp={doc.assinaturaIp}

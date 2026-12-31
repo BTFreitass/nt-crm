@@ -158,6 +158,7 @@ export async function salvarSimulacaoConsorcio(
   const criada = await prisma.simulacaoConsorcio.create({
     data: {
       ...payload,
+      expiraEm: new Date(Date.now() + 30 * 86_400_000),
       empresaId: ctx.empresaId,
       corretorId: ctx.usuarioId,
       tokenPublico,
@@ -264,6 +265,7 @@ export async function obterSimulacaoPublicaERegistrarAbertura(token: string, reg
     },
   });
   if (!s) return null;
+  if (s.revogadoEm || (s.expiraEm && s.expiraEm < new Date())) return null;
 
   if (registrar) {
     const agora = new Date();

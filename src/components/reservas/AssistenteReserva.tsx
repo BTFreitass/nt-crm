@@ -7,7 +7,7 @@ import { toast } from "sonner";
 import type { Perfil } from "@/generated/prisma/enums";
 import { criarReservaAction } from "@/app/actions/reservas";
 import { executarAcaoSegura } from "@/lib/acao-segura";
-import { formatarCpf, formatarMoeda, formatarTelefone } from "@/lib/format";
+import { formatarMoeda, formatarTelefone } from "@/lib/format";
 import { NOME_SITUACAO_UNIDADE } from "@/modules/empreendimentos/empreendimentos.regras";
 import { cn } from "@/lib/utils";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -183,7 +183,7 @@ export function AssistenteReserva({
                           <span>
                             <span className="font-medium">{l.nome}</span>
                             <span className="block text-xs text-muted-foreground">
-                              {formatarTelefone(l.telefone)} {l.cpf ? `· CPF ${formatarCpf(l.cpf)}` : "· sem CPF"}
+                              {formatarTelefone(l.telefone)} {l.cpf ? `· CPF ${l.cpf}` : "· sem CPF"}
                             </span>
                           </span>
                           {l.mesmoEmpreendimento && <span className="text-xs text-muted-foreground">interessado neste empreendimento</span>}

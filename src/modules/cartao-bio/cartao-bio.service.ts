@@ -185,6 +185,13 @@ export async function obterCartaoBioPublico(slug: string): Promise<CartaoBioDado
   });
   if (!cartao || !cartao.ativo) return null;
 
+  // Etapa 8.10: se o dono do cartão foi excluído ou desativado, tira a página do ar
+  const dono = await prisma.usuario.findUnique({
+    where: { id: cartao.usuarioId },
+    select: { ativo: true },
+  });
+  if (!dono || !dono.ativo) return null;
+
   const [empresa] = await Promise.all([
     prisma.empresa.findUnique({ where: { id: cartao.empresaId }, select: { nome: true, slug: true } }),
     prisma.cartaoBio
@@ -213,6 +220,12 @@ export async function capturarLeadCartaoBio(
 
   const cartao = await prisma.cartaoBio.findUnique({ where: { slug: slug.toLowerCase() } });
   if (!cartao || !cartao.ativo) throw new ErroNegocio("Cartão não encontrado.");
+
+  const dono = await prisma.usuario.findUnique({
+    where: { id: cartao.usuarioId },
+    select: { ativo: true },
+  });
+  if (!dono || !dono.ativo) throw new ErroNegocio("Cartão não encontrado.");
 
   const [situacaoInicial, empreendimento] = await Promise.all([
     prisma.workflowSituacao.findFirst({

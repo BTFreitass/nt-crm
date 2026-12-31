@@ -89,6 +89,18 @@ export async function excluirEmpresaSaasAction(empresaId: string): Promise<Resul
       throw new ErroNegocio("Você não pode excluir a própria empresa em que está logado.");
     }
 
+    // Etapa 8.1: coleta todas as URLs de arquivos da empresa ANTES da transação para apagar após commit
+    const [docsEmpresa, msgsEmpresa] = await Promise.all([
+      prisma.documento.findMany({ where: { empresaId }, select: { url: true } }),
+      prisma.mensagem.findMany({ where: { empresaId, anexoUrl: { not: null } }, select: { anexoUrl: true } }),
+    ]);
+    const urlsEmpresa = Array.from(
+      new Set([
+        ...docsEmpresa.map((d) => d.url),
+        ...msgsEmpresa.map((m) => m.anexoUrl).filter((u): u is string => Boolean(u)),
+      ]),
+    );
+
     await prisma.$transaction(async (tx) => {
       await tx.usuario.updateMany({ where: { empresaId }, data: { imobiliariaId: null, correspondenteId: null, pessoaId: null } });
       await tx.modeloContrato.updateMany({ where: { empresaId }, data: { empreendimentoId: null } });
@@ -158,6 +170,28 @@ export async function excluirEmpresaSaasAction(empresaId: string): Promise<Resul
       await tx.usuario.deleteMany({ where: { empresaId } });
       await tx.empresa.delete({ where: { id: empresaId } });
     });
+
+    if (urlsEmpresa.length > 0) {
+      const { apagarArquivo } = await import("@/lib/storage");
+      const { registrarLogSistema } = await import("@/modules/auditoria/auditoria.service");
+      const resultados = await Promise.allSettled(urlsEmpresa.map((u) => apagarArquivo(u)));
+      resultados.forEach((r, idx) => {
+        if (r.status === "rejected") {
+          void registrarLogSistema({
+            usuarioId: session.user.id,
+            perfil: "SUPER_ADMIN",
+            nivel: "ERROR",
+            categoria: "SISTEMA",
+            modulo: "Storage",
+            acao: "falha_exclusao_arquivo_empresa",
+            entidade: "Empresa",
+            entidadeId: empresaId,
+            mensagem: "Falha ao remover arquivo do storage após exclusão de empresa (marcado para nova tentativa).",
+            detalhes: `url=${urlsEmpresa[idx]} | erro=${r.reason instanceof Error ? r.reason.message : String(r.reason)}`,
+          });
+        }
+      });
+    }
 
     revalidatePath("/super-admin");
     return undefined;

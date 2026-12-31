@@ -816,6 +816,7 @@ model Reserva {
   ativa                 Boolean   @default(true)
   vendidaEm             DateTime?
   tokenPublico          String?   @unique
+  linkPublicoRevogadoEm DateTime?
   motivoCancelamento    String?
   distratadaEm          DateTime?
   motivoDistrato        String?
@@ -1680,6 +1681,8 @@ model SimulacaoConsorcio {
   interesseClienteValor   Decimal?  @db.Decimal(14, 2)
   interesseClienteParcela Decimal?  @db.Decimal(14, 2)
   interesseClienteEm      DateTime?
+  expiraEm                DateTime?
+  revogadoEm              DateTime?
   criadoEm                DateTime  @default(now())
   atualizadoEm           DateTime  @updatedAt
 
@@ -1774,6 +1777,8 @@ model SimulacaoFinanciamento {
   historicoVisualizacoes Json?
   tempoPorSlide          Json?
   planoEntrada           Json?
+  expiraEm               DateTime?
+  revogadoEm             DateTime?
   criadoEm               DateTime  @default(now())
 
   empresa  Empresa @relation(fields: [empresaId], references: [id])
@@ -1865,6 +1870,8 @@ model ComparadorProposta {
   itens                Json
   visualizacoes        Int       @default(0)
   ultimaVisualizacaoEm DateTime?
+  expiraEm             DateTime?
+  revogadoEm           DateTime?
   criadoEm             DateTime  @default(now())
 
   @@index([empresaId, corretorId])

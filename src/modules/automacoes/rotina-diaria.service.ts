@@ -2,7 +2,7 @@ import "server-only";
 import { prisma } from "@/lib/prisma";
 import { diaSP, inicioDoDia } from "@/lib/datas";
 import { PAINEIS } from "@/lib/paineis";
-import { registrarLogSistema } from "@/modules/auditoria/auditoria.service";
+import { expurgarLogsAntigos, registrarLogSistema } from "@/modules/auditoria/auditoria.service";
 import { notificar, notificarLideranca } from "@/modules/notificacoes/notificacoes.service";
 import { dispararAutomacaoWhatsApp } from "@/modules/integracoes/whatsapp-automacao.service";
 import { classificarAlertaTrial, ehAniversarioNaData } from "./rotina-diaria.regras";
@@ -12,6 +12,13 @@ export type ResultadoRotinaDiaria = {
   aniversariosWhatsAppEnviados: number;
   trialsAlertados: number;
   trialsExpirados: number;
+  logsExpurgados?: {
+    diasRetencao: number;
+    webhookLogs: number;
+    integracaoLogs: number;
+    analisesIa: number;
+    logsSistema: number;
+  };
   erros: string[];
 };
 
@@ -237,6 +244,7 @@ export async function executarRotinaDiaria(opts?: {
     erros.push(`aniversarios:${e instanceof Error ? e.message : String(e)}`);
   }
 
+  let logsExpurgados: ResultadoRotinaDiaria["logsExpurgados"];
   if (!opts?.empresaId) {
     try {
       const tr = await processarAlertasTrial({ agora: opts?.agora });
@@ -246,7 +254,12 @@ export async function executarRotinaDiaria(opts?: {
     } catch (e) {
       erros.push(`trials:${e instanceof Error ? e.message : String(e)}`);
     }
+    try {
+      logsExpurgados = await expurgarLogsAntigos({ agora: opts?.agora });
+    } catch (e) {
+      erros.push(`expurgo_logs:${e instanceof Error ? e.message : String(e)}`);
+    }
   }
 
-  return { aniversariantesNotificados, aniversariosWhatsAppEnviados, trialsAlertados, trialsExpirados, erros };
+  return { aniversariantesNotificados, aniversariosWhatsAppEnviados, trialsAlertados, trialsExpirados, logsExpurgados, erros };
 }

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { Perfil } from "@/generated/prisma/enums";
 import { exigirContexto } from "@/lib/auth";
+import { mascararCpf } from "@/lib/format";
 import { PAINEIS } from "@/lib/paineis";
 import { dadosNovaReserva } from "@/modules/reservas/reservas.service";
 import { podeEscolherCorretor } from "@/modules/reservas/reservas.policy";
@@ -55,7 +56,14 @@ export async function NovaReserva({ perfil, unidadeId, leadId }: { perfil: Perfi
             }
           : null
       }
-      leads={d.leads.map((l) => ({ id: l.id, nome: l.pessoa.nome, cpf: l.pessoa.cpf, telefone: l.pessoa.telefone, pessoaId: l.pessoa.id, mesmoEmpreendimento: l.empreendimentoId === u.bloco.etapa.empreendimentoId }))}
+      leads={d.leads.map((l) => ({
+        id: l.id,
+        nome: l.pessoa.nome,
+        cpf: l.pessoa.cpf ? mascararCpf(l.pessoa.cpf) : null,
+        telefone: l.pessoa.telefone,
+        pessoaId: l.pessoa.id,
+        mesmoEmpreendimento: l.empreendimentoId === u.bloco.etapa.empreendimentoId,
+      }))}
       preCadastros={d.preCadastrosAprovados.map((p) => ({ id: p.id, pessoaId: p.pessoaId, descricao: `${p.banco ?? "Banco"} · financiamento ${p.valorFinanciamento ? Number(p.valorFinanciamento).toLocaleString("pt-BR", { style: "currency", currency: "BRL" }) : "—"}` }))}
       corretores={podeEscolherCorretor(ctx) ? d.corretores.map((c) => ({ id: c.id, nome: c.nome })) : null}
       leadInicial={leadId}

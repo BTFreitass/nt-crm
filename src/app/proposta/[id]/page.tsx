@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { escopoReserva, type Contexto } from "@/lib/scope";
 import { formatarData, formatarMoeda, formatarTelefone } from "@/lib/format";
 import { estiloMarcaWhiteLabel } from "@/lib/cor-marca";
 import { NOME_SERIE, resumoPorSerie } from "@/modules/reservas/condicao";
@@ -18,35 +19,54 @@ export default async function PropostaComercialPage({ params }: { params: Promis
   const { id } = await params;
   const session = await auth();
 
-  // Proposta pública exige tokenPublico opaco; acesso por ID interno só para usuário autenticado da própria empresa (SEG-16).
+  const incluirProposta = {
+    empresa: { select: { nome: true, logoUrl: true, corPrimaria: true } },
+    // Etapa 8.5: não envia CPF, renda, telefone nem e-mail do cliente em página pública
+    pessoa: { select: { nome: true } },
+    situacao: { select: { cancela: true, finaliza: true } },
+    corretor: { select: { nome: true, telefone: true, email: true, creci: true } },
+    imobiliaria: { select: { nomeFantasia: true } },
+    unidade: { include: { bloco: { include: { etapa: { include: { empreendimento: true } } } } } },
+    parcelas: { orderBy: [{ vencimento: "asc" as const }, { numero: "asc" as const }] },
+  };
+
+  // Proposta pública exige tokenPublico opaco; acesso por ID interno exige usuário autenticado dentro de escopoReserva (Etapa 8.5/8.6).
+  let acessoPorToken = true;
   let r = await prisma.reserva.findUnique({
     where: { tokenPublico: id },
-    include: {
-      empresa: { select: { nome: true, logoUrl: true, corPrimaria: true } },
-      pessoa: true,
-      corretor: { select: { nome: true, telefone: true, email: true, creci: true } },
-      imobiliaria: { select: { nomeFantasia: true } },
-      unidade: { include: { bloco: { include: { etapa: { include: { empreendimento: true } } } } } },
-      parcelas: { orderBy: [{ vencimento: "asc" }, { numero: "asc" }] },
-    },
+    include: incluirProposta,
   });
 
-  if (!r && session?.user?.empresaId) {
+  if (!r && session?.user?.id && session.user.empresaId) {
+    acessoPorToken = false;
+    const perfilEfetivo = session.user.perfilAtivo ?? session.user.perfis?.[0] ?? "CORRETOR";
+    const ctxSessao: Contexto = {
+      usuarioId: session.user.id,
+      empresaId: session.user.empresaId,
+      perfil: perfilEfetivo,
+      imobiliariaId: session.user.imobiliariaId ?? null,
+      correspondenteId: session.user.correspondenteId ?? null,
+      superAdmin: Boolean(session.user.superAdmin),
+    };
     r = await prisma.reserva.findFirst({
-      where: { id, empresaId: session.user.empresaId },
-      include: {
-        empresa: { select: { nome: true, logoUrl: true, corPrimaria: true } },
-        pessoa: true,
-        corretor: { select: { nome: true, telefone: true, email: true, creci: true } },
-        imobiliaria: { select: { nomeFantasia: true } },
-        unidade: { include: { bloco: { include: { etapa: { include: { empreendimento: true } } } } } },
-        parcelas: { orderBy: [{ vencimento: "asc" }, { numero: "asc" }] },
-      },
+      where: { AND: [escopoReserva(ctxSessao), { id }] },
+      include: incluirProposta,
     });
   }
 
   if (!r) notFound();
   if (session?.user?.empresaId && session.user.empresaId !== r.empresaId) notFound();
+
+  const agora = new Date();
+  const expiradaOuInativa =
+    Boolean(r.linkPublicoRevogadoEm) ||
+    Boolean(r.distratadaEm) ||
+    r.situacao.cancela ||
+    (!r.ativa && !r.vendidaEm) ||
+    (r.validadeAte < agora && !r.vendidaEm);
+
+  // Acesso público via token bloqueia proposta revogada, cancelada, inativa ou vencida
+  if (acessoPorToken && expiradaOuInativa) notFound();
 
   const emp = r.unidade.bloco.etapa.empreendimento;
   const aceiteAnterior = await prisma.historico.findFirst({
@@ -88,8 +108,6 @@ export default async function PropostaComercialPage({ params }: { params: Promis
           <div className="rounded-lg border p-4">
             <h2 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Cliente</h2>
             <p className="mt-1 font-semibold">{r.pessoa.nome}</p>
-            <p className="text-sm text-muted-foreground">{formatarTelefone(r.pessoa.telefone)}</p>
-            {r.pessoa.email && <p className="text-sm text-muted-foreground">{r.pessoa.email}</p>}
           </div>
 
           <div className="rounded-lg border p-4">

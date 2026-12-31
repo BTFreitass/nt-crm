@@ -267,6 +267,13 @@ export async function alternarAtivoUsuario(ctx: Contexto, id: string, ativo: boo
         ...(!ativo ? { versaoSessao: { increment: 1 } } : {}),
       },
     });
+    // Etapa 8.10: ao desativar o usuário, tira seu cartão público do ar imediatamente
+    if (!ativo) {
+      await tx.cartaoBio.updateMany({
+        where: { empresaId: ctx.empresaId, usuarioId: id },
+        data: { ativo: false },
+      });
+    }
     await registrarHistorico(tx, ctx, "Usuario", id, "ativo", String(atual.ativo), String(ativo));
   });
 }
@@ -319,6 +326,7 @@ export async function excluirUsuario(ctx: Contexto, id: string) {
   }
 
   await prisma.$transaction(async (tx) => {
+    await tx.cartaoBio.deleteMany({ where: { empresaId: ctx.empresaId, usuarioId: id } });
     await tx.historico.updateMany({ where: { usuarioId: id }, data: { usuarioId: null } });
     await tx.notificacao.deleteMany({ where: { usuarioId: id } });
     await tx.usuarioGrupoPermissao.deleteMany({ where: { usuarioId: id } });

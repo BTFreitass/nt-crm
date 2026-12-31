@@ -2,6 +2,7 @@ import "server-only";
 import { createHash, randomBytes } from "node:crypto";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
+import { mascararCpf } from "@/lib/format";
 import type { Contexto } from "@/lib/scope";
 import { notificarLideranca } from "@/modules/notificacoes/notificacoes.service";
 
@@ -69,10 +70,43 @@ export async function revogarPedidoAssinatura(ctx: Contexto, id: string) {
 }
 
 export async function obterDocumentoPorToken(token: string) {
-  return prisma.assinaturaDocumento.findUnique({
+  const doc = await prisma.assinaturaDocumento.findUnique({
     where: { token },
     include: { empresa: { select: { nome: true, slug: true, logoUrl: true, corPrimaria: true } } },
   });
+  if (!doc) return null;
+
+  // Etapa 8.8: sempre mascara CPF dentro de obterDocumentoPorToken (nunca retorna CPF completo)
+  const signatarioCpfMascarado = doc.signatarioCpf ? mascararCpf(doc.signatarioCpf) : null;
+  const cpfInformadoMascarado = doc.cpfInformado ? mascararCpf(doc.cpfInformado) : null;
+  // Etapa 8.8: após assinatura, limita exposição pública do texto integral e de metadados sensíveis (e-mail/IP/assinatura após 24h)
+  const assinadoHaMaisDe24h =
+    doc.status === "ASSINADO" &&
+    Boolean(doc.assinadoEm && Date.now() - doc.assinadoEm.getTime() > 24 * 3_600_000);
+
+  return {
+    id: doc.id,
+    empresaId: doc.empresaId,
+    preCadastroId: doc.preCadastroId,
+    token: doc.token,
+    titulo: doc.titulo,
+    conteudoTexto:
+      doc.status === "ASSINADO"
+        ? "Documento já assinado eletronicamente. O conteúdo integral é restrito às partes e à empresa emissora (LGPD)."
+        : doc.conteudoTexto,
+    hashSha256: doc.hashSha256,
+    signatarioNome: doc.signatarioNome,
+    signatarioCpf: signatarioCpfMascarado,
+    cpfInformado: cpfInformadoMascarado,
+    status: doc.status,
+    assinadoEm: doc.assinadoEm,
+    assinaturaIp: assinadoHaMaisDe24h ? null : doc.assinaturaIp,
+    assinaturaImagem: assinadoHaMaisDe24h ? null : doc.assinaturaImagem,
+    expiraEm: doc.expiraEm,
+    revogadoEm: doc.revogadoEm,
+    criadoEm: doc.criadoEm,
+    empresa: doc.empresa,
+  };
 }
 
 export async function concluirAssinaturaPublica(

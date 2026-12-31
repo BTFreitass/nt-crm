@@ -134,6 +134,7 @@ export async function criarSimulacaoFinanciamento(params: {
       primeiraParcelaSac: res.primeiraParcelaSac,
       parcelaPrice: res.parcelaPrice,
       planoEntrada: planoValidado ? (planoValidado as unknown as Prisma.InputJsonValue) : undefined,
+      expiraEm: new Date(Date.now() + 30 * 86_400_000),
     },
   });
 
@@ -168,12 +169,14 @@ export async function obterERegistrarAberturaPublica(token: string, dispositivo?
     where: { tokenPublico: token },
     include: {
       empresa: { select: { nome: true, corPrimaria: true, logoUrl: true } },
-      corretor: { select: { id: true, nome: true, telefone: true, email: true } },
+      corretor: { select: { id: true, nome: true, telefone: true } },
     },
   });
   if (!sim) return null;
 
   const agora = new Date();
+  // Etapa 8.5: bloqueia links revogados ou expirados (links antigos com expiraEm=null seguem válidos até corte definido pelo gestor)
+  if (sim.revogadoEm || (sim.expiraEm && sim.expiraEm < agora)) return null;
   const historicoAtual = Array.isArray(sim.historicoVisualizacoes)
     ? (sim.historicoVisualizacoes as RegistroVisualizacao[])
     : [];
@@ -210,8 +213,34 @@ export async function obterERegistrarAberturaPublica(token: string, dispositivo?
     }).catch(() => null);
   }
 
+  const s = serializar(sim);
+  const pctRendaMenor =
+    s.rendaFamiliar > 0
+      ? Math.min(
+          (s.primeiraParcelaSac / s.rendaFamiliar) * 100,
+          (s.parcelaPrice / s.rendaFamiliar) * 100,
+        )
+      : null;
+
+  // Etapa 8.5: não expõe rendaFamiliar nem telefone do cliente na resposta pública
   return {
-    ...serializar(sim),
+    id: s.id,
+    tokenPublico: s.tokenPublico,
+    clienteNome: s.clienteNome,
+    empreendimentoNome: s.empreendimentoNome,
+    valorImovel: s.valorImovel,
+    entrada: s.entrada,
+    fgts: s.fgts,
+    subsidio: s.subsidio,
+    valorFinanciado: s.valorFinanciado,
+    prazoMeses: s.prazoMeses,
+    taxaJurosAa: s.taxaJurosAa,
+    faixaMcmv: s.faixaMcmv,
+    primeiraParcelaSac: s.primeiraParcelaSac,
+    parcelaPrice: s.parcelaPrice,
+    planoEntrada: s.planoEntrada,
+    comprometimentoRendaPct: pctRendaMenor !== null ? Number(pctRendaMenor.toFixed(1)) : null,
+    criadoEm: s.criadoEm,
     visualizacoes: sim.visualizacoes + 1,
     ultimaVisualizacaoEm: agora.toISOString(),
     empresaNome: sim.empresa.nome,

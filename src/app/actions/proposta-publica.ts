@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { escopoReserva, type Contexto } from "@/lib/scope";
 import { exigirLimiteIpAction } from "@/lib/protecao-ip";
 import { ErroNegocio, executar, type Resultado } from "@/lib/result";
 
@@ -29,26 +30,47 @@ export async function aceitarPropostaOnlineAction(
       throw new ErroNegocio("Informe seu nome completo para confirmar o aceite.");
     }
 
+    const incluir = {
+      pessoa: { select: { nome: true } },
+      situacao: { select: { cancela: true, finaliza: true } },
+      unidade: { include: { bloco: { include: { etapa: { include: { empreendimento: { select: { nome: true } } } } } } } },
+    } as const;
+
     let reserva = await prisma.reserva.findUnique({
       where: { tokenPublico: tokenOuId },
-      include: {
-        pessoa: { select: { nome: true } },
-        unidade: { include: { bloco: { include: { etapa: { include: { empreendimento: { select: { nome: true } } } } } } } },
-      },
+      include: incluir,
     });
     if (!reserva) {
       const session = await auth();
-      if (session?.user?.empresaId) {
+      if (session?.user?.id && session.user.empresaId) {
+        // Etapa 8.6: acesso por ID interno obriga escopoReserva do usuário autenticado
+        const perfilEfetivo = session.user.perfilAtivo ?? session.user.perfis?.[0] ?? "CORRETOR";
+        const ctxSessao: Contexto = {
+          usuarioId: session.user.id,
+          empresaId: session.user.empresaId,
+          perfil: perfilEfetivo,
+          imobiliariaId: session.user.imobiliariaId ?? null,
+          correspondenteId: session.user.correspondenteId ?? null,
+          superAdmin: Boolean(session.user.superAdmin),
+        };
         reserva = await prisma.reserva.findFirst({
-          where: { id: tokenOuId, empresaId: session.user.empresaId },
-          include: {
-            pessoa: { select: { nome: true } },
-            unidade: { include: { bloco: { include: { etapa: { include: { empreendimento: { select: { nome: true } } } } } } } },
-          },
+          where: { AND: [escopoReserva(ctxSessao), { id: tokenOuId }] },
+          include: incluir,
         });
       }
     }
     if (!reserva) throw new ErroNegocio("Proposta não encontrada.");
+
+    // Etapa 8.6: recusa aceite de proposta revogada, cancelada, inativa ou vencida
+    if (reserva.linkPublicoRevogadoEm) {
+      throw new ErroNegocio("Este link de proposta foi revogado. Solicite uma nova proposta ao seu corretor.");
+    }
+    if (!reserva.ativa || reserva.distratadaEm || reserva.situacao.cancela) {
+      throw new ErroNegocio("Esta proposta não está mais ativa e não pode ser aceita.");
+    }
+    if (reserva.validadeAte < new Date()) {
+      throw new ErroNegocio("Esta proposta está vencida. Solicite a renovação ao seu corretor.");
+    }
 
     const jaAceita = await prisma.historico.findFirst({
       where: {

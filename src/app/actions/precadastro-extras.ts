@@ -78,9 +78,24 @@ export async function gerarAutorizacaoCreditoAction(
     const existente = await prisma.assinaturaDocumento.findFirst({
       where: { empresaId: ctx.empresaId, preCadastroId: pc.id },
       orderBy: { criadoEm: "desc" },
-      select: { token: true, status: true },
+      select: { id: true, token: true, status: true, expiraEm: true, revogadoEm: true },
     });
-    if (existente) return existente;
+    // Etapa 8.7: só reaproveita se já assinada, ou se pendente e ainda válida (não expirada/revogada)
+    const agora = new Date();
+    const pendenteValida =
+      existente &&
+      existente.status === "PENDENTE" &&
+      !existente.revogadoEm &&
+      (!existente.expiraEm || existente.expiraEm > agora);
+    if (existente && (existente.status === "ASSINADO" || pendenteValida)) {
+      return { token: existente.token, status: existente.status };
+    }
+    if (existente && existente.status === "PENDENTE") {
+      await prisma.assinaturaDocumento.update({
+        where: { id: existente.id },
+        data: { status: "EXPIRADO" },
+      });
+    }
 
     const conteudoTexto = `AUTORIZAÇÃO DE CONSULTA DE CRÉDITO E TRATAMENTO DE DADOS (LGPD)
 

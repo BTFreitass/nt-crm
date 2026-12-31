@@ -5,7 +5,7 @@ import type { ColumnDef } from "@tanstack/react-table";
 import { MessageCircle } from "lucide-react";
 import { DataTable } from "@/components/shared/DataTable";
 import { StatusBadge } from "@/components/shared/StatusBadge";
-import { formatarTelefone, linkWhatsApp, mascararCpf } from "@/lib/format";
+import { formatarTelefone, linkWhatsApp } from "@/lib/format";
 
 export type LinhaLead = {
   id: string;
@@ -39,7 +39,7 @@ export function TabelaLeads({ base, dados, total, pagina, porPagina }: { base: s
           </Link>
           <p className="text-xs text-muted-foreground">{formatarTelefone(l.telefone)}</p>
           {l.email && <p className="text-xs text-muted-foreground">{l.email}</p>}
-          {l.cpf && <p className="text-xs text-muted-foreground">CPF {mascararCpf(l.cpf)}</p>}
+          {l.cpf && <p className="text-xs text-muted-foreground">CPF {l.cpf}</p>}
         </div>
       ),
     },

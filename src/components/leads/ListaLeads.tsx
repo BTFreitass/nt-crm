@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Columns3, Download, Plus, Upload } from "lucide-react";
 import type { Perfil } from "@/generated/prisma/enums";
 import { exigirContexto } from "@/lib/auth";
-import { diasDesde } from "@/lib/format";
+import { diasDesde, mascararCpf } from "@/lib/format";
 import { PAINEIS } from "@/lib/paineis";
 import { listarLeads, opcoesLeads } from "@/modules/leads/leads.service";
 import { podeTransferirLead } from "@/modules/leads/leads.policy";
@@ -61,7 +61,7 @@ export async function ListaLeads({ perfil, searchParams }: { perfil: Perfil; sea
           nome: l.pessoa.nome,
           telefone: l.pessoa.telefone,
           email: l.pessoa.email,
-          cpf: l.pessoa.cpf,
+          cpf: l.pessoa.cpf ? mascararCpf(l.pessoa.cpf) : null,
           score: l.score,
           empreendimento: l.empreendimento?.nome ?? null,
           origem: l.origem,

@@ -25,7 +25,7 @@ export async function perguntarCopilotoNtAction(
       prisma.preCadastro.count({ where: { empresaId: ctx.empresaId, situacao: { finaliza: false, cancela: false } } }),
       prisma.preCadastro.findMany({
         where: { empresaId: ctx.empresaId, situacao: { finaliza: false, cancela: false }, atualizadoEm: { lt: ha48h } },
-        select: { corretor: { select: { nome: true } }, pessoa: { select: { nome: true } }, situacao: { select: { nome: true } } },
+        select: { corretor: { select: { nome: true } }, situacao: { select: { nome: true } } },
         take: 15,
       }),
       prisma.reserva.findMany({
@@ -36,12 +36,15 @@ export async function perguntarCopilotoNtAction(
     ]);
 
     const vgvMes = reservasMes.reduce((acc, r) => acc + Number(r.valorTotal), 0);
+    // Etapa 8.9: nunca envia nomes de clientes para a IA externa (apenas dados agregados/anonimizados)
     const resumoContexto = {
       totalLeads,
       leadsMes,
       pastasAtivas,
       qtdPastasParadas48h: pastasParadas.length,
-      pastasParadasAmostra: pastasParadas.slice(0, 8).map((p) => `${p.pessoa.nome} (${p.situacao.nome}, corretor ${p.corretor.nome})`),
+      pastasParadasAmostra: pastasParadas
+        .slice(0, 8)
+        .map((p, idx) => `Pasta #${idx + 1} (${p.situacao.nome}, corretor ${p.corretor.nome})`),
       vendasReservasMes: reservasMes.length,
       vgvMes,
       simulacoesConsorcioMes: simulacoesConsorcio,
@@ -51,10 +54,13 @@ export async function perguntarCopilotoNtAction(
     if (apiKey) {
       try {
         const resp = await fetch(
-          `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(GEMINI_MODEL)}:generateContent?key=${encodeURIComponent(apiKey)}`,
+          `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(GEMINI_MODEL)}:generateContent`,
           {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
+            headers: {
+              "Content-Type": "application/json",
+              "x-goog-api-key": apiKey,
+            },
             body: JSON.stringify({
               contents: [
                 {
