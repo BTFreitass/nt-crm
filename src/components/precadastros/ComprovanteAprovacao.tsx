@@ -14,6 +14,7 @@ import {
 import { formatarDataHora } from "@/lib/format";
 import { prepararArquivoUpload } from "@/lib/comprimir-imagem";
 import { VisualizadorImagem } from "@/components/shared/VisualizadorImagem";
+import { DialogoConfirmacao } from "@/components/shared/DialogoConfirmacao";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -96,6 +97,7 @@ export function ComprovanteAprovacao({
   const [pendente, startTransition] = useTransition();
   const [progresso, setProgresso] = useState<string | null>(null);
   const [visualizando, setVisualizando] = useState<DocComprovante | null>(null);
+  const [excluindo, setExcluindo] = useState<DocComprovante | null>(null);
 
   const baseCfg = CONFIG_MODO[modo];
   const cfg =
@@ -167,14 +169,16 @@ export function ComprovanteAprovacao({
     });
   }
 
-  function excluir(doc: DocComprovante) {
-    if (!window.confirm(`Mover "${doc.nomeArquivo}" para a lixeira?`)) return;
+  function confirmarExclusao() {
+    if (!excluindo) return;
+    const doc = excluindo;
     startTransition(async () => {
       const r = await excluirDocumentoAction(perfil, doc.id);
       if (!r.ok) {
         toast.error(r.erro);
         return;
       }
+      setExcluindo(null);
       toast.success("Documento movido para a lixeira.");
       router.refresh();
     });
@@ -243,7 +247,7 @@ export function ComprovanteAprovacao({
                     disabled={pendente}
                     className="h-7 gap-1 px-2 text-xs text-destructive hover:bg-destructive/10 hover:text-destructive"
                     title="Excluir documento (move para a lixeira)"
-                    onClick={() => excluir(c)}
+                    onClick={() => setExcluindo(c)}
                   >
                     <Trash2 className="size-3.5" /> Excluir
                   </Button>
@@ -320,6 +324,17 @@ export function ComprovanteAprovacao({
           )}
         </DialogContent>
       </Dialog>
+
+      <DialogoConfirmacao
+        aberto={!!excluindo}
+        onFechar={() => setExcluindo(null)}
+        titulo="Mover documento para a lixeira?"
+        descricao={excluindo ? `Deseja mover "${excluindo.nomeArquivo}" para a lixeira?` : undefined}
+        rotuloConfirmar="Mover para lixeira"
+        destrutivo
+        carregando={pendente}
+        onConfirmar={confirmarExclusao}
+      />
     </div>
   );
 }

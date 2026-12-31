@@ -1,4 +1,5 @@
 import type { StatusBoleto } from "@/generated/prisma/enums";
+import { diaSP } from "@/lib/datas";
 
 /** Gera uma linha digitável formatada para boletos em modo simulação. */
 export function gerarLinhaDigitavelSimulada(nossoNumero: string, valor: number, vencimento: Date): string {
@@ -9,8 +10,9 @@ export function gerarLinhaDigitavelSimulada(nossoNumero: string, valor: number, 
   return `00190.${num.slice(0, 5)} ${num.slice(5, 10)}.000010 00000.000001 1 ${fator}${centavos}`;
 }
 
+/** Compara dia civil em America/Sao_Paulo (FUN-13): boleto que vence hoje ainda não está vencido. */
 export function statusEfetivoBoleto(status: StatusBoleto, vencimento: Date, agora = new Date()): StatusBoleto {
-  if (status === "ABERTO" && vencimento.getTime() < agora.getTime()) return "VENCIDO";
+  if (status === "ABERTO" && diaSP(vencimento) < diaSP(agora)) return "VENCIDO";
   return status;
 }
 

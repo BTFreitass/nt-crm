@@ -25,6 +25,7 @@ import { formatarDataHora } from "@/lib/format";
 import { prepararArquivoUpload } from "@/lib/comprimir-imagem";
 import { cn } from "@/lib/utils";
 import { VisualizadorImagem } from "@/components/shared/VisualizadorImagem";
+import { DialogoConfirmacao } from "@/components/shared/DialogoConfirmacao";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -103,6 +104,7 @@ export function PainelDocumentos({
   const [tipo, setTipo] = useState(opcoesDaCategoria(categoriaInicial)[0] ?? tipos[0]);
   const [docs, setDocs] = useState(documentos);
   const [anteriorDocs, setAnteriorDocs] = useState(documentos);
+  const [excluindoDoc, setExcluindoDoc] = useState<{ id: string; tipo: string; definitivo: boolean } | null>(null);
   if (documentos !== anteriorDocs) {
     setAnteriorDocs(documentos);
     setDocs(documentos);
@@ -537,10 +539,7 @@ export function PainelDocumentos({
                     size="sm"
                     className="h-8 gap-1 text-xs"
                     disabled={pendente}
-                    onClick={() =>
-                      confirm(`Excluir definitivamente "${d.tipo}"? Esta ação não poderá ser desfeita.`) &&
-                      excluirDefinitivoDaLixeira(d.id)
-                    }
+                    onClick={() => setExcluindoDoc({ id: d.id, tipo: d.tipo, definitivo: true })}
                   >
                     <Trash2 className="size-3.5" /> Apagar de vez
                   </Button>
@@ -653,7 +652,7 @@ export function PainelDocumentos({
                     size="icon"
                     aria-label={`Excluir ${d.tipo}`}
                     disabled={pendente}
-                    onClick={() => confirm(`Excluir ${d.tipo}?`) && excluirOtimista(d.id)}
+                    onClick={() => setExcluindoDoc({ id: d.id, tipo: d.tipo, definitivo: false })}
                   >
                     <Trash2 />
                   </Button>
@@ -1117,6 +1116,29 @@ export function PainelDocumentos({
           })()}
         </DialogContent>
       </Dialog>
+
+      <DialogoConfirmacao
+        aberto={!!excluindoDoc}
+        onFechar={() => setExcluindoDoc(null)}
+        titulo={excluindoDoc?.definitivo ? "Excluir documento definitivamente?" : "Excluir documento?"}
+        descricao={
+          excluindoDoc
+            ? excluindoDoc.definitivo
+              ? `Deseja apagar definitivamente "${excluindoDoc.tipo}"? Esta ação não poderá ser desfeita.`
+              : `Deseja mover "${excluindoDoc.tipo}" para a lixeira?`
+            : undefined
+        }
+        rotuloConfirmar={excluindoDoc?.definitivo ? "Apagar de vez" : "Excluir"}
+        destrutivo
+        carregando={pendente}
+        onConfirmar={() => {
+          if (!excluindoDoc) return;
+          const alvo = excluindoDoc;
+          setExcluindoDoc(null);
+          if (alvo.definitivo) excluirDefinitivoDaLixeira(alvo.id);
+          else excluirOtimista(alvo.id);
+        }}
+      />
     </div>
   );
 }

@@ -226,7 +226,7 @@ export async function InicioPainel({ perfil }: { perfil: Perfil }) {
         ))}
       </section>
 
-      {esfriando.length > 0 && (
+      {!filaHoje && esfriando.length > 0 && (
         <Card className="border-amber-500/40 bg-amber-500/[0.04]">
           <CardHeader className="pb-2">
             <CardTitle className="flex items-center justify-between text-base">
@@ -293,7 +293,8 @@ export async function InicioPainel({ perfil }: { perfil: Perfil }) {
                 {ranking.length === 0 ? (
                   <p className="text-sm text-muted-foreground">Nenhum corretor ativo.</p>
                 ) : (
-                  <table className="w-full text-sm">
+                  <div className="overflow-x-auto">
+                  <table className="w-full min-w-[360px] text-sm">
                     <thead className="text-xs text-muted-foreground">
                       <tr>
                         <th className="pb-2 text-left">#</th>
@@ -320,6 +321,7 @@ export async function InicioPainel({ perfil }: { perfil: Perfil }) {
                       ))}
                     </tbody>
                   </table>
+                  </div>
                 )}
               </CardContent>
             </Card>

@@ -8,19 +8,20 @@ import { EditorWorkflow } from "./EditorWorkflow";
 export const metadata: Metadata = { title: "Workflow" };
 
 const PROCESSOS_UI = [
-  { id: "LEAD", nome: "Leads", fase: 1 },
-  { id: "PRECADASTRO", nome: "Pré-cadastros", fase: 1 },
-  { id: "RESERVA", nome: "Reservas", fase: 1 },
-  { id: "COMISSAO", nome: "Comissões", fase: 3 },
-  { id: "REPASSE", nome: "Repasses", fase: 3 },
-  { id: "ATENDIMENTO", nome: "Atendimentos", fase: 5 },
-  { id: "ASSISTENCIA", nome: "Assistência técnica", fase: 5 },
+  { id: "LEAD", nome: "Leads" },
+  { id: "PRECADASTRO", nome: "Pré-cadastros" },
+  { id: "RESERVA", nome: "Reservas" },
+  { id: "REPASSE", nome: "Repasses" },
+  { id: "COMISSAO", nome: "Comissões" },
 ] as const;
+
+type ProcessoConfiguravel = (typeof PROCESSOS_UI)[number]["id"];
+const PROCESSOS_VALIDOS = new Set<string>(PROCESSOS_UI.map((x) => x.id));
 
 export default async function WorkflowPage({ searchParams }: PageProps<"/gestor/configuracoes/workflow">) {
   const ctx = await exigirContexto("GESTOR");
   const { processo: p } = await searchParams;
-  const processo = (["LEAD", "PRECADASTRO", "RESERVA"].includes(String(p)) ? p : "LEAD") as "LEAD" | "PRECADASTRO" | "RESERVA";
+  const processo = (PROCESSOS_VALIDOS.has(String(p)) ? p : "LEAD") as ProcessoConfiguravel;
   const situacoes = await listarSituacoesComUso(ctx, processo as Processo);
   return (
     <div className="grid gap-4">
@@ -31,26 +32,19 @@ export default async function WorkflowPage({ searchParams }: PageProps<"/gestor/
         </p>
       </div>
       <div className="flex flex-wrap gap-2">
-        {PROCESSOS_UI.map((p) =>
-          p.fase === 1 ? (
-            <Link
-              key={p.id}
-              href={`?processo=${p.id}`}
-              className={
-                p.id === processo
-                  ? "rounded-md bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground"
-                  : "rounded-md border px-3 py-1.5 text-sm hover:bg-accent"
-              }
-            >
-              {p.nome}
-            </Link>
-          ) : (
-            <span key={p.id} className="rounded-md border px-3 py-1.5 text-sm text-muted-foreground" title={`Disponível na Fase ${p.fase}`}>
-              {p.nome}
-              <span className="ml-1 text-[10px]">· Fase {p.fase}</span>
-            </span>
-          ),
-        )}
+        {PROCESSOS_UI.map((item) => (
+          <Link
+            key={item.id}
+            href={`?processo=${item.id}`}
+            className={
+              item.id === processo
+                ? "rounded-md bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground"
+                : "rounded-md border px-3 py-1.5 text-sm hover:bg-accent"
+            }
+          >
+            {item.nome}
+          </Link>
+        ))}
       </div>
       <EditorWorkflow
         key={JSON.stringify(situacoes)}
@@ -62,6 +56,8 @@ export default async function WorkflowPage({ searchParams }: PageProps<"/gestor/
           prazoHoras: s.prazoHoras,
           finaliza: s.finaliza,
           cancela: s.cancela,
+          permiteAnexoEtapa: s.permiteAnexoEtapa,
+          bloqueiaCorretor: s.bloqueiaCorretor,
           camposObrigatorios: s.camposObrigatorios,
           documentosObrigatorios: s.documentosObrigatorios,
           perfisPermitidos: s.perfisPermitidos,

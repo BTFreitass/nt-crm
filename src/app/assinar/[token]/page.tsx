@@ -2,7 +2,8 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { mascararCpf } from "@/lib/format";
 import { obterDocumentoPorToken } from "@/modules/assinatura/assinatura.service";
-import { Logo } from "@/components/shared/Logo";
+import { estiloMarcaWhiteLabel } from "@/lib/cor-marca";
+import { MarcaEmpresaPublica } from "@/components/shared/MarcaEmpresaPublica";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { TelaAssinarPublica } from "./TelaAssinarPublica";
 
@@ -19,18 +20,14 @@ export default async function AssinarPublicoPage({ params }: { params: Promise<{
   const cancelado = doc.status === "CANCELADO" || Boolean(doc.revogadoEm);
 
   return (
-    <div className="min-h-screen bg-muted/30">
-      <header className="no-print border-b bg-[#0b0c10] text-white">
-        <div className="mx-auto flex h-16 max-w-4xl items-center justify-between px-4">
-          <div className="flex items-center gap-3">
-            <Logo compacto />
-            <div>
-              <p className="font-bold leading-tight">{doc.empresa.nome}</p>
-              <p className="text-[11px] text-zinc-400">Assinatura Eletrônica Segura · NT CRM</p>
-            </div>
-          </div>
-        </div>
-      </header>
+    <div className="min-h-screen bg-muted/30" style={estiloMarcaWhiteLabel(doc.empresa.corPrimaria)}>
+      <MarcaEmpresaPublica
+        nome={doc.empresa.nome}
+        logoUrl={doc.empresa.logoUrl}
+        corPrimaria={doc.empresa.corPrimaria}
+        subtitulo="Assinatura Eletrônica Segura"
+        noPrint
+      />
 
       <main className="mx-auto max-w-3xl px-4 py-8">
         <Card>

@@ -71,7 +71,7 @@ export async function revogarPedidoAssinatura(ctx: Contexto, id: string) {
 export async function obterDocumentoPorToken(token: string) {
   return prisma.assinaturaDocumento.findUnique({
     where: { token },
-    include: { empresa: { select: { nome: true, slug: true } } },
+    include: { empresa: { select: { nome: true, slug: true, logoUrl: true, corPrimaria: true } } },
   });
 }
 

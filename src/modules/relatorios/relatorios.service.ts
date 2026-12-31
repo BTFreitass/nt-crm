@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { ErroNegocio } from "@/lib/result";
 import type { Contexto } from "@/lib/scope";
 import { formatarData } from "@/lib/format";
+import { exigirPermissaoGrupo } from "@/modules/permissoes/grupos.service";
 import { calcularNps, statusEfetivoBoleto } from "@/modules/posvenda/posvenda.regras";
 import { gerarCsv } from "./csv";
 
@@ -26,7 +27,7 @@ export async function resumoGerencial(ctx: Contexto) {
     prisma.lead.count({ where: e }),
     prisma.lead.count({ where: { ...e, situacao: { finaliza: false, cancela: false } } }),
     prisma.reserva.findMany({
-      where: { ...e, situacao: { finaliza: true } },
+      where: { ...e, situacao: { finaliza: true }, distratadaEm: null },
       select: { valorTotal: true },
     }),
     prisma.reserva.count({ where: { ...e, ativa: true } }),
@@ -78,6 +79,7 @@ export async function resumoGerencial(ctx: Contexto) {
 
 export async function exportarCsv(ctx: Contexto, tipo: TipoRelatorioCsv): Promise<{ arquivo: string; csv: string }> {
   if (ctx.perfil !== "GESTOR") throw new ErroNegocio("Somente o gestor exporta relatórios.");
+  await exigirPermissaoGrupo(ctx, "relatorios.exportar");
   const e = { empresaId: ctx.empresaId };
 
   switch (tipo) {

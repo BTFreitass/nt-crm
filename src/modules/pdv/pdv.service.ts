@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { ErroNegocio } from "@/lib/result";
 import type { Contexto } from "@/lib/scope";
 import { PAINEIS } from "@/lib/paineis";
+import { diaSP, inicioDoDia } from "@/lib/datas";
 import { registrarHistorico } from "@/modules/historico/historico.service";
 import { notificar } from "@/modules/notificacoes/notificacoes.service";
 import { recalcularScore } from "@/modules/leads/leads.service";
@@ -23,8 +24,7 @@ export async function resumoPdv(ctx: Contexto) {
     throw new ErroNegocio("Seu perfil não tem acesso ao plantão.");
   }
 
-  const inicioHoje = new Date();
-  inicioHoje.setHours(0, 0, 0, 0);
+  const inicioHoje = inicioDoDia(diaSP());
 
   const [plantoesAtivos, corretores, empreendimentos, visitasHoje] = await Promise.all([
     prisma.plantao.findMany({

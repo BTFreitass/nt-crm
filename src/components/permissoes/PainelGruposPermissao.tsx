@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { DialogoConfirmacao } from "@/components/shared/DialogoConfirmacao";
 
 interface GrupoUI {
   id: string;
@@ -49,6 +50,7 @@ export function PainelGruposPermissao({
   const [descricao, setDescricao] = useState("");
   const [permissoesSel, setPermissoesSel] = useState<string[]>([]);
   const [membrosSel, setMembrosSel] = useState<string[]>([]);
+  const [excluindo, setExcluindo] = useState<{ id: string; nome: string } | null>(null);
 
   const modulos = Array.from(new Set(catalogo.map((c) => c.modulo)));
   const mapaRotulo = new Map(catalogo.map((c) => [c.chave, c.rotulo]));
@@ -97,16 +99,18 @@ export function PainelGruposPermissao({
     });
   }
 
-  function excluir(id: string, nomeGrupo: string) {
-    if (!confirm(`Excluir o grupo "${nomeGrupo}"? Os usuários vinculados perderão as permissões deste grupo.`)) return;
+  function confirmarExclusao() {
+    if (!excluindo) return;
+    const alvo = excluindo;
     startTransition(async () => {
-      const res = await excluirGrupoAction(perfil, id);
+      const res = await excluirGrupoAction(perfil, alvo.id);
       if (!res.ok) {
         toast.error(res.erro);
         return;
       }
+      setExcluindo(null);
       toast.success("Grupo excluído.");
-      if (editandoId === id) limparFormulario();
+      if (editandoId === alvo.id) limparFormulario();
       router.refresh();
     });
   }
@@ -168,7 +172,7 @@ export function PainelGruposPermissao({
                         size="icon"
                         variant="ghost"
                         className="size-8 text-destructive hover:text-destructive"
-                        onClick={() => excluir(g.id, g.nome)}
+                        onClick={() => setExcluindo({ id: g.id, nome: g.nome })}
                         title="Excluir grupo"
                       >
                         <Trash2 className="size-3.5" />
@@ -344,6 +348,21 @@ export function PainelGruposPermissao({
           </CardContent>
         </Card>
       </div>
+
+      <DialogoConfirmacao
+        aberto={!!excluindo}
+        onFechar={() => setExcluindo(null)}
+        titulo="Excluir grupo de permissões?"
+        descricao={
+          excluindo
+            ? `Deseja excluir o grupo "${excluindo.nome}"? Os usuários vinculados perderão as permissões deste grupo.`
+            : undefined
+        }
+        rotuloConfirmar="Excluir grupo"
+        destrutivo
+        carregando={pendente}
+        onConfirmar={confirmarExclusao}
+      />
     </div>
   );
 }

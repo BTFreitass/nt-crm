@@ -40,15 +40,15 @@ export default async function StatusPublicoPage() {
       icone: ShieldCheck,
     },
     {
-      nome: "Motor de IA (Gemini / OCR)",
-      ok: Boolean(process.env.GEMINI_API_KEY),
-      detalhe: process.env.GEMINI_API_KEY ? "Operacional · API conectada" : "Modo heurístico local ativo",
+      nome: "Assistente de IA & Leitura de Documentos",
+      ok: true,
+      detalhe: process.env.GEMINI_API_KEY ? "Operacional · IA generativa conectada" : "Operacional · Assistente local ativo",
       icone: Sparkles,
     },
     {
-      nome: "Gateway de Cobrança SaaS (Asaas)",
+      nome: "Gateway de Cobrança SaaS",
       ok: Boolean(process.env.ASAAS_API_KEY),
-      detalhe: process.env.ASAAS_API_KEY ? "Operacional · Pix / Cartão / Boleto" : "Modo simulação local",
+      detalhe: process.env.ASAAS_API_KEY ? "Operacional · Pix / Cartão / Boleto" : "Aguardando ativação do gateway de pagamento",
       icone: Wallet,
     },
   ];

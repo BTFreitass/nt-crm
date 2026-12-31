@@ -10,6 +10,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { DialogoConfirmacao } from "@/components/shared/DialogoConfirmacao";
 
 type Etapa = { id: string; nome: string; blocos: { id: string; nome: string; unidades: number }[] };
 
@@ -22,6 +23,7 @@ export function Estrutura({ empreendimentoId, etapas }: { empreendimentoId: stri
   const [novoBloco, setNovoBloco] = useState<Record<string, string>>({});
   const [lote, setLote] = useState<{ blocoId: string; nome: string } | null>(null);
   const [l, setL] = useState(LOTE_VAZIO);
+  const [excluindo, setExcluindo] = useState<{ tipo: "etapa" | "bloco"; id: string; nome: string } | null>(null);
 
   function rodar(fn: () => Promise<{ ok: true; data?: unknown } | { ok: false; erro: string }>, msg: string | ((d: unknown) => string), depois?: () => void) {
     startTransition(async () => {
@@ -44,7 +46,7 @@ export function Estrutura({ empreendimentoId, etapas }: { empreendimentoId: stri
           <div key={et.id} className="rounded-lg border p-3">
             <div className="mb-2 flex items-center justify-between">
               <p className="font-medium">{et.nome}</p>
-              <Button variant="ghost" size="icon" aria-label={`Excluir ${et.nome}`} onClick={() => confirm(`Excluir ${et.nome}?`) && rodar(() => excluirEtapaAction(et.id), "Etapa excluída.")}>
+              <Button variant="ghost" size="icon" aria-label={`Excluir ${et.nome}`} onClick={() => setExcluindo({ tipo: "etapa", id: et.id, nome: et.nome })}>
                 <Trash2 />
               </Button>
             </div>
@@ -64,7 +66,7 @@ export function Estrutura({ empreendimentoId, etapas }: { empreendimentoId: stri
                     >
                       <Layers /> Criar unidades em lote
                     </Button>
-                    <Button variant="ghost" size="icon" aria-label={`Excluir ${b.nome}`} onClick={() => confirm(`Excluir ${b.nome}?`) && rodar(() => excluirBlocoAction(b.id), "Bloco excluído.")}>
+                    <Button variant="ghost" size="icon" aria-label={`Excluir ${b.nome}`} onClick={() => setExcluindo({ tipo: "bloco", id: b.id, nome: b.nome })}>
                       <Trash2 />
                     </Button>
                   </div>
@@ -167,6 +169,23 @@ export function Estrutura({ empreendimentoId, etapas }: { empreendimentoId: stri
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <DialogoConfirmacao
+        aberto={!!excluindo}
+        onFechar={() => setExcluindo(null)}
+        titulo={excluindo?.tipo === "etapa" ? "Excluir etapa?" : "Excluir bloco?"}
+        descricao={excluindo ? `Deseja excluir "${excluindo.nome}"? Esta ação não pode ser desfeita.` : undefined}
+        rotuloConfirmar="Excluir"
+        destrutivo
+        carregando={pendente}
+        onConfirmar={() => {
+          if (!excluindo) return;
+          const alvo = excluindo;
+          setExcluindo(null);
+          if (alvo.tipo === "etapa") rodar(() => excluirEtapaAction(alvo.id), "Etapa excluída.");
+          else rodar(() => excluirBlocoAction(alvo.id), "Bloco excluído.");
+        }}
+      />
     </Card>
   );
 }

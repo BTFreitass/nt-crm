@@ -20,6 +20,7 @@ import { BotaoPushPwa } from "@/components/shared/BotaoPushPwa";
 import { ModalPromocaoFogos } from "@/components/shared/ModalPromocaoFogos";
 import { BotaoOnlineRoleta } from "@/components/shared/BotaoOnlineRoleta";
 import { MenuUsuario } from "@/components/shared/MenuUsuario";
+import { MenuFerramentasTopo } from "@/components/shared/MenuFerramentasTopo";
 import { prisma } from "@/lib/prisma";
 import { SeletorPainel } from "@/components/shared/SeletorPainel";
 import { PAINEIS, menuDoPainel, perfisAcessiveis } from "@/lib/paineis";
@@ -128,6 +129,13 @@ export async function AppShell({ perfil, children }: { perfil: Perfil; children:
             <div className="hidden md:inline-flex">
               <BotaoPushPwa />
             </div>
+            <MenuFerramentasTopo>
+              {!off.has("calculadora") && <CalculadoraRapida />}
+              <BotaoPrivacidade />
+              <AjudaContextual />
+              <InstaladorPwa />
+              <BotaoPushPwa />
+            </MenuFerramentasTopo>
             <ChatErrosSistema perfil={perfil} empresaId={ctx.empresaId} usuarioId={ctx.usuarioId} />
             <NovidadesSistema />
             <SinoNotificacoes perfil={perfil} naoLidas={naoLidas} />

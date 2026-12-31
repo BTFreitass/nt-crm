@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { entrar } from "./helpers";
+import { entrar, proximoIpTeste } from "./helpers";
 
 test("sem login, painel redireciona para o login", async ({ page }) => {
   await page.goto("/corretor");
@@ -7,6 +7,7 @@ test("sem login, painel redireciona para o login", async ({ page }) => {
 });
 
 test("senha errada mostra erro", async ({ page }) => {
+  await page.setExtraHTTPHeaders({ "x-forwarded-for": proximoIpTeste() });
   await page.goto("/login");
   await page.getByLabel("E-mail").fill("corretor1@ntcrm.com.br");
   await page.getByLabel("Senha", { exact: true }).fill("errada");

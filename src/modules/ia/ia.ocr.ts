@@ -31,7 +31,7 @@ export async function extrairEAplicarOcrDocumento(
 ) {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) {
-    throw new ErroNegocio("Chave GEMINI_API_KEY não configurada no servidor para leitura OCR por IA.");
+    throw new ErroNegocio("A leitura automática de documentos por IA não está ativada neste ambiente. Contate o suporte.");
   }
 
   const consumo = await obterConsumoIAMes(ctx.empresaId);

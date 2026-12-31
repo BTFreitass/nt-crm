@@ -26,6 +26,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { DialogoConfirmacao } from "@/components/shared/DialogoConfirmacao";
 
 export interface ComissaoConsorcioItem {
   id: string;
@@ -79,6 +80,7 @@ export function GestaoComissoesConsorcio({
   const [recPct, setRecPct] = useState("3.5");
   const [pagPct, setPagPct] = useState("1.5");
   const [corretorId, setCorretorId] = useState("");
+  const [estornoAlvo, setEstornoAlvo] = useState<ComissaoConsorcioItem | null>(null);
 
   const ativas = comissoes.filter((c) => c.status !== "CANCELADA");
   const canceladas = comissoes.filter((c) => c.status === "CANCELADA");
@@ -131,16 +133,11 @@ export function GestaoComissoesConsorcio({
     });
   }
 
-  function mudarStatus(id: string, status: "PENDENTE" | "APROVADA" | "RECEBIDA" | "PAGA" | "CANCELADA") {
-    let motivo: string | undefined;
-    if (status === "CANCELADA") {
-      const m = prompt("Informe o motivo do cancelamento / estorno:");
-      if (m === null) return;
-      motivo = m;
-    }
+  function mudarStatus(id: string, status: "PENDENTE" | "APROVADA" | "RECEBIDA" | "PAGA" | "CANCELADA", motivo?: string) {
     startTransition(async () => {
       const r = await atualizarStatusComissaoConsorcioAction(perfil, id, status, motivo);
       if (!r.ok) return void toast.error(r.erro);
+      setEstornoAlvo(null);
       toast.success(status === "CANCELADA" ? "Venda cancelada e estorno registrado." : "Status financeiro atualizado!");
       router.refresh();
     });
@@ -424,7 +421,7 @@ export function GestaoComissoesConsorcio({
                             variant="destructive"
                             className="h-7 gap-1 px-2 text-xs"
                             disabled={pendente}
-                            onClick={() => mudarStatus(c.id, "CANCELADA")}
+                            onClick={() => setEstornoAlvo(c)}
                           >
                             <XCircle className="size-3" /> Estorno
                           </Button>
@@ -438,6 +435,25 @@ export function GestaoComissoesConsorcio({
           )}
         </CardContent>
       </Card>
+
+      <DialogoConfirmacao
+        aberto={!!estornoAlvo}
+        onFechar={() => setEstornoAlvo(null)}
+        titulo="Cancelar venda e registrar estorno?"
+        descricao={estornoAlvo ? `Cliente: ${estornoAlvo.clienteNome} (${estornoAlvo.administradora}).` : undefined}
+        rotuloConfirmar="Confirmar estorno"
+        destrutivo
+        carregando={pendente}
+        campoTexto={{
+          rotulo: "Motivo do cancelamento / estorno",
+          placeholder: "Ex.: Desistência antes da 1ª assembleia",
+          obrigatorio: true,
+        }}
+        onConfirmar={(motivo) => {
+          if (!estornoAlvo) return;
+          mudarStatus(estornoAlvo.id, "CANCELADA", motivo);
+        }}
+      />
     </div>
   );
 }

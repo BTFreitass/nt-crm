@@ -40,7 +40,7 @@ export async function gerarLinkEnvioDocumentos(ctx: Contexto, preCadastroId: str
 export async function obterEnvioPorToken(token: string) {
   const reg = await prisma.envioDocumentoToken.findUnique({
     where: { token },
-    include: { empresa: { select: { nome: true, slug: true } } },
+    include: { empresa: { select: { nome: true, slug: true, logoUrl: true, corPrimaria: true } } },
   });
   if (!reg || !reg.ativo || reg.expiraEm < new Date()) return null;
 

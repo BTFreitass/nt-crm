@@ -3,7 +3,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, ShieldCheck } from "lucide-react";
 import { obterEmpresaAnuncie } from "@/modules/vitrine/anuncie.service";
-import { Logo } from "@/components/shared/Logo";
+import { estiloMarcaWhiteLabel } from "@/lib/cor-marca";
+import { MarcaEmpresaPublica } from "@/components/shared/MarcaEmpresaPublica";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { FormAnuncie } from "./FormAnuncie";
 
@@ -15,24 +16,21 @@ export default async function AnunciePage({ params }: { params: Promise<{ slug: 
   if (!empresa) notFound();
 
   return (
-    <div className="min-h-screen bg-muted/30">
-      <header className="border-b bg-[#0b0c10] text-white">
-        <div className="mx-auto flex h-16 max-w-4xl items-center justify-between px-4">
-          <div className="flex items-center gap-3">
-            <Logo compacto />
-            <div>
-              <p className="font-bold leading-tight">{empresa.nome}</p>
-              <p className="text-[11px] text-zinc-400">Captação oficial de imóveis</p>
-            </div>
-          </div>
+    <div className="min-h-screen bg-muted/30" style={estiloMarcaWhiteLabel(empresa.corPrimaria)}>
+      <MarcaEmpresaPublica
+        nome={empresa.nome}
+        logoUrl={empresa.logoUrl}
+        corPrimaria={empresa.corPrimaria}
+        subtitulo="Captação oficial de imóveis"
+        acoes={
           <Link
             href={`/vitrine/${empresa.slug}`}
             className="inline-flex items-center gap-1.5 text-xs text-zinc-300 hover:text-white"
           >
             <ArrowLeft className="size-3.5" /> Voltar para Vitrine
           </Link>
-        </div>
-      </header>
+        }
+      />
 
       <main className="mx-auto max-w-3xl px-4 py-8">
         <Card>

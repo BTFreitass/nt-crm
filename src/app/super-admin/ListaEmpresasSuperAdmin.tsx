@@ -12,6 +12,7 @@ import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { DialogoConfirmacao } from "@/components/shared/DialogoConfirmacao";
 import {
   atualizarEmpresaSaasAction,
   estenderTrialEmpresaSaasAction,
@@ -42,6 +43,7 @@ type EmpresaSuperUI = {
 export function ListaEmpresasSuperAdmin({ empresas }: { empresas: EmpresaSuperUI[] }) {
   const [pendente, startTransition] = useTransition();
   const [editando, setEditando] = useState<{ id: string; nome: string; slug: string } | null>(null);
+  const [excluindo, setExcluindo] = useState<EmpresaSuperUI | null>(null);
   const [busca, setBusca] = useState("");
   const [filtro, setFiltro] = useState<"TODAS" | "ATIVAS" | "TRIAL" | "INADIMPLENTES">("TODAS");
 
@@ -74,14 +76,14 @@ export function ListaEmpresasSuperAdmin({ empresas }: { empresas: EmpresaSuperUI
     });
   }
 
-  function excluir(e: EmpresaSuperUI) {
-    if (!window.confirm(`Tem certeza que deseja EXCLUIR permanentemente a empresa "${e.nome}" e todos os seus dados?`)) {
-      return;
-    }
+  function confirmarExclusao() {
+    if (!excluindo) return;
+    const alvo = excluindo;
     startTransition(async () => {
-      const r = await excluirEmpresaSaasAction(e.id);
+      const r = await excluirEmpresaSaasAction(alvo.id);
       if (!r.ok) return void toast.error(r.erro);
-      toast.success(`Empresa "${e.nome}" excluída.`);
+      setExcluindo(null);
+      toast.success(`Empresa "${alvo.nome}" excluída.`);
     });
   }
 
@@ -226,7 +228,7 @@ export function ListaEmpresasSuperAdmin({ empresas }: { empresas: EmpresaSuperUI
                 disabled={pendente}
                 title="Excluir empresa permanentemente"
                 aria-label={`Excluir ${e.nome}`}
-                onClick={() => excluir(e)}
+                onClick={() => setExcluindo(e)}
               >
                 <Trash2 className="size-4" />
               </Button>
@@ -270,6 +272,21 @@ export function ListaEmpresasSuperAdmin({ empresas }: { empresas: EmpresaSuperUI
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <DialogoConfirmacao
+        aberto={!!excluindo}
+        onFechar={() => setExcluindo(null)}
+        titulo="Excluir empresa permanentemente?"
+        descricao={
+          excluindo
+            ? `Tem certeza que deseja excluir "${excluindo.nome}" e TODOS os seus usuários, leads, reservas e documentos? Esta ação é irreversível.`
+            : undefined
+        }
+        rotuloConfirmar="Excluir empresa"
+        destrutivo
+        carregando={pendente}
+        onConfirmar={confirmarExclusao}
+      />
     </div>
   );
 }

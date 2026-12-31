@@ -72,22 +72,22 @@ export function FormInteresseVitrine({
             </Label>
             <Input id="vit-nome" value={nome} onChange={(e) => setNome(e.target.value)} placeholder="Nome completo" required />
           </div>
-          <div className="grid grid-cols-2 gap-2.5">
-            <div className="grid gap-1">
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+            <div className="grid min-w-0 gap-1">
               <Label htmlFor="vit-tel" className="text-xs">
                 WhatsApp com DDD
               </Label>
-              <Input id="vit-tel" value={telefone} onChange={(e) => setTelefone(e.target.value)} placeholder="(79) 99999-0000" required />
+              <Input id="vit-tel" className="w-full min-w-0" value={telefone} onChange={(e) => setTelefone(e.target.value)} placeholder="(79) 99999-0000" required />
             </div>
-            <div className="grid gap-1">
+            <div className="grid min-w-0 gap-1">
               <Label htmlFor="vit-email" className="text-xs">
                 E-mail (opcional)
               </Label>
-              <Input id="vit-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="voce@email.com" />
+              <Input id="vit-email" className="w-full min-w-0" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="voce@email.com" />
             </div>
           </div>
           {opcoes.length > 0 && (
-            <div className="grid gap-1">
+            <div className="grid min-w-0 gap-1">
               <Label htmlFor="vit-imovel" className="text-xs">
                 Imóvel de interesse
               </Label>
@@ -95,7 +95,7 @@ export function FormInteresseVitrine({
                 id="vit-imovel"
                 value={opcaoIdx}
                 onChange={(e) => setOpcaoIdx(e.target.value)}
-                className="flex h-9 rounded-md border bg-background px-2.5 text-sm"
+                className="flex h-9 w-full min-w-0 rounded-md border bg-background px-2.5 text-sm"
               >
                 {opcoes.map((o, i) => (
                   <option key={i} value={String(i)}>

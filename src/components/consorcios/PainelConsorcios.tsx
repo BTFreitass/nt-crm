@@ -26,6 +26,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { DialogoConfirmacao } from "@/components/shared/DialogoConfirmacao";
 
 export interface CotaUI {
   id: string;
@@ -71,6 +72,8 @@ export function PainelConsorcios({
   const [aba, setAba] = useState<"simulador" | "lista" | "kanban">(abaInicial);
   const [filtroAdmin, setFiltroAdmin] = useState("TODAS");
   const [filtroStatus, setFiltroStatus] = useState("TODOS");
+  const [excluindoCota, setExcluindoCota] = useState<CotaUI | null>(null);
+  const [lanceCota, setLanceCota] = useState<CotaUI | null>(null);
 
   // Estado do Simulador (fiel à planilha Virtus)
   const [clienteNome, setClienteNome] = useState("");
@@ -566,15 +569,7 @@ export function PainelConsorcios({
                             variant="ghost"
                             className="size-8 text-muted-foreground hover:text-destructive"
                             disabled={pendente}
-                            onClick={() => {
-                              if (!confirm(`Excluir a cota de ${c.clienteNome}?`)) return;
-                              startTransition(async () => {
-                                const r = await excluirCotaConsorcioAction(perfil, c.id);
-                                if (!r.ok) return void toast.error(r.erro);
-                                toast.success("Cota excluída.");
-                                router.refresh();
-                              });
-                            }}
+                            onClick={() => setExcluindoCota(c)}
                           >
                             <Trash2 className="size-4" />
                           </Button>
@@ -609,17 +604,7 @@ export function PainelConsorcios({
                           size="sm"
                           variant="outline"
                           disabled={pendente}
-                          onClick={() => {
-                            const val = prompt("Novo valor de Lance Livre Próprio (R$):", String(c.lanceLivreProprio));
-                            if (val === null) return;
-                            const numVal = n(val);
-                            startTransition(async () => {
-                              const r = await registrarLanceConsorcioAction(perfil, c.id, numVal);
-                              if (!r.ok) return void toast.error(r.erro);
-                              toast.success("Lance atualizado!");
-                              router.refresh();
-                            });
-                          }}
+                          onClick={() => setLanceCota(c)}
                         >
                           <Gavel className="size-3.5" /> Registrar / Alterar Lance
                         </Button>
@@ -698,6 +683,55 @@ export function PainelConsorcios({
           })}
         </div>
       )}
+
+      <DialogoConfirmacao
+        aberto={!!excluindoCota}
+        onFechar={() => setExcluindoCota(null)}
+        titulo="Excluir cota de consórcio?"
+        descricao={excluindoCota ? `Deseja excluir a cota de ${excluindoCota.clienteNome}?` : undefined}
+        rotuloConfirmar="Excluir cota"
+        destrutivo
+        carregando={pendente}
+        onConfirmar={() => {
+          if (!excluindoCota) return;
+          const alvo = excluindoCota;
+          startTransition(async () => {
+            const r = await excluirCotaConsorcioAction(perfil, alvo.id);
+            if (!r.ok) return void toast.error(r.erro);
+            setExcluindoCota(null);
+            toast.success("Cota excluída.");
+            router.refresh();
+          });
+        }}
+      />
+
+      <DialogoConfirmacao
+        key={lanceCota?.id ?? "lance"}
+        aberto={!!lanceCota}
+        onFechar={() => setLanceCota(null)}
+        titulo="Registrar / Alterar Lance Livre"
+        descricao={lanceCota ? `Informe o novo valor de Lance Livre Próprio para ${lanceCota.clienteNome}.` : undefined}
+        rotuloConfirmar="Salvar lance"
+        carregando={pendente}
+        campoTexto={{
+          rotulo: "Valor do Lance Livre Próprio (R$)",
+          placeholder: "Ex.: 35000",
+          valorInicial: lanceCota ? String(lanceCota.lanceLivreProprio) : "",
+          obrigatorio: true,
+        }}
+        onConfirmar={(val) => {
+          if (!lanceCota || val === undefined) return;
+          const numVal = n(val);
+          const alvo = lanceCota;
+          startTransition(async () => {
+            const r = await registrarLanceConsorcioAction(perfil, alvo.id, numVal);
+            if (!r.ok) return void toast.error(r.erro);
+            setLanceCota(null);
+            toast.success("Lance atualizado!");
+            router.refresh();
+          });
+        }}
+      />
     </div>
   );
 }

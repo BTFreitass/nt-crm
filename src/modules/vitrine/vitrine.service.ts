@@ -23,7 +23,7 @@ const interesseVitrineSchema = z.object({
 export async function obterVitrinePublica(slug: string) {
   const empresa = await prisma.empresa.findUnique({
     where: { slug },
-    select: { id: true, nome: true, slug: true, tipo: true, ativa: true },
+    select: { id: true, nome: true, slug: true, tipo: true, ativa: true, logoUrl: true, corPrimaria: true },
   });
   if (!empresa || !empresa.ativa) return null;
 

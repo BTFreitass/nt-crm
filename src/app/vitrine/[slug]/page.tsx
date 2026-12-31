@@ -2,8 +2,9 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Building2, Home, MapPin } from "lucide-react";
 import { formatarMoeda } from "@/lib/format";
+import { estiloMarcaWhiteLabel } from "@/lib/cor-marca";
 import { obterVitrinePublica } from "@/modules/vitrine/vitrine.service";
-import { Logo } from "@/components/shared/Logo";
+import { MarcaEmpresaPublica } from "@/components/shared/MarcaEmpresaPublica";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { FormInteresseVitrine } from "./FormInteresseVitrine";
@@ -21,29 +22,30 @@ export default async function VitrinePublicaPage({ params }: { params: Promise<{
   ];
 
   return (
-    <div className="min-h-screen bg-muted/30">
-      <header className="border-b bg-[#0b0c10] text-white">
-        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4">
-          <div className="flex items-center gap-3">
-            <Logo compacto />
-            <div>
-              <p className="font-bold leading-tight">{dados.empresa.nome}</p>
-              <p className="text-[11px] text-zinc-400">Vitrine oficial de imóveis</p>
-            </div>
-          </div>
-          <div className="flex items-center gap-2">
+    <div className="min-h-screen bg-muted/30" style={estiloMarcaWhiteLabel(dados.empresa.corPrimaria)}>
+      <MarcaEmpresaPublica
+        nome={dados.empresa.nome}
+        logoUrl={dados.empresa.logoUrl}
+        corPrimaria={dados.empresa.corPrimaria}
+        subtitulo="Vitrine oficial de imóveis"
+        maxWidthClass="max-w-6xl"
+        acoes={
+          <>
             <a
               href={`/anuncie/${dados.empresa.slug}`}
               className="rounded-md border border-white/15 bg-white/5 px-3 py-1.5 text-xs font-medium text-white hover:bg-white/15"
             >
               Anuncie seu imóvel
             </a>
-            <a href="#contato" className="rounded-md bg-primary px-3.5 py-1.5 text-xs font-medium text-white hover:bg-primary/90">
+            <a
+              href="#contato"
+              className="rounded-md bg-primary px-3.5 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary/90"
+            >
               Falar com corretor
             </a>
-          </div>
-        </div>
-      </header>
+          </>
+        }
+      />
 
       <main className="mx-auto grid max-w-6xl gap-8 px-4 py-8 lg:grid-cols-12">
         <div className="grid gap-8 lg:col-span-8 content-start">

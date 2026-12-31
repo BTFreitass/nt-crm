@@ -89,12 +89,16 @@ export async function obterPainelMetas(ctx: Contexto, competenciaInput?: string)
       select: { id: true, nome: true },
       orderBy: { nome: "asc" },
     }),
+    // FUN-10: considera apenas vendas confirmadas (finaliza: true && !distratadaEm) no intervalo da competência
     prisma.reserva.findMany({
       where: {
         empresaId: ctx.empresaId,
         distratadaEm: null,
-        situacao: { cancela: false },
-        criadoEm: { gte: inicio, lt: fim },
+        situacao: { finaliza: true },
+        OR: [
+          { vendidaEm: { gte: inicio, lt: fim } },
+          { vendidaEm: null, atualizadoEm: { gte: inicio, lt: fim } },
+        ],
       },
       select: {
         corretorId: true,

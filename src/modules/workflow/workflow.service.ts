@@ -7,6 +7,7 @@ import { escopoComissao, escopoLead, escopoPreCadastro, escopoRepasse, escopoRes
 import { PAINEIS } from "@/lib/paineis";
 import { registrarDiferencas, registrarHistorico } from "@/modules/historico/historico.service";
 import { notificar, notificarLideranca } from "@/modules/notificacoes/notificacoes.service";
+import { exigirPermissaoGrupo } from "@/modules/permissoes/grupos.service";
 import { camposFaltando, documentosFaltando, mensagemCamposFaltando, mensagemDocumentosFaltando } from "./workflow.campos";
 import { camposObrigatoriosFaltandoCliente } from "@/modules/leads/leads.schema";
 import { aplicarEfeitosReserva } from "@/modules/reservas/reservas.efeitos";
@@ -189,6 +190,8 @@ export async function atualizarSituacao(ctx: Contexto, id: string, dados: Situac
       prazoHoras: d.prazoHoras ?? null,
       finaliza: d.finaliza,
       cancela: d.cancela,
+      permiteAnexoEtapa: d.permiteAnexoEtapa,
+      bloqueiaCorretor: d.bloqueiaCorretor,
       camposObrigatorios: d.camposObrigatorios,
       documentosObrigatorios: d.documentosObrigatorios,
       perfisPermitidos: d.perfisPermitidos,
@@ -288,6 +291,15 @@ export async function moverNaTransacao(tx: Tx, ctx: Contexto, entidade: Entidade
   const destino = await tx.workflowSituacao.findFirst({ where: { id: situacaoId, empresaId: ctx.empresaId, processo, ativa: true } });
   if (!destino) throw new ErroNegocio("Situação de destino inválida.");
   if (destino.id === atual.situacao.id) return { mudou: false };
+
+  // FUN-03: aplica permissões de grupo em aprovações de crédito e movimentação de repasse (usando tx da transação)
+  if (entidade === "PreCadastro" && (destino.finaliza || destino.cancela)) {
+    await exigirPermissaoGrupo(ctx, "precadastro.aprovar", tx);
+  }
+  if (entidade === "Repasse") {
+    await exigirPermissaoGrupo(ctx, "repasse.gerenciar", tx);
+  }
+
   const livreCorrespondente = ctx.perfil === "CORRESPONDENTE" && (entidade === "PreCadastro" || entidade === "Repasse");
 
   // Corretores não podem mexer em cards nas etapas Q.V, Restrição, Reprovado, Condicionado ou Aprovado (nem mover para elas)

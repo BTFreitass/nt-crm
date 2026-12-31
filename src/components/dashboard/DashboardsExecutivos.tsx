@@ -196,7 +196,7 @@ function WidgetArrastavel({
     <div
       ref={setNodeRef}
       style={style}
-      className={`relative transition-shadow ${largura === 2 ? "lg:col-span-2" : "lg:col-span-1"} ${
+      className={`relative min-w-0 transition-shadow ${largura === 2 ? "lg:col-span-2" : "lg:col-span-1"} ${
         isDragging ? "z-30 opacity-85 shadow-xl" : ""
       } ${editando ? "rounded-xl ring-1 ring-primary/40 ring-offset-2 ring-offset-background" : ""}`}
     >
@@ -385,8 +385,8 @@ export function DashboardsExecutivos({
                 </div>
               </div>
             </CardHeader>
-            <CardContent>
-              <svg viewBox={`0 0 ${w} ${h + 22}`} className="w-full overflow-visible">
+            <CardContent className="overflow-x-auto">
+              <svg viewBox={`0 0 ${w} ${h + 22}`} className="w-full min-w-[300px] overflow-visible">
                 <polyline fill="none" stroke="#0ea5e9" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" points={ptsLeads} />
                 <polyline fill="none" stroke="#e3261c" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" points={ptsVendas} />
                 {evolucaoMensal.map((m, i) => {
@@ -412,10 +412,10 @@ export function DashboardsExecutivos({
       case "kpis":
         return (
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <Card className="border-emerald-500/30 bg-emerald-500/[0.04]">
+            <Card className="min-w-0 border-emerald-500/30 bg-emerald-500/[0.04]">
               <CardHeader className="pb-1">
                 <CardDescription>VGV Vendido</CardDescription>
-                <CardTitle className="text-2xl text-emerald-600 dark:text-emerald-400">
+                <CardTitle className="break-words text-xl tabular-nums text-emerald-600 dark:text-emerald-400 sm:text-2xl">
                   {formatarMoeda(kpis.vgvVendido)}
                 </CardTitle>
               </CardHeader>
@@ -424,10 +424,10 @@ export function DashboardsExecutivos({
               </CardContent>
             </Card>
 
-            <Card className="border-primary/30 bg-primary/[0.04]">
+            <Card className="min-w-0 border-primary/30 bg-primary/[0.04]">
               <CardHeader className="pb-1">
                 <CardDescription>Em Negociação (Reservas Ativas)</CardDescription>
-                <CardTitle className="text-2xl text-primary">{formatarMoeda(kpis.vgvEmNegociacao)}</CardTitle>
+                <CardTitle className="break-words text-xl tabular-nums text-primary sm:text-2xl">{formatarMoeda(kpis.vgvEmNegociacao)}</CardTitle>
               </CardHeader>
               <CardContent className="text-xs text-muted-foreground">
                 {kpis.qtdNegociacao} reserva(s) em andamento

@@ -1,6 +1,6 @@
 import "server-only";
 import { z } from "zod";
-import { prisma } from "@/lib/prisma";
+import { prisma, type Tx } from "@/lib/prisma";
 import type { Contexto } from "@/lib/scope";
 import { ErroNegocio } from "@/lib/result";
 import {
@@ -238,9 +238,13 @@ export async function obterPermissoesUsuario(usuarioId: string): Promise<Set<str
  * - Usuários sem nenhum grupo personalizado atribuído preservam as permissões padrão do perfil.
  * - Usuários atribuídos a 1+ grupos ativos só podem executar ações autorizadas por seus grupos.
  */
-export async function exigirPermissaoGrupo(ctx: Contexto, chave: string): Promise<void> {
+export async function exigirPermissaoGrupo(
+  ctx: Contexto,
+  chave: string,
+  db: Tx | typeof prisma = prisma,
+): Promise<void> {
   if (ctx.superAdmin || ctx.perfil === "GESTOR") return;
-  const vinculos = await prisma.usuarioGrupoPermissao.findMany({
+  const vinculos = await db.usuarioGrupoPermissao.findMany({
     where: { usuarioId: ctx.usuarioId, grupo: { empresaId: ctx.empresaId, ativo: true } },
     select: { grupo: { select: { permissoes: true } } },
   });

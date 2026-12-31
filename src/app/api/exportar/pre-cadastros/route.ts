@@ -4,6 +4,8 @@ import { prisma } from "@/lib/prisma";
 import { escopoPreCadastro } from "@/lib/scope";
 import { csvCelulaSegura } from "@/lib/seguranca";
 import { registrarLogSistema } from "@/modules/auditoria/auditoria.service";
+import { exigirPermissaoGrupo } from "@/modules/permissoes/grupos.service";
+import { ErroNegocio } from "@/lib/result";
 
 export async function GET() {
   const sessao = await exigirSessaoApi(
@@ -11,6 +13,11 @@ export async function GET() {
     "Somente Gestor, Coordenador ou Super-Admin podem exportar.",
   );
   if (!sessao.ok) return sessao.response;
+  try {
+    await exigirPermissaoGrupo(sessao.ctx, "relatorios.exportar");
+  } catch (e) {
+    return NextResponse.json({ erro: e instanceof ErroNegocio ? e.message : "Sem permissão." }, { status: 403 });
+  }
 
   const pastas = await prisma.preCadastro.findMany({
     where: escopoPreCadastro(sessao.ctx),
@@ -53,7 +60,7 @@ export async function GET() {
     csvCelulaSegura(Number(p.rendaComprovada).toFixed(2).replace(".", ",")),
     csvCelulaSegura(p.valorFinanciamento ? Number(p.valorFinanciamento).toFixed(2).replace(".", ",") : ""),
     csvCelulaSegura(p.valorAvaliacao ? Number(p.valorAvaliacao).toFixed(2).replace(".", ",") : ""),
-    csvCelulaSegura(p.criadoEm.toLocaleString("pt-BR")),
+    csvCelulaSegura(p.criadoEm.toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" })),
   ]);
 
   const csv = "\uFEFF" + [cabecalho.join(";"), ...linhas.map((r) => r.join(";"))].join("\r\n");

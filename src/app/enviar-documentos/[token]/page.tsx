@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { CHECKLIST_CREDITO, CHECKLIST_CREDITO_PJ, obterEnvioPorToken } from "@/modules/documentos/envio-publico.service";
-import { Logo } from "@/components/shared/Logo";
+import { estiloMarcaWhiteLabel } from "@/lib/cor-marca";
+import { MarcaEmpresaPublica } from "@/components/shared/MarcaEmpresaPublica";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { FormEnvioPublico } from "./FormEnvioPublico";
 
@@ -20,18 +21,13 @@ export default async function EnviarDocumentosPublicoPage({
   if (!info) notFound();
 
   return (
-    <div className="min-h-screen bg-muted/30">
-      <header className="border-b bg-[#0b0c10] text-white">
-        <div className="mx-auto flex h-16 max-w-4xl items-center justify-between px-4">
-          <div className="flex items-center gap-3">
-            <Logo compacto />
-            <div>
-              <p className="font-bold leading-tight">{info.empresa.nome}</p>
-              <p className="text-[11px] text-zinc-400">Envio seguro de documentos para análise de crédito</p>
-            </div>
-          </div>
-        </div>
-      </header>
+    <div className="min-h-screen bg-muted/30" style={estiloMarcaWhiteLabel(info.empresa.corPrimaria)}>
+      <MarcaEmpresaPublica
+        nome={info.empresa.nome}
+        logoUrl={info.empresa.logoUrl}
+        corPrimaria={info.empresa.corPrimaria}
+        subtitulo="Envio seguro de documentos para análise de crédito"
+      />
 
       <main className="mx-auto max-w-3xl px-4 py-8">
         <Card>

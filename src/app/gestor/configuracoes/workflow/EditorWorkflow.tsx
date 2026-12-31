@@ -18,6 +18,7 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
+import { DialogoConfirmacao } from "@/components/shared/DialogoConfirmacao";
 
 type Situacao = {
   id: string;
@@ -26,6 +27,8 @@ type Situacao = {
   prazoHoras: number | null;
   finaliza: boolean;
   cancela: boolean;
+  permiteAnexoEtapa: boolean;
+  bloqueiaCorretor: boolean;
   camposObrigatorios: string[];
   documentosObrigatorios: string[];
   perfisPermitidos: Perfil[];
@@ -35,7 +38,19 @@ type Perfil = "GESTOR" | "COORDENADOR" | "IMOBILIARIA" | "CORRETOR" | "CORRESPON
 const PERFIS_MOVER: Perfil[] = ["GESTOR", "COORDENADOR", "IMOBILIARIA", "CORRETOR", "CORRESPONDENTE", "CONSORCIO"];
 
 type Form = Omit<Situacao, "id" | "emUso"> & { id: string | null };
-const NOVO: Form = { id: null, nome: "", cor: "#3b82f6", prazoHoras: null, finaliza: false, cancela: false, camposObrigatorios: [], documentosObrigatorios: [], perfisPermitidos: [] };
+const NOVO: Form = {
+  id: null,
+  nome: "",
+  cor: "#3b82f6",
+  prazoHoras: null,
+  finaliza: false,
+  cancela: false,
+  permiteAnexoEtapa: false,
+  bloqueiaCorretor: false,
+  camposObrigatorios: [],
+  documentosObrigatorios: [],
+  perfisPermitidos: [],
+};
 
 function Linha({ s, campos, onEditar, onExcluir }: { s: Situacao; campos: Record<string, string>; onEditar: () => void; onExcluir: () => void }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: s.id });
@@ -55,6 +70,8 @@ function Linha({ s, campos, onEditar, onExcluir }: { s: Situacao; campos: Record
           {s.prazoHoras && <Badge variant="outline">Prazo {s.prazoHoras}h</Badge>}
           {s.finaliza && <Badge className="bg-green-600 text-white">Finaliza</Badge>}
           {s.cancela && <Badge variant="destructive">Cancela</Badge>}
+          {s.bloqueiaCorretor && <Badge variant="secondary">Bloqueia corretor</Badge>}
+          {s.permiteAnexoEtapa && <Badge variant="outline">Anexo rápido</Badge>}
           {s.camposObrigatorios.map((c) => (
             <Badge key={c} variant="secondary">
               {campos[c] ?? c}
@@ -68,7 +85,7 @@ function Linha({ s, campos, onEditar, onExcluir }: { s: Situacao; campos: Record
           {s.perfisPermitidos.length > 0 && <Badge variant="outline">Só {s.perfisPermitidos.map((p) => PAINEIS[p].nome).join(", ")}</Badge>}
         </div>
       </div>
-      <span className="hidden text-xs text-muted-foreground sm:inline">{s.emUso} lead(s)</span>
+      <span className="hidden text-xs text-muted-foreground sm:inline">{s.emUso} registro(s)</span>
       <Button variant="ghost" size="icon" onClick={onEditar} aria-label={`Editar ${s.nome}`}>
         <Pencil />
       </Button>
@@ -79,11 +96,12 @@ function Linha({ s, campos, onEditar, onExcluir }: { s: Situacao; campos: Record
   );
 }
 
-export function EditorWorkflow({ processo, situacoes }: { processo: "LEAD" | "PRECADASTRO" | "RESERVA"; situacoes: Situacao[] }) {
+export function EditorWorkflow({ processo, situacoes }: { processo: "LEAD" | "PRECADASTRO" | "RESERVA" | "REPASSE" | "COMISSAO"; situacoes: Situacao[] }) {
   const campos = CAMPOS_POR_PROCESSO[processo] ?? {};
   const router = useRouter();
   const [lista, setLista] = useState(situacoes);
   const [form, setForm] = useState<Form | null>(null);
+  const [excluindo, setExcluindo] = useState<Situacao | null>(null);
   const [pendente, startTransition] = useTransition();
   const sensores = useSensors(useSensor(PointerSensor), useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }));
 
@@ -113,12 +131,14 @@ export function EditorWorkflow({ processo, situacoes }: { processo: "LEAD" | "PR
     });
   }
 
-  function excluir(s: Situacao) {
-    if (!confirm(`Excluir a situação "${s.nome}"?`)) return;
+  function confirmarExclusao() {
+    if (!excluindo) return;
+    const alvo = excluindo;
     startTransition(async () => {
-      const r = await excluirSituacaoAction(s.id);
+      const r = await excluirSituacaoAction(alvo.id);
       if (!r.ok) return void toast.error(r.erro);
       toast.success("Situação excluída.");
+      setExcluindo(null);
       router.refresh();
     });
   }
@@ -129,7 +149,7 @@ export function EditorWorkflow({ processo, situacoes }: { processo: "LEAD" | "PR
         <DndContext sensors={sensores} collisionDetection={closestCenter} onDragEnd={aoSoltar}>
           <SortableContext items={lista.map((s) => s.id)} strategy={verticalListSortingStrategy}>
             {lista.map((s) => (
-              <Linha key={s.id} s={s} campos={campos} onEditar={() => setForm({ ...s })} onExcluir={() => excluir(s)} />
+              <Linha key={s.id} s={s} campos={campos} onEditar={() => setForm({ ...s })} onExcluir={() => setExcluindo(s)} />
             ))}
           </SortableContext>
         </DndContext>
@@ -174,6 +194,14 @@ export function EditorWorkflow({ processo, situacoes }: { processo: "LEAD" | "PR
                 <label className="flex items-center gap-2 text-sm">
                   <Switch checked={form.cancela} onCheckedChange={(v) => setForm({ ...form, cancela: v, finaliza: v ? false : form.finaliza })} />
                   Cancela (perdido)
+                </label>
+                <label className="flex items-center gap-2 text-sm">
+                  <Switch checked={form.bloqueiaCorretor} onCheckedChange={(v) => setForm({ ...form, bloqueiaCorretor: v })} />
+                  Bloquear movimentação/edição para Corretor
+                </label>
+                <label className="flex items-center gap-2 text-sm">
+                  <Switch checked={form.permiteAnexoEtapa} onCheckedChange={(v) => setForm({ ...form, permiteAnexoEtapa: v })} />
+                  Permitir anexo rápido no card
                 </label>
               </div>
               <div className="grid gap-2">
@@ -232,6 +260,17 @@ export function EditorWorkflow({ processo, situacoes }: { processo: "LEAD" | "PR
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <DialogoConfirmacao
+        aberto={!!excluindo}
+        onFechar={() => setExcluindo(null)}
+        titulo="Excluir situação do workflow?"
+        descricao={excluindo ? `Tem certeza que deseja excluir "${excluindo.nome}"? Esta ação não pode ser desfeita.` : undefined}
+        rotuloConfirmar="Excluir"
+        destrutivo
+        carregando={pendente}
+        onConfirmar={confirmarExclusao}
+      />
     </Card>
   );
 }

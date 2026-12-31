@@ -20,6 +20,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { DialogoConfirmacao } from "@/components/shared/DialogoConfirmacao";
 
 export interface GrupoSalvo {
   id: string;
@@ -70,6 +71,7 @@ export function GerenciadorGruposConsorcio({
   const [lanceComp, setLanceComp] = useState(() => new Date().toISOString().slice(0, 7));
   const [lanceVencedor, setLanceVencedor] = useState("42");
   const [lanceMedio, setLanceMedio] = useState("36");
+  const [excluindo, setExcluindo] = useState<GrupoSalvo | null>(null);
 
   function registrarLance(grupoId: string) {
     startTransition(async () => {
@@ -135,11 +137,13 @@ export function GerenciadorGruposConsorcio({
     });
   }
 
-  function excluir(g: GrupoSalvo) {
-    if (!confirm(`Remover o grupo ${g.codigoGrupo} (${g.administradora})?`)) return;
+  function confirmarExclusao() {
+    if (!excluindo) return;
+    const g = excluindo;
     startTransition(async () => {
       const r = await excluirGrupoConsorcioAction(perfil, g.id);
       if (!r.ok) return void toast.error(r.erro);
+      setExcluindo(null);
       toast.success("Grupo removido.");
       router.refresh();
     });
@@ -337,7 +341,7 @@ export function GerenciadorGruposConsorcio({
                       variant="ghost"
                       className="size-7 text-destructive"
                       disabled={pendente}
-                      onClick={() => excluir(g)}
+                      onClick={() => setExcluindo(g)}
                     >
                       <Trash2 className="size-3.5" />
                     </Button>
@@ -348,6 +352,17 @@ export function GerenciadorGruposConsorcio({
           )}
         </CardContent>
       </Card>
+
+      <DialogoConfirmacao
+        aberto={!!excluindo}
+        onFechar={() => setExcluindo(null)}
+        titulo="Remover grupo de consórcio?"
+        descricao={excluindo ? `Deseja remover o grupo ${excluindo.codigoGrupo} (${excluindo.administradora})?` : undefined}
+        rotuloConfirmar="Remover grupo"
+        destrutivo
+        carregando={pendente}
+        onConfirmar={confirmarExclusao}
+      />
     </div>
   );
 }

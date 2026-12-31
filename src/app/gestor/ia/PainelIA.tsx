@@ -67,12 +67,12 @@ export function PainelIA({
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-card px-4 py-3 text-xs">
         <div className="flex flex-wrap items-center gap-2 text-muted-foreground">
           <span>Motor ativo:</span>
-          <Badge variant={geminiConfigurado && !consumo.cotaExcedida ? "default" : "secondary"}>
+          <Badge variant={geminiConfigurado && !consumo.cotaExcedida ? "default" : "secondary"} className="h-auto max-w-full whitespace-normal py-1 text-left">
             {geminiConfigurado
               ? consumo.cotaExcedida
-                ? "Modo local (cota mensal Gemini atingida — sem custo extra)"
-                : `Gemini API (${consumo.modelo})`
-              : "Modo local inteligente (sem custo — configure GEMINI_API_KEY para IA generativa)"}
+                ? "Modo local (franquia mensal de IA atingida — sem custo extra)"
+                : `IA Generativa ativa (${consumo.modelo})`
+              : "Modo local inteligente (sem custo — contate o suporte para ativar IA generativa)"}
           </Badge>
         </div>
         <div className="flex items-center gap-3">
@@ -89,9 +89,9 @@ export function PainelIA({
         </div>
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-2">
+      <div className="grid min-w-0 gap-6 lg:grid-cols-2">
         {/* SDR IA */}
-        <Card>
+        <Card className="min-w-0">
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-base">
               <Sparkles className="size-4 text-primary" /> Atendimento inicial de leads (SDR IA)
@@ -147,7 +147,7 @@ export function PainelIA({
         </Card>
 
         {/* Leitura de documentos */}
-        <Card>
+        <Card className="min-w-0">
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-base">
               <FileScan className="size-4 text-primary" /> Leitura automática de documentos
@@ -172,7 +172,7 @@ export function PainelIA({
             {resDoc && (
               <div className="grid gap-2 rounded-md border bg-muted/40 p-3.5 text-sm">
                 <Badge className="w-fit">{resDoc.resultado.tipoDocumento.replace(/_/g, " ")}</Badge>
-                <div className="grid grid-cols-2 gap-2 text-xs">
+                <div className="grid grid-cols-1 gap-2 text-xs sm:grid-cols-2">
                   <div>
                     <span className="text-muted-foreground">Nome:</span> <span className="font-medium">{resDoc.resultado.nome ?? "—"}</span>
                   </div>

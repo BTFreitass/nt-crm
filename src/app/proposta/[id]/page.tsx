@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { formatarData, formatarMoeda, formatarTelefone } from "@/lib/format";
+import { estiloMarcaWhiteLabel } from "@/lib/cor-marca";
 import { NOME_SERIE, resumoPorSerie } from "@/modules/reservas/condicao";
 import { Logo } from "@/components/shared/Logo";
 import { BotaoImprimir } from "@/components/shared/BotaoImprimir";
@@ -21,7 +22,7 @@ export default async function PropostaComercialPage({ params }: { params: Promis
   let r = await prisma.reserva.findUnique({
     where: { tokenPublico: id },
     include: {
-      empresa: { select: { nome: true } },
+      empresa: { select: { nome: true, logoUrl: true, corPrimaria: true } },
       pessoa: true,
       corretor: { select: { nome: true, telefone: true, email: true, creci: true } },
       imobiliaria: { select: { nomeFantasia: true } },
@@ -34,7 +35,7 @@ export default async function PropostaComercialPage({ params }: { params: Promis
     r = await prisma.reserva.findFirst({
       where: { id, empresaId: session.user.empresaId },
       include: {
-        empresa: { select: { nome: true } },
+        empresa: { select: { nome: true, logoUrl: true, corPrimaria: true } },
         pessoa: true,
         corretor: { select: { nome: true, telefone: true, email: true, creci: true } },
         imobiliaria: { select: { nomeFantasia: true } },
@@ -58,16 +59,21 @@ export default async function PropostaComercialPage({ params }: { params: Promis
   );
 
   return (
-    <div className="min-h-screen bg-muted/30 py-8 px-4">
-      <div className="mx-auto max-w-3xl rounded-xl border bg-background p-8 shadow-sm">
-        <div className="no-print mb-6 flex items-center justify-between border-b pb-4">
+    <div className="min-h-screen bg-muted/30 py-8 px-4" style={estiloMarcaWhiteLabel(r.empresa.corPrimaria)}>
+      <div className="mx-auto max-w-3xl rounded-xl border bg-background p-6 shadow-sm sm:p-8">
+        <div className="no-print mb-6 flex flex-wrap items-center justify-between gap-2 border-b pb-4">
           <p className="text-xs text-muted-foreground">Use Imprimir → Salvar como PDF para enviar ao cliente no WhatsApp.</p>
           <BotaoImprimir />
         </div>
 
         <div className="flex flex-wrap items-start justify-between gap-4 border-b pb-6">
           <div>
-            <Logo />
+            {r.empresa.logoUrl ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={r.empresa.logoUrl} alt={r.empresa.nome} className="h-10 max-w-44 object-contain" />
+            ) : (
+              <Logo />
+            )}
             <p className="mt-2 text-sm font-medium">{r.empresa.nome}</p>
             {r.imobiliaria && <p className="text-xs text-muted-foreground">{r.imobiliaria.nomeFantasia}</p>}
           </div>

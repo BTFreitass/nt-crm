@@ -23,7 +23,7 @@ export const anuncieImovelSchema = z.object({
 export async function obterEmpresaAnuncie(slug: string) {
   return prisma.empresa.findFirst({
     where: { slug, ativa: true },
-    select: { id: true, nome: true, slug: true },
+    select: { id: true, nome: true, slug: true, logoUrl: true, corPrimaria: true },
   });
 }
 

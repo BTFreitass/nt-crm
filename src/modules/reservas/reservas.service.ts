@@ -7,6 +7,7 @@ import { escopoEmpreendimento, escopoLead, escopoReserva, type Contexto } from "
 import { PAINEIS } from "@/lib/paineis";
 import { registrarHistorico, listarHistorico } from "@/modules/historico/historico.service";
 import { notificar } from "@/modules/notificacoes/notificacoes.service";
+import { exigirPermissaoGrupo } from "@/modules/permissoes/grupos.service";
 import { listarSituacoes, moverNaTransacao } from "@/modules/workflow/workflow.service";
 import { listarCorretores } from "@/modules/leads/leads.service";
 import { tabelaVigente } from "@/modules/precos/precos.service";
@@ -171,6 +172,7 @@ async function notificarGestores(tx: Tx, ctx: Contexto, titulo: string, texto: s
  */
 export async function criarReserva(ctx: Contexto, dados: unknown) {
   if (!podeReservar(ctx)) throw new ErroNegocio("Seu perfil não faz reservas.");
+  await exigirPermissaoGrupo(ctx, "reservas.criar");
   const d = novaReservaSchema.parse(dados);
   const [situacaoInicial] = await listarSituacoes(ctx, "RESERVA");
   if (!situacaoInicial) throw new ErroNegocio("Configure as situações de reserva no workflow.");
@@ -279,6 +281,7 @@ async function reservaNoEscopo(tx: Tx, ctx: Contexto, id: string) {
 /** Aprova a reserva (gestor): unidade passa a "em processo" e a reserva vai para "Aprovada", se existir. */
 export async function aprovarReserva(ctx: Contexto, id: string) {
   if (!podeAprovarReserva(ctx)) throw new ErroNegocio("Somente o gestor aprova reservas.");
+  await exigirPermissaoGrupo(ctx, "reservas.aprovar");
   await prisma.$transaction(async (tx) => {
     const r = await reservaNoEscopo(tx, ctx, id);
     if (!r.ativa) throw new ErroNegocio("Reserva encerrada não pode ser aprovada.");

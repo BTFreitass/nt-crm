@@ -232,130 +232,12 @@ export function FormLead({
         </Alert>
       )}
 
-      {/* Dados obrigatórios do cadastro do lead */}
+      {/* Cadastro rápido no modo novo (VIS-24): apenas os dados essenciais acima da dobra */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        <div className="grid gap-1.5">
-          <Label htmlFor="f-tipoPessoa">Tipo de cliente (PF / PJ)</Label>
-          <select id="f-tipoPessoa" className={sel} {...register("tipoPessoa")}>
-            <option value="PF">Pessoa Física (PF · CPF)</option>
-            <option value="PJ">Pessoa Jurídica (PJ · CNPJ)</option>
-          </select>
-        </div>
-        <div className="sm:col-span-2">{campo("nome", "Nome completo *", { autoFocus: modo === "novo" })}</div>
-
-        {campo("nascimento", "Data de nascimento *", { type: "date" })}
-        {campo("cpf", ehPJ ? "CPF (opcional p/ PJ)" : "CPF * (verifica duplicidade)", {
-          inputMode: "numeric",
-          placeholder: "000.000.000-00",
-          onBlur: checarDuplicidade,
-        })}
-        {campo("rg", "RG *", { placeholder: "Número do RG" })}
-
-        {ehPJ && (
-          <>
-            {campo("cnpj", "CNPJ * (verifica duplicidade)", {
-              inputMode: "numeric",
-              placeholder: "00.000.000/0001-00",
-              onBlur: checarDuplicidade,
-            })}
-            <div className="sm:col-span-2">
-              {campo("razaoSocial", "Razão Social *", { placeholder: "Razão social da empresa" })}
-            </div>
-          </>
-        )}
-
-        <div className="grid gap-1.5">
-          <Label htmlFor="f-regimeTrabalho">Regime de trabalho / Autônomo *</Label>
-          <select id="f-regimeTrabalho" className={sel} {...register("regimeTrabalho")}>
-            <option value="">Selecione…</option>
-            {[...new Set([...(inicial?.regimeTrabalho ? [inicial.regimeTrabalho] : []), ...REGIMES_TRABALHO])].map((r) => (
-              <option key={r} value={r}>
-                {r}
-              </option>
-            ))}
-          </select>
-          {e.regimeTrabalho?.message && <p className="text-xs text-destructive">{e.regimeTrabalho?.message}</p>}
-        </div>
-        {campo("profissao", "Profissão *", { placeholder: "Ex.: Autônomo, Vendedor, Engenheiro…" })}
-        <div className="grid gap-1.5">
-          <Label htmlFor="f-rendaFamiliar">Renda (R$) *</Label>
-          <Input
-            id="f-rendaFamiliar"
-            inputMode="numeric"
-            placeholder="5.000,00"
-            {...register("rendaFamiliar", {
-              onChange: (ev) => setValue("rendaFamiliar", mascaraMoeda(ev.target.value), { shouldValidate: true }),
-            })}
-          />
-          {e.rendaFamiliar?.message && <p className="text-xs text-destructive">{e.rendaFamiliar?.message}</p>}
-        </div>
-
-        {ehAutonomo && (
-          <div className="sm:col-span-2 lg:col-span-3">
-            {campo("ocupacao", "O que a pessoa faz? (Ocupação / Atividade do Autônomo) *", {
-              placeholder: "Descreva a atividade exercida (ex.: Motorista de app, Comerciante, Cabeleireira, Eletricista…)",
-              required: true,
-              autoFocus: true,
-              className: "border-amber-500 ring-1 ring-amber-500/30",
-            })}
-          </div>
-        )}
-
-        <div className="grid gap-1.5">
-          <Label htmlFor="f-tem3AnosCarteira">Tem 3 anos de carteira assinada? *</Label>
-          <select id="f-tem3AnosCarteira" className={sel} {...register("tem3AnosCarteira")}>
-            <option value="">Selecione…</option>
-            {OPCOES_3_ANOS_CARTEIRA.map((o) => (
-              <option key={o} value={o}>
-                {o}
-              </option>
-            ))}
-          </select>
-          {e.tem3AnosCarteira?.message && <p className="text-xs text-destructive">{e.tem3AnosCarteira?.message}</p>}
+        <div className="sm:col-span-2 lg:col-span-1">
+          {campo("nome", "Nome completo *", { autoFocus: modo === "novo" })}
         </div>
         {campo("telefone", "Telefone *", { inputMode: "tel", placeholder: "(79) 99999-0000", onBlur: checarDuplicidade })}
-        {campo("email", "E-mail *", { type: "email", onBlur: checarDuplicidade })}
-
-        <div className="grid gap-1.5">
-          <Label htmlFor="f-estadoCivil">Estado civil *</Label>
-          <select id="f-estadoCivil" className={sel} {...register("estadoCivil")}>
-            <option value="">Selecione…</option>
-            {[...new Set([...(normalizarEstadoCivilBase(inicial?.estadoCivil) ? [normalizarEstadoCivilBase(inicial?.estadoCivil)] : []), ...ESTADOS_CIVIS])].map((o) => (
-              <option key={o}>{o}</option>
-            ))}
-          </select>
-          {e.estadoCivil?.message && <p className="text-xs text-destructive">{e.estadoCivil?.message}</p>}
-        </div>
-        {ehCasado && (
-          <div className="grid gap-1.5 sm:col-span-2">
-            <Label htmlFor="f-regimeBens">Regime de bens do casamento *</Label>
-            <select
-              id="f-regimeBens"
-              className={cn(sel, "border-amber-500 ring-1 ring-amber-500/30")}
-              {...register("regimeBens")}
-            >
-              <option value="">Selecione o regime de bens…</option>
-              {REGIMES_BENS_CASAMENTO.map((r) => (
-                <option key={r} value={r}>
-                  {r}
-                </option>
-              ))}
-            </select>
-            {e.regimeBens?.message && <p className="text-xs text-destructive">{e.regimeBens?.message}</p>}
-          </div>
-        )}
-        <div className="grid gap-1.5">
-          <Label htmlFor="f-possuiDependentes">Possui dependente(s)? *</Label>
-          <select id="f-possuiDependentes" className={sel} {...register("possuiDependentes")}>
-            <option value="">Selecione…</option>
-            {OPCOES_DEPENDENTES.map((o) => (
-              <option key={o} value={o}>
-                {o}
-              </option>
-            ))}
-          </select>
-          {e.possuiDependentes?.message && <p className="text-xs text-destructive">{e.possuiDependentes?.message}</p>}
-        </div>
         <div className="grid gap-1.5">
           <Label htmlFor="f-empreendimentoId">Empreendimento{modo === "novo" && !empreendimentoOpcional ? " *" : ""}</Label>
           <select id="f-empreendimentoId" className={sel} {...register("empreendimentoId")}>
@@ -368,6 +250,16 @@ export function FormLead({
           </select>
           {e.empreendimentoId?.message && <p className="text-xs text-destructive">{e.empreendimentoId.message}</p>}
         </div>
+
+        <div className="grid gap-1.5">
+          <Label htmlFor="f-origem">Origem</Label>
+          <select id="f-origem" className={sel} {...register("origem")}>
+            {[...new Set([...(inicial?.origem ? [inicial.origem] : []), ...ORIGENS])].map((o) => (
+              <option key={o}>{o}</option>
+            ))}
+          </select>
+        </div>
+
         <div className="grid gap-1.5">
           <Label htmlFor="f-tipoImovel">Tipo de imóvel (Novo / Usado)</Label>
           <select id="f-tipoImovel" className={sel} {...register("tipoImovel")}>
@@ -393,30 +285,143 @@ export function FormLead({
             </select>
           </div>
         )}
-
-        <BlocoDependentes
-          control={control}
-          register={register}
-          errors={formState.errors}
-          visivel={temDependentes}
-          prefixoId="f"
-        />
       </div>
 
       <button type="button" className="flex w-fit items-center gap-1 text-sm font-medium text-primary" onClick={() => setMais(!mais)}>
-        <ChevronDown className={cn("size-4 transition", mais && "rotate-180")} /> Mais informações (opcional: endereço, cônjuge, empresa, admissão e observações)
+        <ChevronDown className={cn("size-4 transition", mais && "rotate-180")} />
+        {modo === "novo"
+          ? "Dados completos do cliente (opcional agora — exigidos no Pré-cadastro)"
+          : "Dados completos do cliente (documentos, renda, endereço, cônjuge e observações)"}
       </button>
 
       {mais && (
-        <div className="grid gap-4 sm:grid-cols-3">
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           <div className="grid gap-1.5">
-            <Label htmlFor="f-origem">Origem</Label>
-            <select id="f-origem" className={sel} {...register("origem")}>
-              {[...new Set([...(inicial?.origem ? [inicial.origem] : []), ...ORIGENS])].map((o) => (
+            <Label htmlFor="f-tipoPessoa">Tipo de cliente (PF / PJ)</Label>
+            <select id="f-tipoPessoa" className={sel} {...register("tipoPessoa")}>
+              <option value="PF">Pessoa Física (PF · CPF)</option>
+              <option value="PJ">Pessoa Jurídica (PJ · CNPJ)</option>
+            </select>
+          </div>
+          {campo("nascimento", "Data de nascimento", { type: "date" })}
+          {campo("cpf", ehPJ ? "CPF (opcional p/ PJ)" : "CPF (verifica duplicidade)", {
+            inputMode: "numeric",
+            placeholder: "000.000.000-00",
+            onBlur: checarDuplicidade,
+          })}
+          {campo("rg", "RG", { placeholder: "Número do RG" })}
+
+          {ehPJ && (
+            <>
+              {campo("cnpj", "CNPJ (verifica duplicidade)", {
+                inputMode: "numeric",
+                placeholder: "00.000.000/0001-00",
+                onBlur: checarDuplicidade,
+              })}
+              <div className="sm:col-span-2">
+                {campo("razaoSocial", "Razão Social", { placeholder: "Razão social da empresa" })}
+              </div>
+            </>
+          )}
+
+          <div className="grid gap-1.5">
+            <Label htmlFor="f-regimeTrabalho">Regime de trabalho / Autônomo</Label>
+            <select id="f-regimeTrabalho" className={sel} {...register("regimeTrabalho")}>
+              <option value="">Selecione…</option>
+              {[...new Set([...(inicial?.regimeTrabalho ? [inicial.regimeTrabalho] : []), ...REGIMES_TRABALHO])].map((r) => (
+                <option key={r} value={r}>
+                  {r}
+                </option>
+              ))}
+            </select>
+            {e.regimeTrabalho?.message && <p className="text-xs text-destructive">{e.regimeTrabalho?.message}</p>}
+          </div>
+          {campo("profissao", "Profissão", { placeholder: "Ex.: Autônomo, Vendedor, Engenheiro…" })}
+          <div className="grid gap-1.5">
+            <Label htmlFor="f-rendaFamiliar">Renda (R$)</Label>
+            <Input
+              id="f-rendaFamiliar"
+              inputMode="numeric"
+              placeholder="5.000,00"
+              {...register("rendaFamiliar", {
+                onChange: (ev) => setValue("rendaFamiliar", mascaraMoeda(ev.target.value), { shouldValidate: true }),
+              })}
+            />
+            {e.rendaFamiliar?.message && <p className="text-xs text-destructive">{e.rendaFamiliar?.message}</p>}
+          </div>
+
+          {ehAutonomo && (
+            <div className="sm:col-span-2 lg:col-span-3">
+              {campo("ocupacao", "O que a pessoa faz? (Ocupação / Atividade do Autônomo)", {
+                placeholder: "Descreva a atividade exercida (ex.: Motorista de app, Comerciante, Cabeleireira, Eletricista…)",
+                className: "border-amber-500 ring-1 ring-amber-500/30",
+              })}
+            </div>
+          )}
+
+          <div className="grid gap-1.5">
+            <Label htmlFor="f-tem3AnosCarteira">Tem 3 anos de carteira assinada?</Label>
+            <select id="f-tem3AnosCarteira" className={sel} {...register("tem3AnosCarteira")}>
+              <option value="">Selecione…</option>
+              {OPCOES_3_ANOS_CARTEIRA.map((o) => (
+                <option key={o} value={o}>
+                  {o}
+                </option>
+              ))}
+            </select>
+            {e.tem3AnosCarteira?.message && <p className="text-xs text-destructive">{e.tem3AnosCarteira?.message}</p>}
+          </div>
+          {campo("email", "E-mail", { type: "email", onBlur: checarDuplicidade })}
+
+          <div className="grid gap-1.5">
+            <Label htmlFor="f-estadoCivil">Estado civil</Label>
+            <select id="f-estadoCivil" className={sel} {...register("estadoCivil")}>
+              <option value="">Selecione…</option>
+              {[...new Set([...(normalizarEstadoCivilBase(inicial?.estadoCivil) ? [normalizarEstadoCivilBase(inicial?.estadoCivil)] : []), ...ESTADOS_CIVIS])].map((o) => (
                 <option key={o}>{o}</option>
               ))}
             </select>
+            {e.estadoCivil?.message && <p className="text-xs text-destructive">{e.estadoCivil?.message}</p>}
           </div>
+          {ehCasado && (
+            <div className="grid gap-1.5 sm:col-span-2">
+              <Label htmlFor="f-regimeBens">Regime de bens do casamento</Label>
+              <select
+                id="f-regimeBens"
+                className={cn(sel, "border-amber-500 ring-1 ring-amber-500/30")}
+                {...register("regimeBens")}
+              >
+                <option value="">Selecione o regime de bens…</option>
+                {REGIMES_BENS_CASAMENTO.map((r) => (
+                  <option key={r} value={r}>
+                    {r}
+                  </option>
+                ))}
+              </select>
+              {e.regimeBens?.message && <p className="text-xs text-destructive">{e.regimeBens?.message}</p>}
+            </div>
+          )}
+          <div className="grid gap-1.5">
+            <Label htmlFor="f-possuiDependentes">Possui dependente(s)?</Label>
+            <select id="f-possuiDependentes" className={sel} {...register("possuiDependentes")}>
+              <option value="">Selecione…</option>
+              {OPCOES_DEPENDENTES.map((o) => (
+                <option key={o} value={o}>
+                  {o}
+                </option>
+              ))}
+            </select>
+            {e.possuiDependentes?.message && <p className="text-xs text-destructive">{e.possuiDependentes?.message}</p>}
+          </div>
+
+          <BlocoDependentes
+            control={control}
+            register={register}
+            errors={formState.errors}
+            visivel={temDependentes}
+            prefixoId="f"
+          />
+
           {campo("midia", "Mídia", { placeholder: "Meta, Google, Portal…" })}
           {campo("pdv", "PDV", { placeholder: "Estande, plantão…" })}
           {campo("tags", "Tags (separadas por vírgula)", { placeholder: "MCMV, FGTS" })}
@@ -447,7 +452,7 @@ export function FormLead({
             {campo("cidade", "Cidade")}
             {campo("uf", "UF", { maxLength: 2 })}
           </div>
-          <div className="grid gap-1.5 sm:col-span-3">
+          <div className="grid gap-1.5 sm:col-span-2 lg:col-span-3">
             <Label htmlFor="f-observacoes">Observações gerais do cliente</Label>
             <Textarea
               id="f-observacoes"

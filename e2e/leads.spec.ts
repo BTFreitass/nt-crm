@@ -7,10 +7,15 @@ test("corretor cria lead, registra ligação, agenda visita e move no kanban at�
 
   await entrar(page, "corretor1@ntcrm.com.br");
 
-  // 1. Cria o lead
+  // 1. Cria o lead (cadastro rápido — VIS-24)
   await page.goto("/corretor/leads/novo");
-  await page.getByLabel("Nome / Contato *").fill(nome);
+  await page.getByLabel("Nome completo *").fill(nome);
   await page.getByLabel("Telefone *").fill(telefone);
+  const empSelect = page.getByLabel(/Empreendimento/);
+  const empValue = await empSelect.inputValue();
+  if (!empValue) {
+    await empSelect.selectOption({ index: 1 });
+  }
   await page.getByRole("button", { name: "Cadastrar lead" }).click();
   await expect(page.getByRole("heading", { name: nome })).toBeVisible();
   await expect(page.getByText("Novo", { exact: true }).first()).toBeVisible();

@@ -46,6 +46,7 @@ import { listarMensagensAction, type MensagemChat } from "@/app/actions/mensagen
 import type { EntidadeWorkflow } from "@/modules/workflow/workflow.service";
 import { ehEtapaBloqueadaParaCorretor, mensagemBloqueioCorretor } from "@/modules/workflow/bloqueio-corretor";
 import { Chat } from "@/components/shared/Chat";
+import { DialogoConfirmacao } from "@/components/shared/DialogoConfirmacao";
 import { formatarMoeda } from "@/lib/format";
 import { classeEtiqueta } from "@/lib/etiquetas";
 import { cn } from "@/lib/utils";
@@ -504,7 +505,9 @@ export function QuadroKanban({
   const podePersonalizar =
     podeExcluir || (perfil === "CORRESPONDENTE" && (entidade === "PreCadastro" || entidade === "Repasse"));
   const [personalizando, setPersonalizando] = useState(false);
+  const [mostrarFiltros, setMostrarFiltros] = useState(false);
   const [modalColuna, setModalColuna] = useState<{ modo: "criar" } | { modo: "editar"; id: string } | null>(null);
+  const [excluindoColuna, setExcluindoColuna] = useState<ColunaKanban | null>(null);
   const [excluindoCard, setExcluindoCard] = useState<{ card: CardKanban; colunaId: string } | null>(null);
   const [nomeColuna, setNomeColuna] = useState("");
   const [corColuna, setCorColuna] = useState("#3b82f6");
@@ -598,12 +601,14 @@ export function QuadroKanban({
     });
   }
 
-  function excluirColuna(c: ColunaKanban) {
-    if (!confirm(`Excluir a coluna "${c.nome}"?`)) return;
+  function confirmarExclusaoColuna() {
+    if (!excluindoColuna) return;
+    const c = excluindoColuna;
     startSalvarColuna(async () => {
       const r = await excluirColunaKanbanAction(perfil, c.id);
       if (!r.ok) return void toast.error(r.erro);
       setColunas((prev) => prev.filter((x) => x.id !== c.id));
+      setExcluindoColuna(null);
       toast.success(`Coluna "${c.nome}" excluída.`);
     });
   }
@@ -1037,7 +1042,7 @@ export function QuadroKanban({
             onClick={() => setAoVivo((v) => !v)}
             title={
               aoVivo
-                ? "Atualização em tempo real ativada (verifica a cada 6s). Clique para pausar."
+                ? "Atualização adaptativa em tempo real ativada. Clique para pausar."
                 : "Atualização em tempo real pausada. Clique para reativar."
             }
             className={cn(
@@ -1065,8 +1070,26 @@ export function QuadroKanban({
             )}
           >
             {alturaLivre ? <Maximize2 className="size-3" /> : <Minimize2 className="size-3" />}
-            {alturaLivre ? "Sem rolagem: ON" : "Altura fixa"}
+            <span className="hidden sm:inline">{alturaLivre ? "Expandido" : "Compacto"}</span>
           </button>
+          {(mesesDisponiveis.length > 0 ||
+            corretoresDisponiveis.length > 1 ||
+            empreendimentosDisponiveis.length > 1 ||
+            tagsDisponiveis.length > 0) && (
+            <button
+              type="button"
+              onClick={() => setMostrarFiltros((v) => !v)}
+              className={cn(
+                "inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-medium transition-colors",
+                mostrarFiltros || temFiltroAtivo
+                  ? "border-primary/40 bg-primary/10 text-primary"
+                  : "text-muted-foreground hover:text-foreground",
+              )}
+            >
+              <Calendar className="size-3" />
+              Filtros{temFiltroAtivo ? " •" : ""}
+            </button>
+          )}
           {Object.keys(tamanhos).length > 0 && (
             <button
               type="button"
@@ -1074,19 +1097,18 @@ export function QuadroKanban({
               title="Restaurar largura e altura padrão das colunas"
               className="inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-medium text-muted-foreground transition-colors hover:text-foreground"
             >
-              <RotateCcw className="size-3" /> Resetar tamanhos
+              <RotateCcw className="size-3" />
+              <span className="hidden sm:inline">Resetar</span>
             </button>
           )}
-          <span className="text-[11px] text-muted-foreground">
-            Arraste as bordas das colunas para redimensionar · Segure o fundo para deslizar
-          </span>
         </div>
       </div>
 
-      {(mesesDisponiveis.length > 0 ||
-        corretoresDisponiveis.length > 1 ||
-        empreendimentosDisponiveis.length > 1 ||
-        tagsDisponiveis.length > 0) && (
+      {(mostrarFiltros || temFiltroAtivo) &&
+        (mesesDisponiveis.length > 0 ||
+          corretoresDisponiveis.length > 1 ||
+          empreendimentosDisponiveis.length > 1 ||
+          tagsDisponiveis.length > 0) && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-card px-3 py-2 text-xs">
           <div className="flex flex-wrap items-center gap-2">
             {mesesDisponiveis.length > 0 && (
@@ -1264,7 +1286,7 @@ export function QuadroKanban({
                 podeMoverDir={idx < colunas.length - 1}
                 onEditarColuna={() => abrirEditarColuna(c)}
                 onMoverColuna={(dir) => moverOrdemColuna(idx, dir)}
-                onExcluirColuna={() => excluirColuna(c)}
+                onExcluirColuna={() => setExcluindoColuna(c)}
                 onRedimensionar={(novo) => salvarPreferencias({ ...tamanhos, [c.id]: novo }, alturaLivre)}
                 onResetarColuna={() => {
                   const copia = { ...tamanhos };
@@ -1515,6 +1537,17 @@ export function QuadroKanban({
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <DialogoConfirmacao
+        aberto={!!excluindoColuna}
+        onFechar={() => setExcluindoColuna(null)}
+        titulo="Excluir coluna do Kanban?"
+        descricao={excluindoColuna ? `Deseja excluir a coluna "${excluindoColuna.nome}"? A coluna precisa estar vazia.` : undefined}
+        rotuloConfirmar="Excluir coluna"
+        destrutivo
+        carregando={salvandoColuna}
+        onConfirmar={confirmarExclusaoColuna}
+      />
     </>
   );
 }

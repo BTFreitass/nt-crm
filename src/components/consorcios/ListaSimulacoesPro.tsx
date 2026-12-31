@@ -30,6 +30,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { DialogoConfirmacao } from "@/components/shared/DialogoConfirmacao";
 
 export interface SimulacaoItem {
   id: string;
@@ -96,6 +97,7 @@ export function ListaSimulacoesPro({
   const [filtroModo, setFiltroModo] = useState("");
   const [filtroStatus, setFiltroStatus] = useState("");
   const [historicoModal, setHistoricoModal] = useState<SimulacaoItem | null>(null);
+  const [excluindo, setExcluindo] = useState<SimulacaoItem | null>(null);
 
   const filtradas = useMemo(() => {
     const termo = q.trim().toLowerCase();
@@ -146,11 +148,13 @@ export function ListaSimulacoesPro({
     });
   }
 
-  function excluir(s: SimulacaoItem) {
-    if (!confirm(`Excluir a simulação "${s.nome}" (${s.clienteNome})?`)) return;
+  function confirmarExclusao() {
+    if (!excluindo) return;
+    const s = excluindo;
     startTransition(async () => {
       const r = await excluirSimulacaoAction(perfil, s.id);
       if (!r.ok) return void toast.error(r.erro);
+      setExcluindo(null);
       toast.success("Simulação excluída.");
       router.refresh();
     });
@@ -376,7 +380,7 @@ export function ListaSimulacoesPro({
                         variant="ghost"
                         className="size-7 text-destructive hover:text-destructive"
                         disabled={pendente}
-                        onClick={() => excluir(s)}
+                        onClick={() => setExcluindo(s)}
                         title="Excluir simulação"
                       >
                         <Trash2 className="size-3.5" />
@@ -419,6 +423,17 @@ export function ListaSimulacoesPro({
           )}
         </DialogContent>
       </Dialog>
+
+      <DialogoConfirmacao
+        aberto={!!excluindo}
+        onFechar={() => setExcluindo(null)}
+        titulo="Excluir simulação?"
+        descricao={excluindo ? `Deseja excluir a simulação "${excluindo.nome}" de ${excluindo.clienteNome}?` : undefined}
+        rotuloConfirmar="Excluir simulação"
+        destrutivo
+        carregando={pendente}
+        onConfirmar={confirmarExclusao}
+      />
     </div>
   );
 }

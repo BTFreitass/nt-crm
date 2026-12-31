@@ -20,6 +20,26 @@ export type AtualizacaoSistema = {
  */
 export const ATUALIZACOES_SISTEMA: AtualizacaoSistema[] = [
   {
+    id: "2026-12-31-auditoria-fechamento-100pct-ux-e2e",
+    data: "31/12/2026",
+    titulo: "Auditoria 100% Concluída: White-Label Público, Modais, Cadastro Rápido e E2E",
+    resumo: "Fechamento final de todos os 99 itens da auditoria: formulário rápido de lead na UI, cabeçalho white-label unificado nas páginas públicas, menu 'Mais' no topo, eliminação total de confirm()/prompt() nativos e 14/14 testes Playwright E2E verdes.",
+    itens: [
+      {
+        tipo: "modificado",
+        texto: "Cadastro rápido e UX (VIS-01, VIS-03, VIS-16, VIS-17, VIS-24, VIS-32): FormLead exibe apenas os dados essenciais no modo novo com seção completa recolhível; botão 'Mais' no topo preserva todas as ferramentas em telas menores; filtros do Kanban recolhíveis; removidos jargões técnicos e alertas duplicados.",
+      },
+      {
+        tipo: "acrescentado",
+        texto: "White-Label público e diálogos nativos eliminados (VIS-08, VIS-09, VIS-33): novo cabeçalho MarcaEmpresaPublica com logo e cor da imobiliária na Vitrine, Anuncie, Envio de Documentos, Assinatura e Proposta; todos os confirm()/prompt() do navegador substituídos por modais padronizados (DialogoConfirmacao).",
+      },
+      {
+        tipo: "corrigido",
+        texto: "Workflow, fuso horário e permissões (FUN-03, FUN-10, FUN-13, FUN-15): EditorWorkflow agora suporta todos os 5 processos ativos com switch de 'Bloquear Corretor'; fuso de Brasília unificado em cadência, PDV, boletos e exportações; exigirPermissaoGrupo seguro dentro de transações Prisma.",
+      },
+    ],
+  },
+  {
     id: "2026-12-30-auditoria-onda5-limpeza-performance-testes",
     data: "30/12/2026",
     titulo: "Auditoria Onda 5: Limpeza, Performance, Polling Adaptativo e Testes",

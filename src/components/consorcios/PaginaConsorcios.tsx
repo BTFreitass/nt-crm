@@ -101,6 +101,7 @@ export async function PaginaConsorcios({
     <AbasConsorcioCompleto
       base={base}
       perfilEhConsorcio={perfil === "CONSORCIO"}
+      abaInicial={abaInicial === "lista" || abaInicial === "kanban" ? "planilha" : "pro"}
       simuladorPro={<SimuladorConsorcioPro perfil={perfil} base={base} leads={leads} grupos={grupos} />}
       planilhaVirtus={blocoPlanilha}
     />

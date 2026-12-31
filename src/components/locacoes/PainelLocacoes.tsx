@@ -17,6 +17,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { DialogoConfirmacao } from "@/components/shared/DialogoConfirmacao";
 
 export interface LocacaoItem {
   id: string;
@@ -41,6 +42,7 @@ const sel = "h-9 w-full rounded-md border border-input bg-background px-2 text-s
 export function PainelLocacoes({ perfil, contratos }: { perfil: Perfil; contratos: LocacaoItem[] }) {
   const router = useRouter();
   const [pendente, startTransition] = useTransition();
+  const [reajusteAlvo, setReajusteAlvo] = useState<LocacaoItem | null>(null);
   const [f, setF] = useState(() => {
     const hoje = new Date();
     const proxAno = new Date(hoje);
@@ -76,14 +78,15 @@ export function PainelLocacoes({ perfil, contratos }: { perfil: Perfil; contrato
     });
   }
 
-  function reajustar(c: LocacaoItem) {
-    const pctStr = window.prompt(`Qual o % de reajuste (${c.indiceReajuste}) para aplicar em ${c.imovelReferencia}?`, "4.5");
-    if (!pctStr) return;
+  function confirmarReajuste(pctStr?: string) {
+    if (!reajusteAlvo || !pctStr) return;
     const pct = Number(pctStr.replace(",", "."));
-    if (!Number.isFinite(pct) || pct <= 0 || pct > 100) return void toast.error("Informe um percentual válido.");
+    if (!Number.isFinite(pct) || pct <= 0 || pct > 100) return void toast.error("Informe um percentual válido (entre 0,1 e 100).");
+    const alvo = reajusteAlvo;
     startTransition(async () => {
-      const r = await aplicarReajusteLocacaoAction(perfil, c.id, pct);
+      const r = await aplicarReajusteLocacaoAction(perfil, alvo.id, pct);
       if (!r.ok) return void toast.error(r.erro);
+      setReajusteAlvo(null);
       toast.success(`Aluguel reajustado para ${formatarMoeda(r.data)}!`);
       router.refresh();
     });
@@ -255,7 +258,7 @@ export function PainelLocacoes({ perfil, contratos }: { perfil: Perfil; contrato
 
                     <div className="flex flex-wrap items-center gap-2 text-xs">
                       {podeReajustar && (
-                        <Button size="sm" variant="outline" disabled={pendente} onClick={() => reajustar(c)}>
+                        <Button size="sm" variant="outline" disabled={pendente} onClick={() => setReajusteAlvo(c)}>
                           <Percent className="size-3.5" /> Reajustar ({c.indiceReajuste})
                         </Button>
                       )}
@@ -299,6 +302,27 @@ export function PainelLocacoes({ perfil, contratos }: { perfil: Perfil; contrato
           )}
         </div>
       </div>
+
+      <DialogoConfirmacao
+        key={reajusteAlvo?.id ?? "reajuste"}
+        aberto={!!reajusteAlvo}
+        onFechar={() => setReajusteAlvo(null)}
+        titulo="Aplicar reajuste no aluguel"
+        descricao={
+          reajusteAlvo
+            ? `Informe o percentual (${reajusteAlvo.indiceReajuste}) a ser aplicado sobre ${reajusteAlvo.imovelReferencia}.`
+            : undefined
+        }
+        rotuloConfirmar="Aplicar reajuste"
+        carregando={pendente}
+        campoTexto={{
+          rotulo: "Percentual de reajuste (%)",
+          placeholder: "Ex.: 4,5",
+          valorInicial: "4.5",
+          obrigatorio: true,
+        }}
+        onConfirmar={confirmarReajuste}
+      />
     </div>
   );
 }

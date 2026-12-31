@@ -50,7 +50,13 @@ export async function funilDeVendas(ctx: Contexto, filtroBruto: unknown) {
     ...(temFiltroLead ? [{ lead: { origem: f.origem, midia: f.midia } }] : []),
   ];
   const whereReservas: Prisma.ReservaWhereInput = { AND: [...baseReserva, { criadoEm: periodo }] };
-  const whereVendas: Prisma.ReservaWhereInput = { AND: [...baseReserva, { situacao: { finaliza: true } }, { atualizadoEm: periodo }] };
+  const whereVendas: Prisma.ReservaWhereInput = {
+    AND: [
+      ...baseReserva,
+      { situacao: { finaliza: true }, distratadaEm: null },
+      { OR: [{ vendidaEm: periodo }, { vendidaEm: null, atualizadoEm: periodo }] },
+    ],
+  };
 
   const [leads, visitas, pre, reservas, vendas, porOrigem, porCorretorReservas, porCorretorVendas, porCorretorLeads] = await Promise.all([
     prisma.lead.count({ where: whereLeads }),
