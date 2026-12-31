@@ -8,7 +8,7 @@ import { prisma } from "@/lib/prisma";
 import { ErroNegocio, executar, type Resultado } from "@/lib/result";
 import { registrarHistorico } from "@/modules/historico/historico.service";
 import {
-  escopoLocacao,
+  escopoLocacaoResolvido,
   exigirPerfilLocacao,
   validarPercentualReajuste,
   validarStatusLocacao,
@@ -86,7 +86,8 @@ export async function aplicarReajusteLocacaoAction(
     const ctx = await exigirContexto(perfil);
     exigirPerfilLocacao(ctx.perfil, "reajustar");
     validarPercentualReajuste(percentual);
-    const contrato = await prisma.contratoLocacao.findFirst({ where: { AND: [escopoLocacao(ctx), { id }] } });
+    const escopo = await escopoLocacaoResolvido(ctx, prisma);
+    const contrato = await prisma.contratoLocacao.findFirst({ where: { AND: [escopo, { id }] } });
     if (!contrato) throw new ErroNegocio("Contrato de locação não encontrado.");
     const novoValor = Number((Number(contrato.valorAluguel) * (1 + percentual / 100)).toFixed(2));
     await prisma.$transaction(async (tx) => {
@@ -116,7 +117,8 @@ export async function atualizarStatusLocacaoAction(
     const ctx = await exigirContexto(perfil);
     exigirPerfilLocacao(ctx.perfil);
     validarStatusLocacao(campo, valor);
-    const contrato = await prisma.contratoLocacao.findFirst({ where: { AND: [escopoLocacao(ctx), { id }] } });
+    const escopo = await escopoLocacaoResolvido(ctx, prisma);
+    const contrato = await prisma.contratoLocacao.findFirst({ where: { AND: [escopo, { id }] } });
     if (!contrato) throw new ErroNegocio("Contrato de locação não encontrado.");
     await prisma.$transaction(async (tx) => {
       await tx.contratoLocacao.update({ where: { id: contrato.id }, data: { [campo]: valor } });

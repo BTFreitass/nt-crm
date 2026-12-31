@@ -4,9 +4,11 @@ import { ErroNegocio } from "@/lib/result";
 import { escopoReserva, type Contexto } from "@/lib/scope";
 import { registrarHistorico } from "@/modules/historico/historico.service";
 import { moverNaTransacao } from "@/modules/workflow/workflow.service";
+import { podeReservar } from "./reservas.policy";
 
 /** Cancela a reserva: grava o motivo e move para a situação que cancela (libera a unidade). */
 export async function cancelarReserva(ctx: Contexto, id: string, motivo: string, situacaoId?: string) {
+  if (!podeReservar(ctx)) throw new ErroNegocio("Seu perfil não pode cancelar reservas.");
   const m = motivo.trim();
   if (m.length < 3) throw new ErroNegocio("Informe o motivo do cancelamento.");
   const destino =

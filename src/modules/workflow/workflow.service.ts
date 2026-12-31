@@ -292,6 +292,11 @@ export async function moverNaTransacao(tx: Tx, ctx: Contexto, entidade: Entidade
   if (!destino) throw new ErroNegocio("Situação de destino inválida.");
   if (destino.id === atual.situacao.id) return { mudou: false };
 
+  // Etapa 2.3: Correspondente apenas visualiza Reservas (não altera situação pelo workflow)
+  if (entidade === "Reserva" && ctx.perfil === "CORRESPONDENTE" && !ctx.superAdmin) {
+    throw new ErroNegocio("O correspondente pode apenas visualizar reservas.");
+  }
+
   // FUN-03: aplica permissões de grupo em aprovações de crédito e movimentação de repasse (usando tx da transação)
   if (entidade === "PreCadastro" && (destino.finaliza || destino.cancela)) {
     await exigirPermissaoGrupo(ctx, "precadastro.aprovar", tx);

@@ -6,7 +6,7 @@ import { registrarInteresseVitrine } from "@/modules/vitrine/vitrine.service";
 
 export async function enviarInteresseVitrineAction(
   dados: unknown,
-): Promise<Resultado<{ leadId: string; corretorNome: string | null }>> {
+): Promise<Resultado<{ recebido: true }>> {
   return executar(async () => {
     await exigirLimiteIpAction({
       escopo: "vitrine_lead",

@@ -5,7 +5,8 @@ import { exigirContexto } from "@/lib/auth";
 import { salvarMetaComercial } from "@/modules/metas/metas.service";
 
 export async function salvarMetaAction(formData: FormData, perfil: "GESTOR" | "COORDENADOR" = "GESTOR") {
-  const ctx = await exigirContexto(perfil);
+  const perfilSeguro: "GESTOR" | "COORDENADOR" = perfil === "COORDENADOR" ? "COORDENADOR" : "GESTOR";
+  const ctx = await exigirContexto(perfilSeguro);
   const corretorIdRaw = String(formData.get("corretorId") ?? "").trim();
   const res = await salvarMetaComercial(ctx, {
     competencia: String(formData.get("competencia") ?? ""),

@@ -7,6 +7,7 @@ import { escopoReserva, type Contexto } from "@/lib/scope";
 import { formatarCpf, formatarData, formatarDataHora, formatarMoeda, formatarTelefone } from "@/lib/format";
 import { registrarHistorico } from "@/modules/historico/historico.service";
 import { NOME_SERIE, resumoPorSerie } from "@/modules/reservas/condicao";
+import { podeReservar } from "@/modules/reservas/reservas.policy";
 import { renderizarModelo, valorPorExtenso } from "./contratos.render";
 
 const modeloSchema = z.object({
@@ -106,6 +107,7 @@ export async function variaveisDaReserva(ctx: Contexto, reservaId: string) {
 }
 
 export async function gerarContrato(ctx: Contexto, reservaId: string, modeloId: string) {
+  if (!podeReservar(ctx)) throw new ErroNegocio("Seu perfil não pode gerar contratos.");
   const { reserva, variaveis } = await variaveisDaReserva(ctx, reservaId);
   const modelo = await prisma.modeloContrato.findFirst({ where: { id: modeloId, empresaId: ctx.empresaId, ativo: true } });
   if (!modelo) throw new ErroNegocio("Modelo de contrato inválido.");
@@ -125,6 +127,7 @@ export async function obterContrato(ctx: Contexto, id: string) {
 
 /** Status: ENVIADO/CANCELADO por quem vê a reserva; ASSINADO só o gestor (marca a reserva). */
 export async function alterarStatusContrato(ctx: Contexto, id: string, status: StatusContrato) {
+  if (!podeReservar(ctx)) throw new ErroNegocio("Seu perfil não pode alterar contratos.");
   const c = await obterContrato(ctx, id);
   if (!c) throw new ErroNegocio("Contrato não encontrado ou sem permissão.");
   if (status === "ASSINADO" && ctx.perfil !== "GESTOR") throw new ErroNegocio("Somente o gestor confirma a assinatura.");

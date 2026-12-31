@@ -202,6 +202,11 @@ export async function obterPainelMetas(ctx: Contexto, competenciaInput?: string)
 }
 
 export async function salvarMetaComercial(ctx: Contexto, raw: z.input<typeof salvarMetaSchema>) {
+  // Etapa 2.7: somente Gestor, Coordenador ou Super-Admin podem definir metas
+  if (!ctx.superAdmin && ctx.perfil !== "GESTOR" && ctx.perfil !== "COORDENADOR") {
+    return { ok: false as const, erro: "Somente o gestor ou coordenador pode definir metas." };
+  }
+
   const parsed = salvarMetaSchema.safeParse(raw);
   if (!parsed.success) {
     return { ok: false as const, erro: parsed.error.issues[0]?.message ?? "Dados inválidos" };
@@ -209,13 +214,29 @@ export async function salvarMetaComercial(ctx: Contexto, raw: z.input<typeof sal
   const { competencia, metaVgv, metaVendas, metaPastas } = parsed.data;
   const corretorId = parsed.data.corretorId || null;
   const podeDefinirMetaPastas = ctx.perfil === "GESTOR" || ctx.superAdmin;
+  const coordenadorImobiliaria = ctx.perfil === "COORDENADOR" && !ctx.superAdmin && Boolean(ctx.imobiliariaId);
+
+  if (coordenadorImobiliaria && !corretorId) {
+    return { ok: false as const, erro: "Coordenador de imobiliária só pode definir metas individuais dos corretores da sua equipe." };
+  }
 
   if (corretorId) {
     const u = await prisma.usuario.findFirst({
-      where: { id: corretorId, empresaId: ctx.empresaId },
+      where: {
+        id: corretorId,
+        empresaId: ctx.empresaId,
+        ...(coordenadorImobiliaria ? { imobiliariaId: ctx.imobiliariaId } : {}),
+      },
       select: { id: true },
     });
-    if (!u) return { ok: false as const, erro: "Corretor não encontrado na empresa." };
+    if (!u) {
+      return {
+        ok: false as const,
+        erro: coordenadorImobiliaria
+          ? "Corretor não pertence à sua imobiliária."
+          : "Corretor não encontrado na empresa.",
+      };
+    }
   }
 
   const existente = await prisma.metaComercial.findFirst({

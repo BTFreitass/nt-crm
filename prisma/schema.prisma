@@ -1674,9 +1674,13 @@ model SimulacaoConsorcio {
   parametros             Json
   visualizacoes          Int       @default(0)
   ultimaVisualizacaoEm   DateTime?
-  historicoVisualizacoes Json?
-  tempoPorSlide          Json?
-  criadoEm               DateTime  @default(now())
+  historicoVisualizacoes  Json?
+  tempoPorSlide           Json?
+  interesseClienteNivel   String?
+  interesseClienteValor   Decimal?  @db.Decimal(14, 2)
+  interesseClienteParcela Decimal?  @db.Decimal(14, 2)
+  interesseClienteEm      DateTime?
+  criadoEm                DateTime  @default(now())
   atualizadoEm           DateTime  @updatedAt
 
   empresa  Empresa @relation(fields: [empresaId], references: [id])

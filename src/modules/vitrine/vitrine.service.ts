@@ -6,7 +6,6 @@ import { PAINEIS } from "@/lib/paineis";
 import { notificar, notificarLideranca } from "@/modules/notificacoes/notificacoes.service";
 import { agendarAutomacaoWhatsApp } from "@/modules/integracoes/whatsapp-automacao.service";
 import { recalcularScore } from "@/modules/leads/leads.service";
-import { resolverPessoaCompativel } from "@/modules/leads/pessoa-resolver";
 import { sortearCorretorNaTransacao } from "@/modules/distribuicao/distribuicao.service";
 
 const interesseVitrineSchema = z.object({
@@ -94,58 +93,25 @@ export async function registrarInteresseVitrine(dados: unknown) {
 
   const tel = d.telefone.startsWith("55") && d.telefone.length >= 12 ? d.telefone.slice(2) : d.telefone;
 
-  const resultado = await prisma.$transaction(async (tx) => {
-    let { pessoa } = await resolverPessoaCompativel(tx, empresa.id, { telefone: tel, email: d.email });
-    if (!pessoa) {
-      pessoa = await tx.pessoa.create({
-        data: { empresaId: empresa.id, nome: d.nome, telefone: tel, email: d.email ?? null },
-      });
-    }
-
-    // FUN-12: se a pessoa já tem lead ativo, registra interação em vez de duplicar
-    const leadAtivo = await tx.lead.findFirst({
-      where: { empresaId: empresa.id, pessoaId: pessoa.id, situacao: { cancela: false } },
-      orderBy: { atualizadoEm: "desc" },
-      include: { corretor: { select: { id: true, nome: true } } },
+  // Etapa 2.5: valida que o empreendimento informado pertence à empresa da vitrine
+  let empreendimentoIdValidado: string | null = null;
+  if (d.empreendimentoId) {
+    const emp = await prisma.empreendimento.findFirst({
+      where: { id: d.empreendimentoId, empresaId: empresa.id, ativo: true },
+      select: { id: true },
     });
-    if (leadAtivo) {
-      const textoObs = [d.imovelTitulo ? `Interesse em: ${d.imovelTitulo}` : null, d.mensagem].filter(Boolean).join(" · ");
-      const autorId =
-        leadAtivo.corretorId ??
-        (await tx.usuario.findFirst({ where: { empresaId: empresa.id, ativo: true }, select: { id: true }, orderBy: { criadoEm: "asc" } }))?.id ??
-        null;
-      if (autorId) {
-        await tx.interacao.create({
-          data: {
-            empresaId: empresa.id,
-            leadId: leadAtivo.id,
-            tipo: "ANOTACAO",
-            texto: `[Vitrine Pública] Novo contato${textoObs ? `: ${textoObs}` : "."}`,
-            usuarioId: autorId,
-          },
-        });
-      }
-      await recalcularScore(tx, leadAtivo.id);
-      if (leadAtivo.corretorId) {
-        await notificar(tx, {
-          empresaId: empresa.id,
-          usuarioId: leadAtivo.corretorId,
-          titulo: `Novo interesse na Vitrine: ${pessoa.nome}`,
-          texto: `${pessoa.nome} enviou novo contato${d.imovelTitulo ? ` (${d.imovelTitulo})` : ""}.`,
-          link: `${PAINEIS.CORRETOR.rota}/leads/${leadAtivo.id}`,
-        });
-      }
-      return {
-        leadId: leadAtivo.id,
-        corretorNome: leadAtivo.corretor?.nome ?? null,
-        corretorId: leadAtivo.corretorId ?? null,
-        pessoaNome: pessoa.nome,
-        pessoaTelefone: tel,
-      };
-    }
+    if (!emp) throw new ErroNegocio("Empreendimento inválido para esta vitrine.");
+    empreendimentoIdValidado = emp.id;
+  }
+
+  const resultado = await prisma.$transaction(async (tx) => {
+    // Etapa 2.5: formulário público sem CPF nunca anexa uma Pessoa existente (evita vazar CPF/renda para outro corretor)
+    const pessoa = await tx.pessoa.create({
+      data: { empresaId: empresa.id, nome: d.nome, telefone: tel, email: d.email ?? null },
+    });
 
     const sorteio = await sortearCorretorNaTransacao(tx, empresa.id, {
-      empreendimentoId: d.empreendimentoId ?? null,
+      empreendimentoId: empreendimentoIdValidado,
       origem: "Vitrine Pública",
     });
 
@@ -153,7 +119,7 @@ export async function registrarInteresseVitrine(dados: unknown) {
       data: {
         empresaId: empresa.id,
         pessoaId: pessoa.id,
-        empreendimentoId: d.empreendimentoId ?? null,
+        empreendimentoId: empreendimentoIdValidado,
         corretorId: sorteio?.corretorId ?? null,
         imobiliariaId: sorteio?.imobiliariaId ?? null,
         situacaoId: primeiraSituacao.id,
@@ -231,5 +197,6 @@ export async function registrarInteresseVitrine(dados: unknown) {
     });
   }
 
-  return { leadId: resultado.leadId, corretorNome: resultado.corretorNome };
+  // Etapa 2.5: nunca expõe leadId nem corretor interno para o visitante público
+  return { recebido: true as const };
 }

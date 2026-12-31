@@ -272,8 +272,6 @@ export function ApresentacaoPublicaSimulacao({
       startInteresseTransition(async () => {
         await registrarInteresseSimulacaoAction(simulacao.tokenPublico!, {
           nivel,
-          valorCredito,
-          parcelaInicial,
         }).catch(() => {});
       });
     }

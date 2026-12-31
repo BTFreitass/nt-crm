@@ -7,15 +7,56 @@ export const PERFIS_LOCACAO: readonly Perfil[] = ["GESTOR", "COORDENADOR", "IMOB
 /** Reajuste muda o valor cobrado do inquilino: só a liderança aplica. */
 export const PERFIS_REAJUSTE_LOCACAO: readonly Perfil[] = ["GESTOR", "COORDENADOR", "IMOBILIARIA"];
 
-/** Escopo de visualização/edição de locações: CORRETOR vê apenas contratos sob sua responsabilidade (SEG-30). */
-export function escopoLocacao(ctx: Contexto): Prisma.ContratoLocacaoWhereInput {
-  if (ctx.superAdmin || ctx.perfil === "GESTOR" || ctx.perfil === "COORDENADOR" || ctx.perfil === "IMOBILIARIA") {
+/**
+ * Escopo de visualização/edição de locações (Etapa 2.4 / SEG-30):
+ * - GESTOR / superAdmin: todos os contratos da empresa (incluindo `corretorId = null`).
+ * - COORDENADOR da matriz (`!ctx.imobiliariaId`): todos os contratos da empresa.
+ * - COORDENADOR de imobiliária ou IMOBILIARIA: apenas contratos cujo `corretorId` pertence aos usuários da sua imobiliária
+ *   (nunca vê contratos de outra imobiliária nem contratos sem `corretorId`).
+ * - CORRETOR: apenas contratos sob sua responsabilidade (`corretorId = ctx.usuarioId`).
+ */
+export function escopoLocacao(
+  ctx: Contexto,
+  usuariosDaImobiliariaIds?: readonly string[],
+): Prisma.ContratoLocacaoWhereInput {
+  if (ctx.superAdmin || ctx.perfil === "GESTOR") {
     return { empresaId: ctx.empresaId };
+  }
+  if (ctx.perfil === "COORDENADOR") {
+    if (!ctx.imobiliariaId) return { empresaId: ctx.empresaId };
+    const ids = Array.from(new Set([...(usuariosDaImobiliariaIds ?? []), ctx.usuarioId]));
+    return { empresaId: ctx.empresaId, corretorId: { in: ids } };
+  }
+  if (ctx.perfil === "IMOBILIARIA") {
+    if (!ctx.imobiliariaId) return { empresaId: ctx.empresaId, id: "__sem_acesso__" };
+    const ids = Array.from(new Set([...(usuariosDaImobiliariaIds ?? []), ctx.usuarioId]));
+    return { empresaId: ctx.empresaId, corretorId: { in: ids } };
   }
   if (ctx.perfil === "CORRETOR") {
     return { empresaId: ctx.empresaId, corretorId: ctx.usuarioId };
   }
   return { empresaId: ctx.empresaId, id: "__sem_acesso__" };
+}
+
+/**
+ * Resolve o escopo de locações buscando no banco os IDs dos usuários da imobiliária quando aplicável.
+ */
+export async function escopoLocacaoResolvido(
+  ctx: Contexto,
+  db: { usuario: { findMany: (args: { where: Prisma.UsuarioWhereInput; select: { id: true } }) => Promise<Array<{ id: string }>> } },
+): Promise<Prisma.ContratoLocacaoWhereInput> {
+  if (
+    !ctx.superAdmin &&
+    (ctx.perfil === "IMOBILIARIA" || (ctx.perfil === "COORDENADOR" && Boolean(ctx.imobiliariaId))) &&
+    ctx.imobiliariaId
+  ) {
+    const usuarios = await db.usuario.findMany({
+      where: { empresaId: ctx.empresaId, imobiliariaId: ctx.imobiliariaId },
+      select: { id: true },
+    });
+    return escopoLocacao(ctx, usuarios.map((u) => u.id));
+  }
+  return escopoLocacao(ctx);
 }
 
 export const VALORES_LOCACAO = {

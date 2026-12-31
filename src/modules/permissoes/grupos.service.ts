@@ -132,6 +132,13 @@ export async function salvarGrupoPermissao(ctx: Contexto, raw: z.input<typeof sa
     return { ok: false as const, erro: "Seu perfil não tem permissão para gerenciar grupos." };
   }
 
+  // Etapa 2.8: exige permissão "equipe.gerenciar" para usuários sujeitos a grupos personalizados
+  try {
+    await exigirPermissaoGrupo(ctx, "equipe.gerenciar");
+  } catch (e) {
+    return { ok: false as const, erro: e instanceof ErroNegocio ? e.message : "Sem permissão para gerenciar grupos." };
+  }
+
   const parsed = salvarGrupoSchema.safeParse(raw);
   if (!parsed.success) {
     return { ok: false as const, erro: parsed.error.issues[0]?.message ?? "Dados inválidos." };
@@ -140,6 +147,31 @@ export async function salvarGrupoPermissao(ctx: Contexto, raw: z.input<typeof sa
   const permissoesValidas = filtrarPermissoesPermitidas(escopo.escopoPerfil, parsed.data.permissoes);
   if (permissoesValidas.length === 0) {
     return { ok: false as const, erro: "Selecione ao menos uma permissão válida para o seu escopo." };
+  }
+
+  // Etapa 2.8: quem não é GESTOR/superAdmin não pode alterar os próprios grupos nem conceder permissão que não possui
+  const ehGestorPleno = Boolean(ctx.superAdmin) || ctx.perfil === "GESTOR";
+  if (!ehGestorPleno) {
+    if (parsed.data.membrosIds.includes(ctx.usuarioId)) {
+      return { ok: false as const, erro: "Você não pode incluir a si mesmo ou alterar seus próprios grupos de permissão." };
+    }
+    const propriosVinculos = await prisma.usuarioGrupoPermissao.findMany({
+      where: { usuarioId: ctx.usuarioId, grupo: { empresaId: ctx.empresaId, ativo: true } },
+      select: { grupoId: true, grupo: { select: { permissoes: true } } },
+    });
+    if (parsed.data.id && propriosVinculos.some((v) => v.grupoId === parsed.data.id)) {
+      return { ok: false as const, erro: "Você não pode alterar um grupo do qual faz parte." };
+    }
+    if (propriosVinculos.length > 0) {
+      const minhasPermissoes = new Set<string>();
+      for (const v of propriosVinculos) {
+        for (const p of v.grupo.permissoes) minhasPermissoes.add(p);
+      }
+      const proibidas = permissoesValidas.filter((p) => !minhasPermissoes.has(p));
+      if (proibidas.length > 0) {
+        return { ok: false as const, erro: "Você não pode conceder permissões que não possui." };
+      }
+    }
   }
 
   // Garante que todos os membros informados pertencem à empresa e ao escopo do criador
@@ -208,12 +240,20 @@ export async function excluirGrupoPermissao(ctx: Contexto, grupoId: string) {
   if (!whereGrupos) {
     return { ok: false as const, erro: "Sem permissão para excluir grupos." };
   }
+  try {
+    await exigirPermissaoGrupo(ctx, "equipe.gerenciar");
+  } catch (e) {
+    return { ok: false as const, erro: e instanceof ErroNegocio ? e.message : "Sem permissão para excluir grupos." };
+  }
   const existente = await prisma.grupoPermissao.findFirst({
     where: { ...whereGrupos, id: grupoId },
-    select: { id: true },
+    select: { id: true, membros: { select: { usuarioId: true } } },
   });
   if (!existente) {
     return { ok: false as const, erro: "Grupo não encontrado." };
+  }
+  if (!ctx.superAdmin && ctx.perfil !== "GESTOR" && existente.membros.some((m) => m.usuarioId === ctx.usuarioId)) {
+    return { ok: false as const, erro: "Você não pode excluir um grupo do qual faz parte." };
   }
   await prisma.grupoPermissao.delete({ where: { id: existente.id } });
   return { ok: true as const };

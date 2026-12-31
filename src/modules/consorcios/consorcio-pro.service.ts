@@ -325,50 +325,72 @@ export async function obterSimulacaoPublicaERegistrarAbertura(token: string, reg
   };
 }
 
-/** Registra o clique do cliente em "Tenho interesse" na proposta pública, atualiza a cota escolhida e notifica o consultor. */
+const STATUS_SIMULACAO_FINAL = new Set(["REJEITADA", "VENDIDA", "CANCELADA"]);
+
+/**
+ * Registra a escolha pública do cliente em "Tenho interesse" (Etapa 2.2):
+ * - Recebe apenas o nível escolhido e valida contra as ofertas calculadas no servidor.
+ * - Grava a preferência em campos próprios sem alterar parâmetros, valores nem status da proposta.
+ * - Recusa simulações já encerradas (REJEITADA / VENDIDA / CANCELADA).
+ */
 export async function registrarInteresseSimulacaoPublica(
   token: string,
-  dados: { nivel: string; valorCredito: number; parcelaInicial: number },
+  dados: { nivel: string },
 ) {
   const s = await prisma.simulacaoConsorcio.findUnique({
     where: { tokenPublico: token },
-    select: { id: true, empresaId: true, corretorId: true, clienteNome: true, nome: true, qtdCotas: true, parametros: true },
+    select: {
+      id: true,
+      empresaId: true,
+      corretorId: true,
+      clienteNome: true,
+      nome: true,
+      status: true,
+      parametros: true,
+    },
   });
   if (!s) throw new ErroNegocio("Simulação não encontrada.");
+  if (STATUS_SIMULACAO_FINAL.has(s.status)) {
+    throw new ErroNegocio("Esta proposta já foi encerrada e não aceita novas alterações de interesse.");
+  }
 
+  const nivelInformado = String(dados.nivel ?? "").trim();
   const atualParams = normalizarParametrosPro(s.parametros);
-  const qtdCotas = Math.max(1, atualParams.qtdCotas || s.qtdCotas || 1);
-  const novoValorUnitario = dados.valorCredito > 0 ? dados.valorCredito / qtdCotas : atualParams.valorCredito;
-  const proxParams = {
-    ...atualParams,
-    valorCredito: novoValorUnitario,
-  };
-  const calc = calcularSimulacaoPro(proxParams);
+  const calcBase = calcularSimulacaoPro(atualParams);
+  const oferta = calcBase.ofertaTripla.find(
+    (o) => o.nivel.toLowerCase() === nivelInformado.toLowerCase(),
+  );
+  if (!oferta) {
+    throw new ErroNegocio("Opção de plano inválida para esta simulação.");
+  }
 
   await prisma.$transaction(async (tx) => {
     await tx.simulacaoConsorcio.update({
       where: { id: s.id },
       data: {
-        status: "APROVADA",
-        valorCredito: calc.creditoTotal,
-        parcelaInicial: calc.parcelaInicial,
-        parcelaPosContemplacao: calc.parcelaPosContemplacao,
-        creditoLiquido: calc.creditoLiquido,
-        parametros: proxParams as unknown as Prisma.InputJsonValue,
+        interesseClienteNivel: oferta.nivel,
+        interesseClienteValor: oferta.creditoTotal,
+        interesseClienteParcela: oferta.parcelaInicial,
+        interesseClienteEm: new Date(),
       },
     });
     await tx.notificacao.create({
       data: {
         empresaId: s.empresaId,
         usuarioId: s.corretorId,
-        titulo: `🎉 ${s.clienteNome} escolheu o plano ${dados.nivel}!`,
-        texto: `Proposta "${s.nome}" atualizada automaticamente para ${calc.creditoTotal.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })} (1ª parcela ${calc.parcelaInicial.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}).`,
+        titulo: `🎉 ${s.clienteNome} demonstrou interesse no plano ${oferta.nivel}!`,
+        texto: `Proposta "${s.nome}": cliente escolheu ${oferta.creditoTotal.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })} (1ª parcela ${oferta.parcelaInicial.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}).`,
         link: "/consorcio/simulacoes",
       },
     });
   });
 
-  return { ok: true };
+  return {
+    ok: true,
+    nivel: oferta.nivel,
+    valorCredito: oferta.creditoTotal,
+    parcelaInicial: oferta.parcelaInicial,
+  };
 }
 
 // ───────────────────── Administradoras & Grupos ─────────────────────

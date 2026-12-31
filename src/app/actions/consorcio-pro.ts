@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import type { Perfil } from "@/generated/prisma/enums";
 import { exigirContexto } from "@/lib/auth";
+import { exigirLimiteIpAction } from "@/lib/protecao-ip";
 import { executar } from "@/lib/result";
 import { PAINEIS } from "@/lib/paineis";
 import type { ParametrosSimulacaoPro } from "@/modules/consorcios/motor-pro";
@@ -144,10 +145,19 @@ export async function atualizarPosVendaCotaAction(
 
 export async function registrarInteresseSimulacaoAction(
   token: string,
-  dados: { nivel: string; valorCredito: number; parcelaInicial: number },
+  dados: { nivel: string },
 ) {
   return executar(async () => {
-    const res = await registrarInteresseSimulacaoPublica(token, dados);
+    await exigirLimiteIpAction({
+      escopo: "consorcio_interesse",
+      rota: "/simulacao",
+      chaveExtra: token.slice(0, 16),
+      limite: 15,
+      janelaMs: 10 * 60_000,
+      strikesParaBloqueio: 5,
+      bloqueioMs: 15 * 60_000,
+    });
+    const res = await registrarInteresseSimulacaoPublica(token, { nivel: dados.nivel });
     revalidatePath("/consorcio/simulacoes");
     revalidatePath(`/simulacao/${token}`);
     return res;

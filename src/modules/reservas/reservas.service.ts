@@ -10,6 +10,7 @@ import { notificar } from "@/modules/notificacoes/notificacoes.service";
 import { exigirPermissaoGrupo } from "@/modules/permissoes/grupos.service";
 import { listarSituacoes, moverNaTransacao } from "@/modules/workflow/workflow.service";
 import { listarCorretores } from "@/modules/leads/leads.service";
+import { resolverPessoaCompativel } from "@/modules/leads/pessoa-resolver";
 import { tabelaVigente } from "@/modules/precos/precos.service";
 import { checklistDocumentos, listarDocumentos, podeAvaliarDocumentos } from "@/modules/documentos/documentos.service";
 import { gerarParcelas, percentualDesconto } from "./condicao";
@@ -152,13 +153,75 @@ export async function dadosNovaReserva(ctx: Contexto, unidadeId: string) {
 
 // ───────────── Escrita ─────────────
 
-async function acharOuCriarPessoa(tx: Tx, empresaId: string, p: { nome: string; cpf?: string | null; telefone?: string | null; email?: string | null }) {
-  const ou: Prisma.PessoaWhereInput[] = [];
-  if (p.cpf) ou.push({ cpf: p.cpf });
-  if (p.telefone) ou.push({ telefone: p.telefone });
-  const existente = ou.length ? await tx.pessoa.findFirst({ where: { empresaId, OR: ou } }) : null;
-  if (existente) return existente;
-  return tx.pessoa.create({ data: { empresaId, nome: p.nome, cpf: p.cpf ?? null, telefone: p.telefone ?? null, email: p.email ?? null } });
+function normalizarNomePessoa(nome: string): string {
+  return nome
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/**
+ * Resolve ou cria Pessoa para reserva/associado sem jamais misturar pessoas com o mesmo telefone (Etapa 2.1):
+ * - Match por CPF exato sempre reaproveita (desde que não pertença a cliente ativo de outro corretor).
+ * - Match só por telefone/e-mail só reaproveita se o nome normalizado também for igual; caso contrário cria nova Pessoa.
+ * - Corretor não pode vincular reserva a uma Pessoa cujo atendimento/reserva ativa pertence a outro corretor.
+ */
+async function acharOuCriarPessoaReserva(
+  tx: Tx,
+  ctx: Contexto,
+  p: { nome: string; cpf?: string | null; telefone?: string | null; email?: string | null },
+  validarCarteiraOutroCorretor: boolean,
+) {
+  const { pessoa, porDocumento } = await resolverPessoaCompativel(tx, ctx.empresaId, {
+    cpf: p.cpf,
+    telefone: p.telefone,
+    email: p.email,
+  });
+
+  const podeReaproveitar =
+    Boolean(pessoa) &&
+    (porDocumento || normalizarNomePessoa(pessoa!.nome) === normalizarNomePessoa(p.nome));
+
+  if (podeReaproveitar && pessoa) {
+    if (validarCarteiraOutroCorretor && ctx.perfil === "CORRETOR" && !ctx.superAdmin) {
+      const [leadOutro, reservaOutra] = await Promise.all([
+        tx.lead.findFirst({
+          where: {
+            empresaId: ctx.empresaId,
+            pessoaId: pessoa.id,
+            situacao: { cancela: false },
+            corretorId: { not: null, notIn: [ctx.usuarioId] },
+          },
+          select: { id: true },
+        }),
+        tx.reserva.findFirst({
+          where: {
+            empresaId: ctx.empresaId,
+            pessoaId: pessoa.id,
+            ativa: true,
+            corretorId: { not: ctx.usuarioId },
+          },
+          select: { id: true },
+        }),
+      ]);
+      if (leadOutro || reservaOutra) {
+        throw new ErroNegocio("Este cliente já está em atendimento ativo com outro corretor. Solicite transferência ao gestor.");
+      }
+    }
+    return pessoa;
+  }
+
+  return tx.pessoa.create({
+    data: {
+      empresaId: ctx.empresaId,
+      nome: p.nome,
+      cpf: p.cpf ?? null,
+      telefone: p.telefone ?? null,
+      email: p.email ?? null,
+    },
+  });
 }
 
 async function notificarGestores(tx: Tx, ctx: Contexto, titulo: string, texto: string, link: string) {
@@ -213,7 +276,7 @@ export async function criarReserva(ctx: Contexto, dados: unknown) {
         corretorId = corretorId ?? lead.corretorId;
       } else {
         const p = d.pessoa!;
-        const pessoa = await acharOuCriarPessoa(tx, ctx.empresaId, p);
+        const pessoa = await acharOuCriarPessoaReserva(tx, ctx, p, true);
         pessoaId = pessoa.id;
       }
       if (podeEscolherCorretor(ctx) && d.corretorId) {
@@ -252,7 +315,7 @@ export async function criarReserva(ctx: Contexto, dados: unknown) {
         },
       });
       for (const a of d.associados) {
-        const p = await acharOuCriarPessoa(tx, ctx.empresaId, a);
+        const p = await acharOuCriarPessoaReserva(tx, ctx, a, true);
         if (p.id !== pessoaId) await tx.reservaAssociado.upsert({ where: { reservaId_pessoaId: { reservaId: reserva.id, pessoaId: p.id } }, create: { reservaId: reserva.id, pessoaId: p.id, tipo: a.tipo }, update: { tipo: a.tipo } });
       }
       await tx.unidade.update({ where: { id: unidade.id }, data: { situacao: "RESERVADA" } });
@@ -303,6 +366,7 @@ export async function aprovarReserva(ctx: Contexto, id: string) {
  * é revogada e a reserva fica marcada como "alterada após aprovação" para o gestor revisar.
  */
 export async function atualizarCondicao(ctx: Contexto, id: string, dados: unknown) {
+  if (!podeReservar(ctx)) throw new ErroNegocio("Seu perfil não pode alterar condições de reserva.");
   const d = condicaoSchema.parse(dados);
   await prisma.$transaction(async (tx) => {
     const r = await reservaNoEscopo(tx, ctx, id);
