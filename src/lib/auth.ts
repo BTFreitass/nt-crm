@@ -39,6 +39,7 @@ const nextAuth = NextAuth({
           imobiliariaId: u.imobiliariaId,
           correspondenteId: u.correspondenteId,
           superAdmin: u.superAdmin,
+          versaoSessao: u.versaoSessao,
         };
       },
     }),
@@ -56,15 +57,28 @@ export const auth = cache(async () => {
   const session = await nextAuth.auth();
   if (!session?.user?.id) return session;
   // A sessão é um JWT de 12h: confere a cada requisição se o usuário e a empresa continuam
-  // ativos, para que desativar alguém corte o acesso na hora (e não só no próximo login).
+  // ativos, valida versaoSessao (revogação imediata ao trocar senha, perfil ou sair) e
+  // sincroniza perfis/vínculos diretamente do banco (SEG-03).
   const estado = await estadoDoUsuario(session.user.id);
   if (!estado || !estado.ativo || !estado.empresa.ativa) return null;
+  const versaoToken = session.user.versaoSessao;
+  if (typeof versaoToken === "number" ? versaoToken !== estado.versaoSessao : estado.versaoSessao > 1) {
+    return null;
+  }
+  const perfisAtuais = estado.perfis.map((p) => p.perfil);
+  session.user.perfis = perfisAtuais;
+  session.user.imobiliariaId = estado.imobiliariaId;
+  session.user.correspondenteId = estado.correspondenteId;
   session.user.deveTrocarSenha = estado.deveTrocarSenha;
   session.user.superAdmin = estado.superAdmin;
+  session.user.versaoSessao = estado.versaoSessao;
+  if (session.user.perfilAtivo && !estado.superAdmin && !perfisAtuais.includes(session.user.perfilAtivo)) {
+    session.user.perfilAtivo = perfisAtuais.length === 1 ? perfisAtuais[0] : null;
+  }
   return session;
 });
 
-/** Estado atual do usuário + marca da empresa no banco, deduplicado por requisição. */
+/** Estado atual do usuário + perfis + marca da empresa no banco, deduplicado por requisição. */
 const estadoDoUsuario = cache((usuarioId: string) =>
   prisma.usuario.findUnique({
     where: { id: usuarioId },
@@ -72,6 +86,10 @@ const estadoDoUsuario = cache((usuarioId: string) =>
       ativo: true,
       deveTrocarSenha: true,
       superAdmin: true,
+      versaoSessao: true,
+      imobiliariaId: true,
+      correspondenteId: true,
+      perfis: { select: { perfil: true } },
       empresa: { select: { ativa: true, nome: true, logoUrl: true, corPrimaria: true, modulosDesativados: true, modulosDesativadosPorPerfil: true } },
     },
   }),

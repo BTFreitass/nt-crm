@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { Check, Copy } from "lucide-react";
 import { toast } from "sonner";
-import { formatarCnpj, formatarCpf, formatarData, formatarMoeda, formatarTelefone } from "@/lib/format";
+import { formatarCnpj, formatarCpf, formatarDataSemHora, formatarMoeda, formatarTelefone } from "@/lib/format";
 import type { DependenteDados } from "@/modules/leads/leads.schema";
 import { Button } from "@/components/ui/button";
 
@@ -60,7 +60,7 @@ function montarTextoFicha(c: DadosResumoCliente): string {
   }
   add("CPF", c.cpf ? formatarCpf(c.cpf) : null);
   add("RG", c.rg ? `${c.rg}${c.orgaoEmissor ? ` (${c.orgaoEmissor})` : ""}` : null);
-  add("Data de nascimento", c.nascimento ? formatarData(c.nascimento) : null);
+  add("Data de nascimento", c.nascimento ? formatarDataSemHora(c.nascimento) : null);
   add("Estado civil", c.estadoCivil);
   add("Nome da mãe", c.nomeMae);
   add("Naturalidade", c.naturalidade);
@@ -70,7 +70,7 @@ function montarTextoFicha(c: DadosResumoCliente): string {
   add("Profissão", c.profissao);
   add("Ocupação / Atividade", c.ocupacao);
   add("Empresa onde trabalha", c.empresaTrabalho);
-  add("Data de admissão", c.dataAdmissao ? formatarData(c.dataAdmissao) : null);
+  add("Data de admissão", c.dataAdmissao ? formatarDataSemHora(c.dataAdmissao) : null);
   add("Tem 3 anos de carteira assinada?", c.tem3AnosCarteira);
   add("Renda familiar", c.rendaFamiliar ? formatarMoeda(c.rendaFamiliar) : null);
   if (c.rendaComprovada && c.rendaComprovada !== c.rendaFamiliar) {
@@ -82,7 +82,7 @@ function montarTextoFicha(c: DadosResumoCliente): string {
       const partes = [
         d.nome,
         d.parentesco,
-        d.nascimento ? `nasc. ${formatarData(d.nascimento)}` : null,
+        d.nascimento ? `nasc. ${formatarDataSemHora(d.nascimento)}` : null,
         d.cpf ? `CPF ${formatarCpf(d.cpf)}` : null,
       ].filter(Boolean);
       if (partes.length > 0) linhas.push(`  • Dependente ${idx + 1}: ${partes.join(" · ")}`);

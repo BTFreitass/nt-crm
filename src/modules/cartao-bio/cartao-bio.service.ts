@@ -236,22 +236,18 @@ export async function capturarLeadCartaoBio(
     .join(" · ");
 
   await prisma.$transaction(async (tx) => {
-    let pessoa = await tx.pessoa.findFirst({
-      where: { empresaId: cartao.empresaId, telefone },
+    // SEG-05 / FUN-08: formulário público (sem CPF) nunca anexa uma Pessoa de outro corretor
+    // nem uma Pessoa que já tenha CPF preenchido, evitando exposição de dados ou mistura de cônjuges.
+    const pessoa = await tx.pessoa.create({
+      data: {
+        empresaId: cartao.empresaId,
+        nome,
+        telefone,
+        rendaFamiliar: rendaNum,
+        observacoes: obs,
+      },
       select: { id: true },
     });
-    if (!pessoa) {
-      pessoa = await tx.pessoa.create({
-        data: {
-          empresaId: cartao.empresaId,
-          nome,
-          telefone,
-          rendaFamiliar: rendaNum,
-          observacoes: obs,
-        },
-        select: { id: true },
-      });
-    }
 
     const lead = await tx.lead.create({
       data: {

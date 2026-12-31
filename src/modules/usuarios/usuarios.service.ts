@@ -104,12 +104,24 @@ export async function salvarUsuario(ctx: Contexto, id: string | null, dados: unk
     }
     const atual = await tx.usuario.findFirst({ where: { ...escopoUsuario(ctx), id }, include: { perfis: true } });
     if (!atual) throw new ErroNegocio("Usuário não encontrado ou sem permissão.");
-    if (ctx.perfil === "IMOBILIARIA" && atual.perfis.some((p) => p.perfil !== "CORRETOR")) throw new ErroNegocio("Você só edita corretores.");
+    // SEG-02: somente o próprio Super-Admin pode alterar sua conta; coordenador e imobiliária só editam corretores.
+    if (atual.superAdmin && (!ctx.superAdmin || id !== ctx.usuarioId)) {
+      throw new ErroNegocio("Somente o próprio Super-Admin pode alterar esta conta.");
+    }
+    if ((ctx.perfil === "IMOBILIARIA" || ctx.perfil === "COORDENADOR") && atual.perfis.some((p) => p.perfil !== "CORRETOR")) {
+      throw new ErroNegocio("Você só edita corretores.");
+    }
     if (ctx.perfil === "CORRESPONDENTE" && atual.perfis.some((p) => p.perfil !== "CORRESPONDENTE")) throw new ErroNegocio("Você só edita membros da equipe do correspondente.");
     if (id === ctx.usuarioId && !d.ativo) throw new ErroNegocio("Você não pode desativar a si mesmo.");
     if (id === ctx.usuarioId && ctx.perfil === "GESTOR" && !d.perfis.includes("GESTOR")) throw new ErroNegocio("Você não pode remover o seu próprio perfil de gestor.");
 
-    await registrarDiferencas(tx, ctx, "Usuario", id, { ...atual, perfis: atual.perfis.map((p) => p.perfil).sort().join(", ") }, { ...base, perfis: [...d.perfis].sort().join(", ") });
+    const perfisAntes = atual.perfis.map((p) => p.perfil).sort().join(", ");
+    const perfisDepois = [...d.perfis].sort().join(", ");
+    const mudouPerfis = perfisAntes !== perfisDepois;
+    const mudouVinculo = (atual.imobiliariaId ?? null) !== (base.imobiliariaId ?? null) || (atual.correspondenteId ?? null) !== (base.correspondenteId ?? null);
+    const revogarSessoes = Boolean(d.senha) || mudouPerfis || mudouVinculo || (atual.ativo && !d.ativo);
+
+    await registrarDiferencas(tx, ctx, "Usuario", id, { ...atual, perfis: perfisAntes }, { ...base, perfis: perfisDepois });
     const novaSenha = d.senha
       ? {
           senhaHash: await bcrypt.hash(d.senha, 10),
@@ -119,7 +131,14 @@ export async function salvarUsuario(ctx: Contexto, id: string | null, dados: unk
           bloqueadoAte: null,
         }
       : {};
-    await tx.usuario.update({ where: { id }, data: { ...base, ...novaSenha } });
+    await tx.usuario.update({
+      where: { id },
+      data: {
+        ...base,
+        ...novaSenha,
+        ...(revogarSessoes ? { versaoSessao: { increment: 1 } } : {}),
+      },
+    });
     if (d.senha) await registrarHistorico(tx, ctx, "Usuario", id, "senha", null, "redefinida");
     await tx.usuarioPerfil.deleteMany({ where: { usuarioId: id } });
     await tx.usuarioPerfil.createMany({ data: d.perfis.map((perfil) => ({ usuarioId: id, perfil })) });
@@ -130,15 +149,24 @@ export async function salvarUsuario(ctx: Contexto, id: string | null, dados: unk
 /** Senhas que não podem ser escolhidas (padrão de demonstração, públicas no repositório). */
 const SENHAS_PROIBIDAS = new Set(["ntcrm123", "12345678", "senha123"]);
 
-export async function trocarSenha(ctx: Contexto, dados: unknown) {
+export async function trocarSenha(ctx: Contexto, dados: unknown): Promise<{ versaoSessao: number }> {
   const d = trocarSenhaSchema.parse(dados);
   const u = await prisma.usuario.findUniqueOrThrow({ where: { id: ctx.usuarioId } });
   if (!(await bcrypt.compare(d.atual, u.senhaHash))) throw new ErroNegocio("Senha atual incorreta.");
   if (d.nova === d.atual) throw new ErroNegocio("A nova senha precisa ser diferente da atual.");
   if (SENHAS_PROIBIDAS.has(d.nova.toLowerCase())) throw new ErroNegocio("Escolha uma senha diferente da senha padrão do sistema.");
-  await prisma.$transaction(async (tx) => {
-    await tx.usuario.update({ where: { id: u.id }, data: { senhaHash: await bcrypt.hash(d.nova, 10), deveTrocarSenha: false } });
+  return prisma.$transaction(async (tx) => {
+    const atualizado = await tx.usuario.update({
+      where: { id: u.id },
+      data: {
+        senhaHash: await bcrypt.hash(d.nova, 10),
+        deveTrocarSenha: false,
+        versaoSessao: { increment: 1 },
+      },
+      select: { versaoSessao: true },
+    });
     await registrarHistorico(tx, ctx, "Usuario", u.id, "senha", null, "alterada pelo próprio usuário");
+    return { versaoSessao: atualizado.versaoSessao };
   });
 }
 
@@ -151,14 +179,23 @@ export async function alternarAtivoUsuario(ctx: Contexto, id: string, ativo: boo
     include: { perfis: true },
   });
   if (!atual) throw new ErroNegocio("Usuário não encontrado ou sem permissão.");
-  if (ctx.perfil === "IMOBILIARIA" && atual.perfis.some((p) => p.perfil !== "CORRETOR")) {
-    throw new ErroNegocio("Você só pode gerenciar corretores da sua imobiliária.");
+  if (atual.superAdmin) {
+    throw new ErroNegocio("Não é possível alterar o status de uma conta Super-Admin.");
+  }
+  if ((ctx.perfil === "IMOBILIARIA" || ctx.perfil === "COORDENADOR") && atual.perfis.some((p) => p.perfil !== "CORRETOR")) {
+    throw new ErroNegocio("Você só pode gerenciar corretores da sua equipe.");
   }
   if (ctx.perfil === "CORRESPONDENTE" && atual.perfis.some((p) => p.perfil !== "CORRESPONDENTE")) {
     throw new ErroNegocio("Você só pode gerenciar membros da equipe do correspondente.");
   }
   await prisma.$transaction(async (tx) => {
-    await tx.usuario.update({ where: { id }, data: { ativo } });
+    await tx.usuario.update({
+      where: { id },
+      data: {
+        ativo,
+        ...(!ativo ? { versaoSessao: { increment: 1 } } : {}),
+      },
+    });
     await registrarHistorico(tx, ctx, "Usuario", id, "ativo", String(atual.ativo), String(ativo));
   });
 }
@@ -185,6 +222,9 @@ export async function excluirUsuario(ctx: Contexto, id: string) {
     },
   });
   if (!u) throw new ErroNegocio("Usuário não encontrado.");
+  if (u.superAdmin) {
+    throw new ErroNegocio("Não é possível excluir uma conta Super-Admin.");
+  }
   const vinculos =
     u._count.leadsResponsavel +
     u._count.preCadastros +

@@ -1,5 +1,5 @@
 import "server-only";
-import type { Prisma, StatusPlantao } from "@/generated/prisma/client";
+import type { StatusPlantao } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 import { ErroNegocio } from "@/lib/result";
 import type { Contexto } from "@/lib/scope";
@@ -7,6 +7,7 @@ import { PAINEIS } from "@/lib/paineis";
 import { registrarHistorico } from "@/modules/historico/historico.service";
 import { notificar } from "@/modules/notificacoes/notificacoes.service";
 import { recalcularScore } from "@/modules/leads/leads.service";
+import { resolverPessoaCompativel } from "@/modules/leads/pessoa-resolver";
 import { sortearCorretorNaTransacao } from "@/modules/distribuicao/distribuicao.service";
 import { escolherCorretorDaVez, proximaPosicao } from "./pdv.regras";
 import { checkInSchema, visitantePdvSchema } from "./pdv.schema";
@@ -232,14 +233,25 @@ export async function registrarVisitantePdv(ctx: Contexto, dados: unknown) {
       }
     }
 
-    // 2. Reaproveita ou cria Pessoa
-    const ou: Prisma.PessoaWhereInput[] = [];
-    if (d.cpf) ou.push({ cpf: d.cpf });
-    if (d.telefone) ou.push({ telefone: d.telefone });
-    if (d.email) ou.push({ email: { equals: d.email, mode: "insensitive" } });
-    let pessoa = ou.length
-      ? await tx.pessoa.findFirst({ where: { empresaId: ctx.empresaId, OR: ou }, orderBy: { criadoEm: "asc" } })
-      : null;
+    // FUN-19: confere CPF duplicado antes de criar novo atendimento no PDV
+    if (d.cpf) {
+      const leadMesmoCpf = await tx.lead.findFirst({
+        where: { empresaId: ctx.empresaId, pessoa: { cpf: d.cpf }, situacao: { cancela: false } },
+        select: { id: true, pessoa: { select: { nome: true } }, corretor: { select: { nome: true } } },
+      });
+      if (leadMesmoCpf) {
+        throw new ErroNegocio(
+          `Este CPF já possui atendimento ativo (${leadMesmoCpf.pessoa.nome}${leadMesmoCpf.corretor ? ` · corretor ${leadMesmoCpf.corretor.nome}` : ""}).`,
+        );
+      }
+    }
+
+    // 2. Reaproveita ou cria Pessoa (FUN-08: nunca mistura CPFs diferentes)
+    let { pessoa } = await resolverPessoaCompativel(tx, ctx.empresaId, {
+      cpf: d.cpf,
+      telefone: d.telefone,
+      email: d.email,
+    });
 
     if (!pessoa) {
       pessoa = await tx.pessoa.create({

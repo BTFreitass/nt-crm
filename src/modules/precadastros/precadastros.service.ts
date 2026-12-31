@@ -6,7 +6,7 @@ import { escopoLead, escopoPreCadastro, type Contexto } from "@/lib/scope";
 import { PAINEIS } from "@/lib/paineis";
 import { registrarDiferencas, registrarHistorico, listarHistorico } from "@/modules/historico/historico.service";
 import { notificar } from "@/modules/notificacoes/notificacoes.service";
-import { listarSituacoes } from "@/modules/workflow/workflow.service";
+import { listarSituacoes, moverNaTransacao } from "@/modules/workflow/workflow.service";
 import { ehEtapaBloqueadaParaCorretor } from "@/modules/workflow/bloqueio-corretor";
 import { sincronizarLead } from "@/modules/reservas/reservas.efeitos";
 import { checklistDocumentos, listarDocumentos, podeAvaliarDocumentos } from "@/modules/documentos/documentos.service";
@@ -209,6 +209,24 @@ export async function registrarParecer(ctx: Contexto, id: string, dados: unknown
     if (atual.corretorId !== ctx.usuarioId) {
       await notificar(tx, { empresaId: ctx.empresaId, usuarioId: atual.corretorId, titulo: "Parecer de crédito atualizado", texto: d.parecer ?? "Valores do financiamento atualizados.", link: `${PAINEIS.CORRETOR.rota}/pre-cadastros/${id}` });
     }
+  });
+}
+
+/** Reprova um pré-cadastro pelo Kanban gravando APENAS o parecer/motivo na mesma transação, preservando valores de crédito (FUN-07). */
+export async function reprovarPreCadastroComMotivo(
+  ctx: Contexto,
+  id: string,
+  motivo: string,
+  situacaoId: string,
+) {
+  if (!podeDarParecer(ctx)) throw new ErroNegocio("Somente o gestor ou o correspondente registram o parecer.");
+  const m = motivo.trim();
+  if (m.length < 3) throw new ErroNegocio("Informe o parecer / motivo da reprovação.");
+  const atual = await preNoEscopo(ctx, id);
+  await prisma.$transaction(async (tx) => {
+    await registrarDiferencas(tx, ctx, "PreCadastro", id, { parecer: atual.parecer ?? null }, { parecer: m });
+    await tx.preCadastro.update({ where: { id }, data: { parecer: m } });
+    await moverNaTransacao(tx, ctx, "PreCadastro", id, situacaoId);
   });
 }
 

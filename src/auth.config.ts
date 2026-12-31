@@ -21,12 +21,18 @@ export const authConfig = {
         token.imobiliariaId = user.imobiliariaId;
         token.correspondenteId = user.correspondenteId;
         token.superAdmin = Boolean(user.superAdmin);
+        token.versaoSessao = user.versaoSessao ?? 1;
         token.perfilAtivo = user.perfis.length === 1 ? user.perfis[0] : null;
       }
-      if (trigger === "update" && session?.perfilAtivo) {
-        const pedido = session.perfilAtivo as Perfil;
-        const perfis = token.perfis ?? [];
-        if (perfis.includes(pedido) || perfis.includes("GESTOR")) token.perfilAtivo = pedido;
+      if (trigger === "update") {
+        if (session?.perfilAtivo) {
+          const pedido = session.perfilAtivo as Perfil;
+          const perfis = token.perfis ?? [];
+          if (perfis.includes(pedido) || Boolean(token.superAdmin)) token.perfilAtivo = pedido;
+        }
+        if (typeof session?.versaoSessao === "number") {
+          token.versaoSessao = session.versaoSessao;
+        }
       }
       return token;
     },
@@ -38,6 +44,7 @@ export const authConfig = {
       session.user.imobiliariaId = token.imobiliariaId;
       session.user.correspondenteId = token.correspondenteId;
       session.user.superAdmin = Boolean(token.superAdmin);
+      session.user.versaoSessao = token.versaoSessao;
       return session;
     },
   },

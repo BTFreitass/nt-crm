@@ -1,24 +1,18 @@
 import { NextResponse } from "next/server";
-import { auth } from "@/lib/auth";
+import { exigirSessaoApi } from "@/lib/api-auth";
 import { prisma } from "@/lib/prisma";
+import { escopoLead } from "@/lib/scope";
 import { csvCelulaSegura } from "@/lib/seguranca";
 
 export async function GET() {
-  const session = await auth();
-  const user = session?.user;
-  if (!user?.id || !user.empresaId) {
-    return NextResponse.json({ erro: "Não autenticado." }, { status: 401 });
-  }
-  const permitido =
-    Boolean(user.superAdmin) ||
-    user.perfis?.includes("GESTOR") ||
-    user.perfis?.includes("COORDENADOR");
-  if (!permitido) {
-    return NextResponse.json({ erro: "Somente Gestor, Coordenador ou Super-Admin podem exportar." }, { status: 403 });
-  }
+  const sessao = await exigirSessaoApi(
+    ["GESTOR", "COORDENADOR"],
+    "Somente Gestor, Coordenador ou Super-Admin podem exportar.",
+  );
+  if (!sessao.ok) return sessao.response;
 
   const leads = await prisma.lead.findMany({
-    where: { empresaId: user.empresaId },
+    where: escopoLead(sessao.ctx),
     include: {
       pessoa: { select: { nome: true, cpf: true, telefone: true, email: true, rendaFamiliar: true, estadoCivil: true } },
       situacao: { select: { nome: true } },

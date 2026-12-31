@@ -4,6 +4,7 @@ import { PAINEIS } from "@/lib/paineis";
 import { registrarHistorico } from "@/modules/historico/historico.service";
 import { notificar } from "@/modules/notificacoes/notificacoes.service";
 import { sortearCorretorNaTransacao } from "@/modules/distribuicao/distribuicao.service";
+import { moverNaTransacao } from "@/modules/workflow/workflow.service";
 
 export type ResultadoVencimentos = {
   reservasCanceladas: number;
@@ -23,11 +24,13 @@ export async function processarVencimentos(opts?: { empresaId?: string; usuarioE
   let leadsProcessados = 0;
   let leadsRedistribuidos = 0;
 
-  // 1. Reservas ativas vencidas (ainda não vendidas/canceladas)
+  // 1. Reservas ativas vencidas (FUN-01: NUNCA vencer reservas já aprovadas ou com contrato assinado)
   const reservasVencidas = await prisma.reserva.findMany({
     where: {
       ...filtroEmpresa,
       ativa: true,
+      aprovada: false,
+      contratoAssinado: false,
       validadeAte: { lt: agora },
       situacao: { finaliza: false, cancela: false },
     },
@@ -46,16 +49,21 @@ export async function processarVencimentos(opts?: { empresaId?: string; usuarioE
     if (!sitCancel) continue;
 
     const executorId = opts?.usuarioExecutorId ?? r.corretorId;
+    const ctxSistema = {
+      usuarioId: executorId,
+      empresaId: r.empresaId,
+      perfil: "GESTOR" as const,
+      imobiliariaId: null,
+      correspondenteId: null,
+    };
     await prisma.$transaction(async (tx) => {
       await tx.reserva.update({
         where: { id: r.id },
         data: {
-          situacaoId: sitCancel.id,
-          ativa: false,
           motivoCancelamento: "Vencimento automático do prazo da reserva.",
         },
       });
-      await tx.unidade.update({ where: { id: r.unidadeId }, data: { situacao: "DISPONIVEL" } });
+      await moverNaTransacao(tx, ctxSistema, "Reserva", r.id, sitCancel.id);
       await registrarHistorico(
         tx,
         { empresaId: r.empresaId, usuarioId: executorId },
@@ -108,6 +116,26 @@ export async function processarVencimentos(opts?: { empresaId?: string; usuarioE
           vencimentoEm: proximoPrazo,
         },
       });
+
+      // FUN-14: ao redistribuir o lead vencido, transfere junto pastas em andamento e tarefas abertas
+      if (mudouCorretor) {
+        await tx.preCadastro.updateMany({
+          where: {
+            empresaId: l.empresaId,
+            leadId: l.id,
+            situacao: { finaliza: false, cancela: false },
+          },
+          data: { corretorId: sorteio.corretorId },
+        });
+        await tx.tarefa.updateMany({
+          where: {
+            empresaId: l.empresaId,
+            leadId: l.id,
+            concluida: false,
+          },
+          data: { responsavelId: sorteio.corretorId },
+        });
+      }
 
       if (executorId) {
         await registrarHistorico(

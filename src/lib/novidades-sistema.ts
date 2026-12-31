@@ -20,6 +20,30 @@ export type AtualizacaoSistema = {
  */
 export const ATUALIZACOES_SISTEMA: AtualizacaoSistema[] = [
   {
+    id: "2026-12-30-auditoria-onda1-seguranca-integridade",
+    data: "30/12/2026",
+    titulo: "Auditoria Onda 1: Blindagem de Sessão, Reservas, MCMV e Cadastros",
+    resumo: "Primeira rodada de correções críticas da auditoria: proteção da conta Super-Admin, encerramento imediato de sessões antigas, reservas aprovadas imunes ao vencimento automático, faixas MCMV 2026 atualizadas e proteção contra mistura/vazamento de clientes.",
+    itens: [
+      {
+        tipo: "corrigido",
+        texto: "Segurança (SEG-02, SEG-03, SEG-04, SEG-09): somente o próprio Super-Admin altera sua conta; sessões antigas são encerradas na hora ao trocar senha, mudar perfil ou sair; exportações exigem senha atualizada e respeitam o escopo da equipe.",
+      },
+      {
+        tipo: "corrigido",
+        texto: "Reservas e Leads (FUN-01, FUN-07, FUN-14): vencimento automático agora ignora reservas já aprovadas ou com contrato assinado; reprovar pelo Kanban preserva todos os valores do crédito; leads vencidos transferem pastas e tarefas junto.",
+      },
+      {
+        tipo: "corrigido",
+        texto: "Cadastros e Privacidade (FUN-04, FUN-08, SEG-05, FUN-12, FUN-19): data de nascimento/admissão sem recuo de 1 dia na ficha copiada; clientes com mesmo telefone e CPF diferente não são misturados; telefone de outro corretor não vaza ficha; webhooks/CSV/vitrine reaproveitam leads ativos e PDV bloqueia CPF duplicado.",
+      },
+      {
+        tipo: "modificado",
+        texto: "Financiamento (FUN-06): tabela unificada do Minha Casa Minha Vida atualizada (Faixas 1 a 4 — rendas até R$ 3.200 / R$ 5.000 / R$ 9.600 / R$ 13.000 e tetos até R$ 275k / R$ 400k / R$ 600k).",
+      },
+    ],
+  },
+  {
     id: "2026-12-29-bloqueio-corretor-kanban-qv-restricao",
     data: "29/12/2026",
     titulo: "Proteção de Cards no Kanban (Q.V, Restrição, Reprovado, Condicionado e Aprovado)",

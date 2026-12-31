@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import type { Perfil } from "@/generated/prisma/enums";
-import { exigirContexto } from "@/lib/auth";
+import { exigirContexto, unstable_update } from "@/lib/auth";
 import { executar, type Resultado } from "@/lib/result";
 import { alternarAtivoUsuario, excluirUsuario, salvarUsuario, trocarSenha } from "@/modules/usuarios/usuarios.service";
 
@@ -32,7 +32,8 @@ export async function excluirUsuarioAction(perfil: Perfil, id: string): Promise<
 
 export async function trocarSenhaAction(perfil: Perfil, dados: unknown): Promise<Resultado<undefined>> {
   return executar(async () => {
-    await trocarSenha(await exigirContexto(perfil), dados);
+    const { versaoSessao } = await trocarSenha(await exigirContexto(perfil), dados);
+    await unstable_update({ versaoSessao } as never);
     return undefined;
   });
 }

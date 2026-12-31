@@ -1,5 +1,5 @@
 import { connection, NextResponse } from "next/server";
-import { auth } from "@/lib/auth";
+import { exigirSessaoApi } from "@/lib/api-auth";
 import { diaSP } from "@/lib/datas";
 import { prisma } from "@/lib/prisma";
 import { protegerApiPorIp } from "@/lib/protecao-ip";
@@ -20,15 +20,12 @@ export async function GET(request: Request) {
   });
   if (bloqueio) return bloqueio;
 
-  const session = await auth();
-  const user = session?.user;
-  if (!user?.id || !user.empresaId) {
-    return NextResponse.json({ erro: "Não autenticado." }, { status: 401 });
-  }
-  const permitido = Boolean(user.superAdmin) || Boolean(user.perfis?.includes("GESTOR"));
-  if (!permitido) {
-    return NextResponse.json({ erro: "Somente Gestor ou Super-Admin podem exportar o backup completo." }, { status: 403 });
-  }
+  const sessao = await exigirSessaoApi(
+    ["GESTOR"],
+    "Somente Gestor ou Super-Admin podem exportar o backup completo.",
+  );
+  if (!sessao.ok) return sessao.response;
+  const { user } = sessao;
 
   const empresaId = user.empresaId;
   const empresa = await prisma.empresa.findUnique({

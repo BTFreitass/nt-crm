@@ -9,6 +9,7 @@ declare module "next-auth" {
     imobiliariaId: string | null;
     correspondenteId: string | null;
     superAdmin?: boolean;
+    versaoSessao?: number;
   }
   interface Session {
     user: {
@@ -21,6 +22,7 @@ declare module "next-auth" {
       imobiliariaId: string | null;
       correspondenteId: string | null;
       superAdmin?: boolean;
+      versaoSessao?: number;
       /** Preenchido por auth() a partir do banco (não vai no JWT). */
       deveTrocarSenha?: boolean;
     };
@@ -36,5 +38,6 @@ declare module "next-auth/jwt" {
     imobiliariaId: string | null;
     correspondenteId: string | null;
     superAdmin?: boolean;
+    versaoSessao?: number;
   }
 }

@@ -343,7 +343,13 @@ export async function moverNaTransacao(tx: Tx, ctx: Contexto, entidade: Entidade
     }
   }
 
-  if (!livreCorrespondente && (atual.situacao.finaliza || (atual.situacao.cancela && entidade !== "Lead" && entidade !== "PreCadastro"))) {
+  const podeReabrirPreCadastro =
+    entidade === "PreCadastro" && (ctx.perfil === "GESTOR" || Boolean(ctx.superAdmin));
+  if (
+    !livreCorrespondente &&
+    !podeReabrirPreCadastro &&
+    (atual.situacao.finaliza || (atual.situacao.cancela && entidade !== "Lead" && entidade !== "PreCadastro"))
+  ) {
     throw new ErroNegocio(`Este registro já está em "${atual.situacao.nome}" e não pode mais mudar de situação.`);
   }
   if (!livreCorrespondente && destino.perfisPermitidos.length && !destino.perfisPermitidos.includes(ctx.perfil)) {

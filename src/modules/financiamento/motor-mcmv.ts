@@ -32,9 +32,32 @@ export type ResultadoSimulacaoMcmv = {
   dicas: string[];
 };
 
-const TETO_IMOVEL_MCMV_1_2 = 264_000;
-const TETO_IMOVEL_MCMV_3 = 350_000;
-const TETO_IMOVEL_MCMV_4 = 500_000;
+/** Tabela oficial unificada do Minha Casa Minha Vida (vigente desde 22/04/2026 — FUN-06). */
+export const TABELA_MCMV_VIGENTE = {
+  vigencia: "22/04/2026",
+  faixa1: { rendaMax: 3_200, tetoImovelMin: 210_000, tetoImovelMax: 275_000, taxaBaseAa: 4.75, subsidioMax: 55_000 },
+  faixa2: { rendaMax: 5_000, tetoImovelMin: 210_000, tetoImovelMax: 275_000, taxaMinAa: 5.25, taxaMaxAa: 7.0, subsidioMax: 32_000 },
+  faixa3: { rendaMax: 9_600, tetoImovelMax: 400_000, taxaBaseAa: 8.16 },
+  faixa4: { rendaMax: 13_000, tetoImovelMax: 600_000, taxaBaseAa: 10.0 },
+  sbpe: { taxaBaseAa: 10.99 },
+} as const;
+
+export function detectarFaixaMcmvPorRenda(renda: number): string {
+  if (renda <= 0) return "Informe a renda";
+  if (renda <= TABELA_MCMV_VIGENTE.faixa1.rendaMax) {
+    return "Elegível MCMV Faixa 1 (subsídio até R$ 55 mil · teto R$ 210k–275k)";
+  }
+  if (renda <= TABELA_MCMV_VIGENTE.faixa2.rendaMax) {
+    return "Elegível MCMV Faixa 2 (subsídio até R$ 32 mil · teto R$ 210k–275k)";
+  }
+  if (renda <= TABELA_MCMV_VIGENTE.faixa3.rendaMax) {
+    return "Elegível MCMV Faixa 3 (juros reduzidos · teto R$ 400 mil)";
+  }
+  if (renda <= TABELA_MCMV_VIGENTE.faixa4.rendaMax) {
+    return "Elegível MCMV Faixa 4 (Classe Média · teto R$ 600 mil)";
+  }
+  return "Financiamento SBPE (Mercado)";
+}
 
 /**
  * Calcula estimativa de enquadramento MCMV / Caixa (Faixas 1 a 4 + SBPE)
@@ -49,33 +72,35 @@ export function calcularSimulacaoMcmv(input: EntradaSimulacaoMcmv): ResultadoSim
   const descontoCotista = input.cotistaFgts ? 0.5 : 0;
 
   let faixaMcmv = "SBPE · Mercado";
-  let taxaPadrao = 10.99;
+  let taxaPadrao: number = TABELA_MCMV_VIGENTE.sbpe.taxaBaseAa;
   let subsidioEstimado = 0;
 
-  if (rendaFamiliar > 0 && rendaFamiliar <= 2850 && valorImovel <= TETO_IMOVEL_MCMV_1_2) {
+  const { faixa1, faixa2, faixa3, faixa4, sbpe } = TABELA_MCMV_VIGENTE;
+
+  if (rendaFamiliar > 0 && rendaFamiliar <= faixa1.rendaMax && valorImovel <= faixa1.tetoImovelMax) {
     faixaMcmv = "MCMV · Faixa 1";
-    taxaPadrao = Math.max(4.0, 4.75 - descontoCotista);
+    taxaPadrao = Math.max(4.0, faixa1.taxaBaseAa - descontoCotista);
     // Subsídio estimado até R$ 55.000 (decrescente conforme renda)
-    const fator = Math.max(0.25, 1 - (rendaFamiliar - 1400) / 2200);
-    subsidioEstimado = Math.round(Math.min(55_000, Math.max(12_000, 55_000 * fator)) / 100) * 100;
-  } else if (rendaFamiliar > 2850 && rendaFamiliar <= 4700 && valorImovel <= TETO_IMOVEL_MCMV_1_2) {
+    const fator = Math.max(0.25, 1 - (rendaFamiliar - 1400) / 2400);
+    subsidioEstimado = Math.round(Math.min(faixa1.subsidioMax, Math.max(12_000, faixa1.subsidioMax * fator)) / 100) * 100;
+  } else if (rendaFamiliar > faixa1.rendaMax && rendaFamiliar <= faixa2.rendaMax && valorImovel <= faixa2.tetoImovelMax) {
     faixaMcmv = "MCMV · Faixa 2";
-    const frac = (rendaFamiliar - 2850) / (4700 - 2850);
-    taxaPadrao = Math.max(4.75, 5.25 + frac * 1.75 - descontoCotista);
-    // Subsídio decrescente até zerar próximo de R$ 4.400
-    const fator = Math.max(0, 1 - (rendaFamiliar - 2850) / 1550);
-    subsidioEstimado = Math.round((32_000 * fator) / 100) * 100;
-  } else if (rendaFamiliar > 0 && rendaFamiliar <= 8600 && valorImovel <= TETO_IMOVEL_MCMV_3) {
+    const frac = (rendaFamiliar - faixa1.rendaMax) / (faixa2.rendaMax - faixa1.rendaMax);
+    taxaPadrao = Math.max(4.75, faixa2.taxaMinAa + frac * (faixa2.taxaMaxAa - faixa2.taxaMinAa) - descontoCotista);
+    // Subsídio decrescente até zerar próximo do topo da Faixa 2
+    const fator = Math.max(0, 1 - (rendaFamiliar - faixa1.rendaMax) / 1550);
+    subsidioEstimado = Math.round((faixa2.subsidioMax * fator) / 100) * 100;
+  } else if (rendaFamiliar > 0 && rendaFamiliar <= faixa3.rendaMax && valorImovel <= faixa3.tetoImovelMax) {
     faixaMcmv = "MCMV · Faixa 3";
-    taxaPadrao = Math.max(7.16, 8.16 - descontoCotista);
+    taxaPadrao = Math.max(7.16, faixa3.taxaBaseAa - descontoCotista);
     subsidioEstimado = 0;
-  } else if (rendaFamiliar > 0 && rendaFamiliar <= 12000 && valorImovel <= TETO_IMOVEL_MCMV_4) {
+  } else if (rendaFamiliar > 0 && rendaFamiliar <= faixa4.rendaMax && valorImovel <= faixa4.tetoImovelMax) {
     faixaMcmv = "MCMV · Faixa 4";
-    taxaPadrao = 10.0;
+    taxaPadrao = faixa4.taxaBaseAa;
     subsidioEstimado = 0;
   } else {
     faixaMcmv = "SBPE · Caixa";
-    taxaPadrao = Math.max(9.99, 10.99 - (input.cotistaFgts ? 0.25 : 0));
+    taxaPadrao = Math.max(9.99, sbpe.taxaBaseAa - (input.cotistaFgts ? 0.25 : 0));
     subsidioEstimado = 0;
   }
 

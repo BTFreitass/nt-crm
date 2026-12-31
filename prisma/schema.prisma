@@ -254,6 +254,7 @@ model Usuario {
   totpAtivo        Boolean  @default(false)
   totpBackupHashes String[] @default([])
   deveTrocarSenha  Boolean  @default(false)
+  versaoSessao     Int      @default(1)
   falhasLogin      Int      @default(0)
   bloqueadoAte     DateTime?
   imobiliariaId    String?
@@ -607,6 +608,7 @@ model WorkflowSituacao {
   prazoHoras             Int?
   finaliza               Boolean  @default(false)
   cancela                Boolean  @default(false)
+  bloqueiaCorretor       Boolean  @default(false)
   permiteAnexoEtapa      Boolean  @default(false)
   camposObrigatorios     String[]
   documentosObrigatorios String[]
@@ -811,6 +813,7 @@ model Reserva {
   contratoAssinado      Boolean   @default(false)
   /// true enquanto a reserva prende a unidade (não vendida nem cancelada)
   ativa                 Boolean   @default(true)
+  vendidaEm             DateTime?
   motivoCancelamento    String?
   distratadaEm          DateTime?
   motivoDistrato        String?

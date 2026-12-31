@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Copy, Home, MessageCircle } from "lucide-react";
 import { toast } from "sonner";
 import { simularFinanciamento } from "@/modules/financeiro/simulador";
+import { detectarFaixaMcmvPorRenda, TABELA_MCMV_VIGENTE } from "@/modules/financiamento/motor-mcmv";
 import { formatarMoeda } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
@@ -14,21 +15,12 @@ import { Label } from "@/components/ui/label";
 const num = (v: string) => Number(v.replace(/\./g, "").replace(",", ".")) || 0;
 
 const FAIXAS_MCMV = [
-  { id: "f1", nome: "MCMV Faixa 1", detalhe: "até R$ 2.850", renda: "2.600", taxa: "4,25", subsidio: "55.000", fgts: "8.000" },
-  { id: "f2", nome: "MCMV Faixa 2", detalhe: "até R$ 4.700", renda: "4.200", taxa: "5,50", subsidio: "30.000", fgts: "12.000" },
-  { id: "f3", nome: "MCMV Faixa 3", detalhe: "até R$ 8.000", renda: "6.500", taxa: "7,66", subsidio: "0", fgts: "18.000" },
-  { id: "f4", nome: "MCMV Faixa 4", detalhe: "até R$ 12.000", renda: "10.000", taxa: "10,00", subsidio: "0", fgts: "25.000" },
-  { id: "sbpe", nome: "Mercado (SBPE)", detalhe: "acima de R$ 12 mil", renda: "15.000", taxa: "10,99", subsidio: "0", fgts: "30.000" },
+  { id: "f1", nome: "MCMV Faixa 1", detalhe: `até R$ ${TABELA_MCMV_VIGENTE.faixa1.rendaMax.toLocaleString("pt-BR")}`, renda: "2.800", taxa: "4,25", subsidio: "55.000", fgts: "8.000" },
+  { id: "f2", nome: "MCMV Faixa 2", detalhe: `até R$ ${TABELA_MCMV_VIGENTE.faixa2.rendaMax.toLocaleString("pt-BR")}`, renda: "4.500", taxa: "5,50", subsidio: "32.000", fgts: "12.000" },
+  { id: "f3", nome: "MCMV Faixa 3", detalhe: `até R$ ${TABELA_MCMV_VIGENTE.faixa3.rendaMax.toLocaleString("pt-BR")}`, renda: "7.500", taxa: "7,66", subsidio: "0", fgts: "18.000" },
+  { id: "f4", nome: "MCMV Faixa 4", detalhe: `até R$ ${TABELA_MCMV_VIGENTE.faixa4.rendaMax.toLocaleString("pt-BR")}`, renda: "11.000", taxa: "10,00", subsidio: "0", fgts: "25.000" },
+  { id: "sbpe", nome: "Mercado (SBPE)", detalhe: `acima de R$ ${(TABELA_MCMV_VIGENTE.faixa4.rendaMax / 1000).toLocaleString("pt-BR")} mil`, renda: "15.000", taxa: "10,99", subsidio: "0", fgts: "30.000" },
 ] as const;
-
-function detectarFaixaMcmv(renda: number): string {
-  if (renda <= 0) return "Informe a renda";
-  if (renda <= 2850) return "Elegível MCMV Faixa 1 (subsídio até R$ 55 mil)";
-  if (renda <= 4700) return "Elegível MCMV Faixa 2 (subsídio até R$ 30 mil)";
-  if (renda <= 8000) return "Elegível MCMV Faixa 3 (juros reduzidos)";
-  if (renda <= 12000) return "Elegível MCMV Faixa 4 (Classe Média)";
-  return "Financiamento SBPE (Mercado)";
-}
 
 /** Simulador de financiamento com faixas MCMV + FGTS + envio em 1 clique no WhatsApp. */
 export function Simulador() {
@@ -56,7 +48,7 @@ export function Simulador() {
     valorImovel: num(v.valorImovel) || undefined,
   });
 
-  const faixaDetectada = detectarFaixaMcmv(rendaNum);
+  const faixaDetectada = detectarFaixaMcmvPorRenda(rendaNum);
 
   const textoResumo = [
     `*Simulação de Financiamento (${sistema})*`,

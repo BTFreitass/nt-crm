@@ -18,7 +18,7 @@ import {
   type EntidadeWorkflow,
 } from "@/modules/workflow/workflow.service";
 import { marcarPerdido } from "@/modules/leads/leads.service";
-import { registrarParecer } from "@/modules/precadastros/precadastros.service";
+import { reprovarPreCadastroComMotivo } from "@/modules/precadastros/precadastros.service";
 import { cancelarReserva } from "@/modules/reservas/reservas.cancelamento";
 import { cancelarRepasse } from "@/modules/repasses/repasses.service";
 import { cancelarComissao } from "@/modules/comissoes/comissoes.service";
@@ -127,8 +127,7 @@ export async function cancelarAction(perfil: Perfil, entidade: EntidadeWorkflow,
     else if (entidade === "Repasse") await cancelarRepasse(ctx, id, motivo, situacaoId);
     else if (entidade === "Comissao") await cancelarComissao(ctx, id, motivo, situacaoId);
     else {
-      await registrarParecer(ctx, id, { parecer: motivo, valorAvaliacao: null, valorFinanciamento: null, subsidio: null, prazoMeses: null, taxaJuros: null });
-      await mover(ctx, entidade, id, situacaoId);
+      await reprovarPreCadastroComMotivo(ctx, id, motivo, situacaoId);
     }
     revalidatePath(PAINEIS[perfil].rota, "layout");
     return undefined;

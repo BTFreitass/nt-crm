@@ -3,7 +3,7 @@
 import { headers } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { AuthError } from "next-auth";
-import { auth, ROTA_TROCAR_SENHA, signIn } from "@/lib/auth";
+import { auth, ROTA_TROCAR_SENHA, signIn, unstable_update } from "@/lib/auth";
 import { PAINEIS } from "@/lib/paineis";
 import { loginSchema, recuperarSchema, redefinirSchema } from "@/modules/auth/auth.schema";
 import {
@@ -212,10 +212,11 @@ export async function trocarSenhaObrigatoriaAction(dados: unknown): Promise<Resu
     if (!u?.id) throw new ErroNegocio("Sessão expirada. Entre novamente.");
     const perfil = u.perfilAtivo ?? u.perfis[0];
     if (!perfil) throw new ErroNegocio("Seu usuário ainda não tem nenhum perfil de acesso.");
-    await trocarSenha(
+    const { versaoSessao } = await trocarSenha(
       { usuarioId: u.id, empresaId: u.empresaId, perfil, imobiliariaId: u.imobiliariaId, correspondenteId: u.correspondenteId },
       dados,
     );
+    await unstable_update({ versaoSessao } as never);
     revalidatePath("/", "layout");
     if (u.superAdmin) return { destino: "/super-admin" };
     if (u.perfis.length > 1) return { destino: "/escolher-painel" };

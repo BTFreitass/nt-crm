@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { auth } from "@/lib/auth";
+import { exigirSessaoApi } from "@/lib/api-auth";
 import { prisma } from "@/lib/prisma";
+import { escopoPreCadastro } from "@/lib/scope";
 import { abrirArquivo } from "@/lib/storage";
 import { criarZipBuffer } from "@/lib/zip";
 
@@ -19,36 +20,24 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> },
 ) {
   const { id } = await params;
-  const session = await auth();
-  const u = session?.user;
-  if (!u?.id) return NextResponse.json({ erro: "Faça login." }, { status: 401 });
+  const sessao = await exigirSessaoApi(
+    ["GESTOR", "COORDENADOR", "IMOBILIARIA", "CORRESPONDENTE", "CORRETOR"],
+    "Sem permissão.",
+  );
+  if (!sessao.ok) return sessao.response;
 
   const pc = await prisma.preCadastro.findFirst({
-    where: { id, empresaId: u.empresaId },
+    where: { AND: [escopoPreCadastro(sessao.ctx), { id }] },
     select: {
       id: true,
-      corretorId: true,
-      correspondenteId: true,
-      corretor: { select: { imobiliariaId: true } },
       pessoa: { select: { nome: true } },
     },
   });
-  if (!pc) return NextResponse.json({ erro: "Pré-cadastro não encontrado." }, { status: 404 });
-
-  const ehSuperAdmin = Boolean(u.superAdmin);
-  const perfis = u.perfis ?? [];
-  const podeVer =
-    ehSuperAdmin ||
-    perfis.includes("GESTOR") ||
-    perfis.includes("COORDENADOR") ||
-    (perfis.includes("CORRESPONDENTE") && Boolean(u.correspondenteId) && pc.correspondenteId === u.correspondenteId) ||
-    (perfis.includes("IMOBILIARIA") && Boolean(u.imobiliariaId) && pc.corretor.imobiliariaId === u.imobiliariaId) ||
-    pc.corretorId === u.id;
-  if (!podeVer) return NextResponse.json({ erro: "Sem permissão." }, { status: 403 });
+  if (!pc) return NextResponse.json({ erro: "Pré-cadastro não encontrado ou sem permissão." }, { status: 404 });
 
   const docs = await prisma.documento.findMany({
     where: {
-      empresaId: u.empresaId,
+      empresaId: sessao.ctx.empresaId,
       entidade: "PreCadastro",
       entidadeId: pc.id,
       excluidoEm: null,

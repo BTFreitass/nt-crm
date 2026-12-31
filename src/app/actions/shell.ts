@@ -1,7 +1,8 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { exigirContexto, signOut, unstable_update } from "@/lib/auth";
+import { auth, exigirContexto, signOut, unstable_update } from "@/lib/auth";
+import { prisma } from "@/lib/prisma";
 import type { Perfil } from "@/generated/prisma/enums";
 import { buscaGlobal, type ResultadoBusca } from "@/modules/busca/busca.service";
 import { listarNotificacoes, marcarNotificacaoComoLida, marcarTodasComoLidas } from "@/modules/notificacoes/notificacoes.service";
@@ -57,5 +58,11 @@ export async function escolherPainelAction(perfil: Perfil) {
 }
 
 export async function sairAction() {
+  const session = await auth();
+  if (session?.user?.id) {
+    await prisma.usuario
+      .update({ where: { id: session.user.id }, data: { versaoSessao: { increment: 1 } } })
+      .catch(() => {});
+  }
   await signOut({ redirectTo: "/login" });
 }

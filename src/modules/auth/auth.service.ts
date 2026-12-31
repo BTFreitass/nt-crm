@@ -95,6 +95,7 @@ export async function verificarCredenciais(
     imobiliariaId: usuario.imobiliariaId,
     correspondenteId: usuario.correspondenteId,
     superAdmin: usuario.superAdmin,
+    versaoSessao: usuario.versaoSessao,
     deveTrocarSenha: usuario.deveTrocarSenha || usaSenhaPadrao,
     perfis: usuario.perfis.map((p) => p.perfil),
   };
@@ -134,7 +135,13 @@ export async function redefinirSenha(token: string, novaSenha: string) {
   await prisma.$transaction([
     prisma.usuario.update({
       where: { id: registro.usuarioId },
-      data: { senhaHash, deveTrocarSenha: false, falhasLogin: 0, bloqueadoAte: null },
+      data: {
+        senhaHash,
+        deveTrocarSenha: false,
+        falhasLogin: 0,
+        bloqueadoAte: null,
+        versaoSessao: { increment: 1 },
+      },
     }),
     // Usa este e invalida qualquer outro link de redefinição ainda aberto
     prisma.tokenSenha.updateMany({ where: { usuarioId: registro.usuarioId, usadoEm: null }, data: { usadoEm: new Date() } }),

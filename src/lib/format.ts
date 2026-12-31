@@ -37,6 +37,25 @@ export function formatarData(d: Date | string | null | undefined) {
   }
 }
 
+/**
+ * Formata datas civis sem hora (ex.: nascimento, admissão, campos YYYY-MM-DD / UTC midnight)
+ * sem aplicar deslocamento de fuso que recua 1 dia (FUN-04).
+ */
+export function formatarDataSemHora(d: Date | string | null | undefined) {
+  if (!d) return "—";
+  if (typeof d === "string") {
+    const m = d.trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (m) return `${m[3]}/${m[2]}/${m[1]}`;
+  }
+  const dt = d instanceof Date ? d : new Date(d);
+  if (Number.isNaN(dt.getTime())) return "—";
+  try {
+    return new Intl.DateTimeFormat("pt-BR", { timeZone: "UTC", dateStyle: "short" }).format(dt);
+  } catch {
+    return "—";
+  }
+}
+
 export function formatarDataHora(d: Date | string | null | undefined) {
   if (!d) return "—";
   const dt = new Date(d);

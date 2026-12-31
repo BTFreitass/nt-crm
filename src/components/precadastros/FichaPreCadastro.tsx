@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { Perfil } from "@/generated/prisma/enums";
 import { exigirContexto } from "@/lib/auth";
-import { formatarCnpj, formatarCpf, formatarData, formatarDataHora, formatarDataIsoInput, formatarMoeda, formatarNumeroInput, formatarTelefone } from "@/lib/format";
+import { formatarCnpj, formatarCpf, formatarData, formatarDataHora, formatarDataIsoInput, formatarDataSemHora, formatarMoeda, formatarNumeroInput, formatarTelefone } from "@/lib/format";
 import { agoraMs } from "@/lib/datas";
 import { PAINEIS } from "@/lib/paineis";
 import { fichaPreCadastro } from "@/modules/precadastros/precadastros.service";
@@ -209,7 +209,7 @@ export async function FichaPreCadastro({ perfil, id }: { perfil: Perfil; id: str
                   {pc.pessoa.regimeTrabalho ? `${pc.pessoa.regimeTrabalho} · ` : ""}
                   {pc.pessoa.profissao ?? ""}
                   {pc.pessoa.ocupacao ? ` (${pc.pessoa.ocupacao})` : ""}
-                  {pc.pessoa.dataAdmissao ? ` · adm. ${formatarData(pc.pessoa.dataAdmissao)}` : ""}
+                  {pc.pessoa.dataAdmissao ? ` · adm. ${formatarDataSemHora(pc.pessoa.dataAdmissao)}` : ""}
                 </p>
               )}
             </div>

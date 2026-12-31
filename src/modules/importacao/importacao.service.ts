@@ -1,11 +1,11 @@
 import "server-only";
 import { z } from "zod";
-import type { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 import { ErroNegocio } from "@/lib/result";
 import type { Contexto } from "@/lib/scope";
 import { registrarHistorico } from "@/modules/historico/historico.service";
 import { recalcularScore } from "@/modules/leads/leads.service";
+import { resolverPessoaCompativel } from "@/modules/leads/pessoa-resolver";
 import { sortearCorretorNaTransacao } from "@/modules/distribuicao/distribuicao.service";
 import { parsearCsvLeads } from "./importacao.parser";
 
@@ -55,13 +55,10 @@ export async function importarLeadsCsv(ctx: Contexto, dados: unknown) {
 
   await prisma.$transaction(async (tx) => {
     for (const item of parsed.validos) {
-      const ou: Prisma.PessoaWhereInput[] = [{ telefone: item.telefone }];
-      if (item.cpf) ou.push({ cpf: item.cpf });
-      if (item.email) ou.push({ email: { equals: item.email, mode: "insensitive" } });
-
-      let pessoa = await tx.pessoa.findFirst({
-        where: { empresaId: ctx.empresaId, OR: ou },
-        orderBy: { criadoEm: "asc" },
+      let { pessoa } = await resolverPessoaCompativel(tx, ctx.empresaId, {
+        cpf: item.cpf,
+        telefone: item.telefone,
+        email: item.email,
       });
 
       if (pessoa) {
@@ -82,6 +79,26 @@ export async function importarLeadsCsv(ctx: Contexto, dados: unknown) {
       }
 
       const origem = item.origem ?? d.origemPadrao;
+      // FUN-12: se já existe lead ativo para esta pessoa, registra interação em vez de duplicar
+      const leadAtivo = await tx.lead.findFirst({
+        where: { empresaId: ctx.empresaId, pessoaId: pessoa.id, situacao: { cancela: false } },
+        orderBy: { atualizadoEm: "desc" },
+        select: { id: true },
+      });
+      if (leadAtivo) {
+        await tx.interacao.create({
+          data: {
+            empresaId: ctx.empresaId,
+            leadId: leadAtivo.id,
+            tipo: "ANOTACAO",
+            texto: `[Importação CSV] Lead reimportado (${origem}).`,
+            usuarioId: ctx.usuarioId,
+          },
+        });
+        await recalcularScore(tx, leadAtivo.id);
+        continue;
+      }
+
       const sorteio = d.usarRoleta
         ? await sortearCorretorNaTransacao(tx, ctx.empresaId, { empreendimentoId: d.empreendimentoId, origem })
         : null;

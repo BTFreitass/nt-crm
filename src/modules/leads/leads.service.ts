@@ -21,6 +21,7 @@ import {
   novoLeadSemEmpreendimentoSchema,
   type FiltroLeads,
 } from "./leads.schema";
+import { resolverPessoaCompativel } from "./pessoa-resolver";
 
 export const POR_PAGINA = 25;
 
@@ -201,21 +202,6 @@ export async function fichaLead(ctx: Contexto, id: string) {
   return { lead, interacoes, tarefas, historico, opcoes };
 }
 
-/** Procura pessoa já cadastrada na empresa por CPF, CNPJ, telefone ou e-mail. */
-async function acharPessoa(
-  tx: Tx | typeof prisma,
-  empresaId: string,
-  d: { cpf?: string | null; cnpj?: string | null; telefone?: string | null; email?: string | null },
-) {
-  const ou: Prisma.PessoaWhereInput[] = [];
-  if (d.cpf) ou.push({ cpf: d.cpf });
-  if (d.cnpj) ou.push({ cnpj: d.cnpj });
-  if (d.telefone) ou.push({ telefone: d.telefone });
-  if (d.email) ou.push({ email: { equals: d.email, mode: "insensitive" } });
-  if (!ou.length) return null;
-  return tx.pessoa.findFirst({ where: { empresaId, OR: ou }, orderBy: { criadoEm: "asc" } });
-}
-
 /** Verifica se já existe um lead cadastrado na empresa com o mesmo CPF ou CNPJ. */
 async function buscarLeadDuplicadoPorDocumento(
   tx: Tx | typeof prisma,
@@ -231,6 +217,8 @@ async function buscarLeadDuplicadoPorDocumento(
     where: { empresaId, pessoa: { OR: ouDoc } },
     select: {
       id: true,
+      corretorId: true,
+      imobiliariaId: true,
       pessoa: { select: { nome: true, cpf: true, cnpj: true } },
       situacao: { select: { nome: true } },
       corretor: { select: { nome: true } },
@@ -239,29 +227,55 @@ async function buscarLeadDuplicadoPorDocumento(
   });
 }
 
-/** Aviso/bloqueio de duplicidade enquanto o usuário digita. CPF/CNPJ duplicado bloqueia o cadastro. */
+function podeVerDetalhesDuplicado(ctx: Contexto, dup: { corretorId: string | null; imobiliariaId: string | null }): boolean {
+  if (ctx.superAdmin || ctx.perfil === "GESTOR") return true;
+  if (ctx.perfil === "COORDENADOR") return !ctx.imobiliariaId || dup.imobiliariaId === ctx.imobiliariaId;
+  if (ctx.perfil === "IMOBILIARIA") return Boolean(ctx.imobiliariaId) && dup.imobiliariaId === ctx.imobiliariaId;
+  return dup.corretorId === ctx.usuarioId;
+}
+
+/** Aviso/bloqueio de duplicidade enquanto o usuário digita. CPF/CNPJ duplicado bloqueia sem vazar dados de outro corretor (SEG-05 / FUN-08). */
 export async function verificarDuplicidade(ctx: Contexto, d: { cpf?: string; cnpj?: string; telefone?: string; email?: string }) {
   const cpf = d.cpf?.replace(/\D/g, "") || null;
   const cnpj = d.cnpj?.replace(/\D/g, "") || null;
   if (cpf || cnpj) {
     const dup = await buscarLeadDuplicadoPorDocumento(prisma, ctx.empresaId, cpf, cnpj);
     if (dup) {
-      return {
-        existe: true,
-        bloqueado: true,
-        mensagem: `Já existe um lead cadastrado com este ${cpf ? "CPF" : "CNPJ"}: "${dup.pessoa.nome}" (etapa: ${dup.situacao.nome}${dup.corretor ? ` · corretor: ${dup.corretor.nome}` : ""}). Não é possível cadastrar o mesmo cliente duas vezes.`,
-      };
+      const mensagem = podeVerDetalhesDuplicado(ctx, dup)
+        ? `Já existe um lead cadastrado com este ${cpf ? "CPF" : "CNPJ"}: "${dup.pessoa.nome}" (etapa: ${dup.situacao.nome}${dup.corretor ? ` · corretor: ${dup.corretor.nome}` : ""}). Não é possível cadastrar o mesmo cliente duas vezes.`
+        : `Já existe um cliente cadastrado com este ${cpf ? "CPF" : "CNPJ"} em outro atendimento. Solicite verificação ou transferência ao Gestor.`;
+      return { existe: true, bloqueado: true, mensagem };
     }
   }
-  const p = await acharPessoa(prisma, ctx.empresaId, {
+  const { pessoa } = await resolverPessoaCompativel(prisma, ctx.empresaId, {
     cpf,
     cnpj,
     telefone: d.telefone?.replace(/\D/g, "") || null,
     email: d.email?.trim() || null,
   });
-  return p
-    ? { existe: true, bloqueado: false, mensagem: "Já existe uma pessoa com este telefone/e-mail. O cadastro será reaproveitado ao salvar." }
-    : { existe: false, bloqueado: false, mensagem: "" };
+  if (!pessoa) return { existe: false, bloqueado: false, mensagem: "" };
+
+  // SEG-05: não revelar nem vincular ficha de pessoa que já está em atendimento por outro corretor
+  if (ctx.perfil !== "GESTOR" && !ctx.superAdmin) {
+    const leadOutro = await prisma.lead.findFirst({
+      where: { empresaId: ctx.empresaId, pessoaId: pessoa.id, NOT: escopoLead(ctx) },
+      select: { id: true },
+    });
+    if (leadOutro) {
+      return {
+        existe: true,
+        bloqueado: true,
+        mensagem:
+          "Este telefone/e-mail já pertence a um atendimento de outro corretor. Se for outro cliente (ex.: cônjuge), informe o CPF; caso contrário, solicite verificação ao Gestor.",
+      };
+    }
+  }
+
+  return {
+    existe: true,
+    bloqueado: false,
+    mensagem: "Já existe uma pessoa com este telefone/e-mail na sua carteira. O cadastro será reaproveitado ao salvar.",
+  };
 }
 
 // ───────────── Escrita ─────────────
@@ -300,8 +314,13 @@ export async function criarLead(ctx: Contexto, dados: unknown) {
     if (d.cpf || d.cnpj) {
       const duplicado = await buscarLeadDuplicadoPorDocumento(tx, ctx.empresaId, d.cpf ?? null, d.cnpj ?? null);
       if (duplicado) {
+        if (podeVerDetalhesDuplicado(ctx, duplicado)) {
+          throw new ErroNegocio(
+            `Lead duplicado: já existe um cadastro com este ${d.cpf ? "CPF" : "CNPJ"} para "${duplicado.pessoa.nome}" (etapa: ${duplicado.situacao.nome}${duplicado.corretor ? ` · corretor: ${duplicado.corretor.nome}` : ""}).`,
+          );
+        }
         throw new ErroNegocio(
-          `Lead duplicado: já existe um cadastro com este ${d.cpf ? "CPF" : "CNPJ"} para "${duplicado.pessoa.nome}" (etapa: ${duplicado.situacao.nome}${duplicado.corretor ? ` · corretor: ${duplicado.corretor.nome}` : ""}).`,
+          `Lead duplicado: já existe um cliente cadastrado com este ${d.cpf ? "CPF" : "CNPJ"} em outro atendimento. Solicite verificação ou transferência ao Gestor.`,
         );
       }
     }
@@ -344,7 +363,22 @@ export async function criarLead(ctx: Contexto, dados: unknown) {
       uf: d.uf ?? null,
       observacoes: d.observacoes ?? null,
     };
-    let pessoa = await acharPessoa(tx, ctx.empresaId, d);
+    const resolvido = await resolverPessoaCompativel(tx, ctx.empresaId, d);
+    let pessoa = resolvido.pessoa;
+
+    // SEG-05: impede que corretor/equipe abra ou vincule ficha de pessoa que pertence a outro corretor só pelo telefone/e-mail
+    if (pessoa && ctx.perfil !== "GESTOR" && !ctx.superAdmin) {
+      const leadDeOutro = await tx.lead.findFirst({
+        where: { empresaId: ctx.empresaId, pessoaId: pessoa.id, NOT: escopoLead(ctx) },
+        select: { id: true },
+      });
+      if (leadDeOutro) {
+        throw new ErroNegocio(
+          "Este telefone/e-mail já pertence a um cliente em atendimento por outro corretor. Se for outra pessoa (ex.: cônjuge), informe o CPF; caso contrário, solicite verificação ao Gestor.",
+        );
+      }
+    }
+
     const reaproveitada = !!pessoa;
     if (pessoa) {
       // Completa só o que estava vazio; não sobrescreve dados existentes.
@@ -415,15 +449,6 @@ export async function criarLead(ctx: Contexto, dados: unknown) {
       linkGestor: `${PAINEIS.GESTOR.rota}/leads/${lead.id}`,
       linkCoordenador: `${PAINEIS.COORDENADOR.rota}/leads/${lead.id}`,
     });
-    if (corretorFinal && corretorFinal !== ctx.usuarioId) {
-      await notificar(tx, {
-        empresaId: ctx.empresaId,
-        usuarioId: corretorFinal,
-        titulo: filaSorteada ? "Novo lead pela roleta" : "Novo lead para você",
-        texto: `${pessoa.nome} (${d.origem}).`,
-        link: `${PAINEIS.CORRETOR.rota}/leads/${lead.id}`,
-      });
-    }
     return { id: lead.id, pessoaReaproveitada: reaproveitada };
   });
 }

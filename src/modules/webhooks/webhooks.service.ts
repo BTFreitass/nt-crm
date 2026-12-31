@@ -10,6 +10,7 @@ import { registrarHistorico } from "@/modules/historico/historico.service";
 import { notificar, notificarLideranca } from "@/modules/notificacoes/notificacoes.service";
 import { agendarAutomacaoWhatsApp } from "@/modules/integracoes/whatsapp-automacao.service";
 import { recalcularScore } from "@/modules/leads/leads.service";
+import { resolverPessoaCompativel } from "@/modules/leads/pessoa-resolver";
 import { sortearCorretorNaTransacao } from "@/modules/distribuicao/distribuicao.service";
 import { extrairLeadDoPayload } from "./webhooks.parser";
 
@@ -119,13 +120,10 @@ export async function processarWebhookLead(token: string, payload: unknown) {
 
   const d = parsed.data;
   const resultado = await prisma.$transaction(async (tx) => {
-    const ou: Prisma.PessoaWhereInput[] = [{ telefone: d.telefone }];
-    if (d.cpf) ou.push({ cpf: d.cpf });
-    if (d.email) ou.push({ email: { equals: d.email, mode: "insensitive" } });
-
-    let pessoa = await tx.pessoa.findFirst({
-      where: { empresaId: webhook.empresaId, OR: ou },
-      orderBy: { criadoEm: "asc" },
+    let { pessoa } = await resolverPessoaCompativel(tx, webhook.empresaId, {
+      cpf: d.cpf,
+      telefone: d.telefone,
+      email: d.email,
     });
     if (!pessoa) {
       pessoa = await tx.pessoa.create({
@@ -137,6 +135,56 @@ export async function processarWebhookLead(token: string, payload: unknown) {
           cpf: d.cpf,
         },
       });
+    }
+
+    // FUN-12: se a pessoa já tem lead ATIVO, registra nova interação no lead existente em vez de duplicar
+    const leadAtivo = await tx.lead.findFirst({
+      where: { empresaId: webhook.empresaId, pessoaId: pessoa.id, situacao: { cancela: false } },
+      orderBy: { atualizadoEm: "desc" },
+      include: { corretor: { select: { id: true, nome: true, imobiliariaId: true } } },
+    });
+
+    if (leadAtivo) {
+      const autorId =
+        leadAtivo.corretorId ??
+        (
+          await tx.usuario.findFirst({
+            where: { empresaId: webhook.empresaId, ativo: true },
+            select: { id: true },
+            orderBy: { criadoEm: "asc" },
+          })
+        )?.id ??
+        null;
+      if (autorId) {
+        await tx.interacao.create({
+          data: {
+            empresaId: webhook.empresaId,
+            leadId: leadAtivo.id,
+            tipo: "ANOTACAO",
+            texto: `[Webhook ${webhook.nome}] Novo contato recebido (${webhook.origem})${d.mensagem ? `: ${d.mensagem}` : "."}`,
+            usuarioId: autorId,
+          },
+        });
+      }
+      await recalcularScore(tx, leadAtivo.id);
+      if (leadAtivo.corretorId) {
+        await notificar(tx, {
+          empresaId: webhook.empresaId,
+          usuarioId: leadAtivo.corretorId,
+          titulo: `Novo contato de lead ativo: ${pessoa.nome}`,
+          texto: `${pessoa.nome} enviou novo interesse via ${webhook.origem}.`,
+          link: `${PAINEIS.CORRETOR.rota}/leads/${leadAtivo.id}`,
+        });
+      }
+      return {
+        leadId: leadAtivo.id,
+        corretorId: leadAtivo.corretorId,
+        corretorNome: leadAtivo.corretor?.nome ?? null,
+        pessoaNome: pessoa.nome,
+        pessoaTelefone: d.telefone,
+        filaNome: null,
+        reativado: false,
+      };
     }
 
     // Duplicidade inteligente: se a pessoa já tem lead perdido/cancelado, reativa em vez de criar outro.

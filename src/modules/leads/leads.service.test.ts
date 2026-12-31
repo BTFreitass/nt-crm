@@ -46,12 +46,15 @@ describe("leads", () => {
     expect(r.pessoaReaproveitada).toBe(false);
   });
 
-  it("reaproveita a pessoa pelo telefone e avisa", async () => {
-    expect((await verificarDuplicidade(c.ctx.corretor2, { telefone: "79988881111" })).existe).toBe(true);
-    const r = await criarLead(c.ctx.corretor2, { ...baseLead, nome: "Maria (de novo)", telefone: "79988881111", empreendimentoId: empId, cpf: "11144477735" });
-    expect(r.pessoaReaproveitada).toBe(true);
+  it("não mistura CPFs diferentes com mesmo telefone (FUN-08) e bloqueia vazamento entre corretores (SEG-05)", async () => {
+    const dup = await verificarDuplicidade(c.ctx.corretor2, { telefone: "79988881111" });
+    expect(dup.existe).toBe(true);
+    expect(dup.bloqueado).toBe(true);
+    // Com CPF diferente (ex.: cônjuge), cria outra pessoa sem sobrescrever nem expor a primeira
+    const r = await criarLead(c.ctx.corretor2, { ...baseLead, nome: "João Cônjuge", telefone: "79988881111", empreendimentoId: empId, cpf: "11144477735", email: "joao@x.com" });
+    expect(r.pessoaReaproveitada).toBe(false);
     const pessoas = await prisma.pessoa.count({ where: { empresaId: c.empresas.empA.id, telefone: "79988881111" } });
-    expect(pessoas).toBe(1);
+    expect(pessoas).toBe(2);
   });
 
   it("recusa CPF inválido e empreendimento fora do escopo", async () => {

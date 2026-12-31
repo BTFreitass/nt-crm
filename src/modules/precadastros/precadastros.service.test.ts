@@ -87,7 +87,10 @@ describe("pré-cadastro", () => {
     await expect(mover(c.ctx.gestorA, "PreCadastro", pcId, sit["Aprovado"])).rejects.toThrow("marcados como Aprovado");
     await avaliarDocumento(c.ctx.gestorA, docId, "OK");
     await mover(c.ctx.gestorA, "PreCadastro", pcId, sit["Aprovado"]);
-    await expect(mover(c.ctx.gestorA, "PreCadastro", pcId, sit["Nova avaliação"])).rejects.toThrow("não pode mais mudar");
+    // Corretor não pode tirar de Aprovado, mas Gestor pode reabrir (decisão da auditoria)
+    await expect(mover(c.ctx.corretor1, "PreCadastro", pcId, sit["Nova avaliação"])).rejects.toThrow("Corretores não podem mexer");
+    await mover(c.ctx.gestorA, "PreCadastro", pcId, sit["Nova avaliação"]);
+    await mover(c.ctx.gestorA, "PreCadastro", pcId, sit["Aprovado"]);
   });
 
   it("corretor não pode mexer em cards nas etapas Q.V, Restrição, Reprovado e Condicionado", async () => {
